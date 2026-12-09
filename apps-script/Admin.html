@@ -1,0 +1,1104 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+  <base target="_top">
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Hundesport Admin</title>
+  <style>
+    :root {
+      --teal: #0f766e; --teal-50: #f0fdfa; --teal-100: #ccfbf1; --teal-800: #115e59;
+      --amber: #d97706; --amber-50: #fffbeb; --violet: #6d28d9; --violet-50: #f5f3ff;
+      --rose: #e11d48; --rose-50: #fff1f2; --green: #059669; --green-50: #ecfdf5;
+      --slate-50: #f8fafc; --slate-100: #f1f5f9; --slate-200: #e2e8f0; --slate-400: #94a3b8;
+      --slate-500: #64748b; --slate-600: #475569; --slate-700: #334155; --slate-900: #0f172a;
+    }
+    * { box-sizing: border-box; }
+    body { margin: 0; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      background: var(--slate-50); color: var(--slate-900); font-size: 14px; }
+    header { background: #fff; border-bottom: 1px solid var(--slate-200); padding: 14px 20px;
+      display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap;
+      position: sticky; top: 0; z-index: 10; }
+    header h1 { margin: 0; font-size: 18px; font-weight: 800; }
+    header .sub { font-size: 12px; color: var(--slate-500); }
+    nav.tabs { display: flex; gap: 4px; background: var(--slate-100); padding: 4px; border-radius: 12px; }
+    nav.tabs button { border: 0; background: transparent; padding: 7px 14px; border-radius: 9px;
+      font-weight: 600; color: var(--slate-600); cursor: pointer; font-size: 13px; }
+    nav.tabs button.active { background: #fff; color: var(--teal-800); box-shadow: 0 1px 2px rgba(0,0,0,.08); }
+    main { max-width: 1200px; margin: 0 auto; padding: 20px; }
+    .panel { display: none; } .panel.active { display: block; }
+    .grid { display: grid; gap: 16px; }
+    .grid.two { grid-template-columns: minmax(300px, 380px) 1fr; }
+    .grid.kpi { grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); margin-bottom: 16px; }
+    @media (max-width: 860px) { .grid.two { grid-template-columns: 1fr; } }
+    .card { background: #fff; border: 1px solid var(--slate-200); border-radius: 16px; padding: 16px; }
+    .card h2 { margin: 0 0 12px; font-size: 15px; font-weight: 800; }
+    .card h3 { margin: 0 0 8px; font-size: 13px; font-weight: 700; color: var(--slate-600); }
+    .kpi .val { font-size: 26px; font-weight: 800; margin-top: 4px; }
+    .kpi .lbl { font-size: 11px; text-transform: uppercase; color: var(--slate-400); font-weight: 600; letter-spacing: .03em; }
+    label { display: block; font-size: 12px; font-weight: 600; color: var(--slate-600); margin-bottom: 10px; }
+    input, select, textarea { width: 100%; margin-top: 4px; padding: 8px 10px; border: 1px solid var(--slate-200);
+      border-radius: 10px; font: inherit; color: var(--slate-900); background: #fff; }
+    textarea { min-height: 150px; font-family: ui-monospace, Menlo, monospace; font-size: 12px; }
+    .row2 { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+    .btn { border: 0; border-radius: 10px; padding: 9px 14px; font-weight: 700; font-size: 13px; cursor: pointer;
+      background: var(--teal); color: #fff; }
+    .btn:disabled { opacity: .5; cursor: default; }
+    .btn.sec { background: var(--slate-100); color: var(--slate-700); }
+    .btn.danger { background: var(--rose-50); color: var(--rose); }
+    .btn.sm { padding: 5px 10px; font-size: 12px; border-radius: 8px; }
+    .btn.full { width: 100%; }
+    .seg { display: flex; gap: 4px; background: var(--slate-100); padding: 3px; border-radius: 10px; margin-bottom: 12px; }
+    .seg button { flex: 1; border: 0; background: transparent; padding: 6px; border-radius: 8px; font-weight: 600;
+      cursor: pointer; color: var(--slate-600); font-size: 12px; }
+    .seg button.active { background: #fff; color: var(--teal-800); box-shadow: 0 1px 2px rgba(0,0,0,.08); }
+    .weekdays { display: flex; gap: 4px; flex-wrap: wrap; margin-top: 4px; }
+    .weekdays label { margin: 0; display: flex; align-items: center; gap: 4px; background: var(--slate-100);
+      padding: 5px 8px; border-radius: 8px; cursor: pointer; }
+    .weekdays input { width: auto; margin: 0; }
+    .list-item { border: 1px solid var(--slate-200); border-radius: 12px; padding: 12px; margin-bottom: 8px; }
+    .list-item.cancelled { opacity: .6; background: var(--slate-50); }
+    .li-head { display: flex; justify-content: space-between; gap: 10px; align-items: flex-start; flex-wrap: wrap; }
+    .li-title { font-weight: 700; }
+    .li-meta { font-size: 12px; color: var(--slate-500); margin-top: 3px; }
+    .li-actions { display: flex; gap: 6px; flex-wrap: wrap; }
+    .badge { display: inline-block; font-size: 11px; font-weight: 700; padding: 2px 8px; border-radius: 999px; }
+    .b-ths { background: var(--amber-50); color: var(--amber); }
+    .b-ro { background: var(--violet-50); color: var(--violet); }
+    .b-alle { background: var(--teal-50); color: var(--teal-800); }
+    .b-ok { background: var(--green-50); color: var(--green); }
+    .b-maybe { background: var(--amber-50); color: var(--amber); }
+    .b-no { background: var(--rose-50); color: var(--rose); }
+    .b-grey { background: var(--slate-100); color: var(--slate-600); }
+    .counts { display: flex; gap: 6px; margin-top: 6px; flex-wrap: wrap; }
+    .details { margin-top: 10px; padding-top: 10px; border-top: 1px dashed var(--slate-200); }
+    .chips { display: flex; flex-wrap: wrap; gap: 4px; margin: 4px 0 8px; }
+    .chip { font-size: 12px; background: var(--slate-100); padding: 3px 8px; border-radius: 999px; }
+    table { width: 100%; border-collapse: collapse; font-size: 12px; }
+    th, td { text-align: left; padding: 6px 8px; border-bottom: 1px solid var(--slate-100); vertical-align: middle; }
+    th { color: var(--slate-500); font-weight: 600; font-size: 11px; text-transform: uppercase; }
+    td select, td input { margin: 0; padding: 4px 6px; font-size: 12px; }
+    tr.err td { background: var(--rose-50); }
+    .toolbar { display: flex; justify-content: space-between; align-items: center; gap: 10px; margin-bottom: 12px; flex-wrap: wrap; }
+    .toolbar .left { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+    .toolbar label { margin: 0; display: flex; align-items: center; gap: 6px; }
+    .toolbar input[type=checkbox] { width: auto; margin: 0; }
+    .toolbar select { width: auto; margin: 0; }
+    .empty { text-align: center; color: var(--slate-500); padding: 24px; font-size: 13px; }
+    .hint { font-size: 12px; color: var(--slate-500); line-height: 1.5; }
+    .hint code { background: var(--slate-100); padding: 1px 5px; border-radius: 5px; }
+    #toast { position: fixed; bottom: 20px; left: 50%; transform: translateX(-50%); background: var(--slate-900);
+      color: #fff; padding: 10px 16px; border-radius: 12px; font-weight: 600; font-size: 13px; display: none;
+      z-index: 100; max-width: 90vw; }
+    #toast.error { background: var(--rose); }
+    #busy { position: fixed; top: 0; left: 0; right: 0; height: 3px; background: var(--teal); display: none; z-index: 99;
+      animation: pulse 1s infinite; }
+    @keyframes pulse { 0%,100% { opacity: 1; } 50% { opacity: .3; } }
+    .edit-banner { background: var(--amber-50); color: var(--amber); padding: 8px 10px; border-radius: 10px;
+      font-size: 12px; font-weight: 600; margin-bottom: 10px; display: none; }
+  </style>
+</head>
+<body>
+  <div id="busy"></div>
+  <header>
+    <div>
+      <h1>🐕 Hundesport Admin</h1>
+      <div class="sub" id="userInfo">Lade…</div>
+    </div>
+    <nav class="tabs" id="tabs">
+      <button data-tab="overview" class="active">Übersicht</button>
+      <button data-tab="trainings">Trainings</button>
+      <button data-tab="turniere">Turniere & Meldungen</button>
+      <button data-tab="import">Import</button>
+    </nav>
+    <button class="btn sec sm" data-action="reload">↻ Aktualisieren</button>
+  </header>
+
+  <main>
+    <!-- ÜBERSICHT -->
+    <section class="panel active" id="panel-overview">
+      <div class="grid kpi" id="kpis"></div>
+      <div class="grid" style="grid-template-columns: repeat(auto-fit, minmax(340px, 1fr));">
+        <div class="card"><h2>Nächste Trainings & Teilnehmer</h2><div id="ovTrainings"></div></div>
+        <div class="card"><h2>Nächste Turniere & Meldungen</h2><div id="ovTurniere"></div></div>
+      </div>
+    </section>
+
+    <!-- TRAININGS -->
+    <section class="panel" id="panel-trainings">
+      <div class="grid two">
+        <div class="card">
+          <h2 id="tfTitle">Training anlegen</h2>
+          <div class="edit-banner" id="tfEditBanner">Bearbeitungsmodus</div>
+          <div class="seg" id="tfModeSeg">
+            <button type="button" data-mode="einzel" class="active">Einzeltermin</button>
+            <button type="button" data-mode="serie">Serie (wöchentlich)</button>
+          </div>
+          <div id="tfEinzel">
+            <label>Datum<input type="date" id="tfDatum"></label>
+          </div>
+          <div id="tfSerie" style="display:none">
+            <div class="row2">
+              <label>Von<input type="date" id="tfStart"></label>
+              <label>Bis<input type="date" id="tfEnd"></label>
+            </div>
+            <label>Wochentage
+              <div class="weekdays" id="tfWeekdays">
+                <label><input type="checkbox" value="1">Mo</label>
+                <label><input type="checkbox" value="2">Di</label>
+                <label><input type="checkbox" value="3">Mi</label>
+                <label><input type="checkbox" value="4">Do</label>
+                <label><input type="checkbox" value="5">Fr</label>
+                <label><input type="checkbox" value="6">Sa</label>
+                <label><input type="checkbox" value="0">So</label>
+              </div>
+            </label>
+          </div>
+          <div class="row2">
+            <label>Beginn<input type="time" id="tfUhrzeit" value="18:00"></label>
+            <label>Ende<input type="time" id="tfEnde" value="19:30"></label>
+          </div>
+          <div class="row2">
+            <label>Sportart
+              <select id="tfSportart">
+                <option value="THS">THS</option>
+                <option value="RO">Rally Obedience</option>
+                <option value="Alle">Alle / Gemischt</option>
+              </select>
+            </label>
+            <label>Trainer<input type="text" id="tfTrainer" placeholder="z. B. Daniela"></label>
+          </div>
+          <label>Thema / Schwerpunkt<input type="text" id="tfThema" placeholder="z. B. Slalom & Hindernisbahn"></label>
+          <label>Ort / Platz<input type="text" id="tfOrt" value="Vereinsgelände"></label>
+          <div style="display:flex; gap:8px">
+            <button class="btn sec" id="tfCancel" style="display:none" data-action="tf-cancel">Abbrechen</button>
+            <button class="btn full" id="tfSubmit" data-action="tf-submit">Training speichern</button>
+          </div>
+        </div>
+
+        <div class="card">
+          <div class="toolbar">
+            <h2 style="margin:0">Trainingstermine</h2>
+            <div class="left">
+              <select id="trFilterSport">
+                <option value="">Alle Sportarten</option>
+                <option value="THS">THS</option>
+                <option value="RO">RO</option>
+                <option value="Alle">Gemischt</option>
+              </select>
+              <label><input type="checkbox" id="trShowPast"> Vergangene</label>
+            </div>
+          </div>
+          <div id="trList"></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- TURNIERE -->
+    <section class="panel" id="panel-turniere">
+      <div class="grid two">
+        <div class="card">
+          <h2 id="tuTitle">Turnier anlegen</h2>
+          <div class="edit-banner" id="tuEditBanner">Bearbeitungsmodus</div>
+          <div style="background:var(--teal-50); border:1px dashed var(--teal); border-radius:12px; padding:10px; margin-bottom:12px">
+            <label style="margin:0; color:var(--teal-800)">📄 Ausschreibung hochladen &amp; per Gemini-OCR auslesen (PDF / Foto)
+              <input type="file" id="tuFile" accept=".pdf,image/*" style="margin-top:6px; background:#fff">
+            </label>
+            <div class="hint" id="tuOcrStatus" style="margin-top:4px">Erkennt Datum, Verein, Richter und angebotene Disziplinen automatisch.</div>
+          </div>
+          <label>Sportart
+            <select id="tuSportart">
+              <option value="THS">THS</option>
+              <option value="RO">Rally Obedience</option>
+            </select>
+          </label>
+          <div class="row2">
+            <label>Datum<input type="date" id="tuDatum"></label>
+            <label>Datum bis (optional)<input type="date" id="tuDatumBis"></label>
+          </div>
+          <label>Ausrichtender Verein<input type="text" id="tuVerein" placeholder="z. B. HSV Nürnberg-Schwaig e.V."></label>
+          <label>Turniername<input type="text" id="tuName" placeholder="z. B. Herbstturnier"></label>
+          <div class="row2">
+            <label>Leistungsrichter<input type="text" id="tuRichter"></label>
+            <label>KG<input type="text" id="tuKg" placeholder="z. B. 1"></label>
+          </div>
+          <label>Ausschreibung-Link (wird automatisch befüllt)
+            <input type="url" id="tuUrl" placeholder="https://drive.google.com/...">
+          </label>
+          <label>Angebotene Disziplinen / Klassen (leer = alle erlaubt)
+            <div class="weekdays" id="tuDisziplinen"></div>
+          </label>
+          <div style="display:flex; gap:8px">
+            <button class="btn sec" id="tuCancel" style="display:none" data-action="tu-cancel">Abbrechen</button>
+            <button class="btn full" id="tuSubmit" data-action="tu-submit">Turnier speichern</button>
+          </div>
+        </div>
+
+        <div class="card">
+          <div class="toolbar">
+            <h2 style="margin:0">Turniere</h2>
+            <div class="left">
+              <select id="tuFilterSport">
+                <option value="">THS & RO</option>
+                <option value="THS">Nur THS</option>
+                <option value="RO">Nur RO</option>
+              </select>
+              <label><input type="checkbox" id="tuOnlyMeldungen"> Nur mit Meldungen</label>
+              <label><input type="checkbox" id="tuShowPast"> Vergangene</label>
+            </div>
+          </div>
+          <div id="tuList"></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- IMPORT -->
+    <section class="panel" id="panel-import">
+      <div class="grid two">
+        <div class="card">
+          <h2>Termine importieren</h2>
+          <p class="hint">
+            <strong>CSV / Excel:</strong> Zellen aus Excel oder Google Sheets kopieren und unten einfügen
+            (inkl. Überschriftenzeile). Erkannt werden u. a. <code>Typ</code>, <code>Datum</code>,
+            <code>Uhrzeit</code>, <code>Ende</code>, <code>Sportart</code>, <code>Thema</code>/<code>Name</code>,
+            <code>Ort</code>/<code>Verein-NR</code>, <code>Trainer</code>/<code>Richter</code>, <code>KG</code>.
+            Terminschutzlisten im Format von <code>Turniere_THS</code> funktionieren direkt.<br>
+            <strong>Kalender:</strong> <code>.ics</code>-Datei (z. B. Export aus Google Kalender) hochladen.
+          </p>
+          <div class="row2">
+            <label>Typ, falls nicht angegeben
+              <select id="imDefTyp">
+                <option value="Training">Training</option>
+                <option value="Turnier">Turnier</option>
+              </select>
+            </label>
+            <label>Sportart, falls nicht angegeben
+              <select id="imDefSport">
+                <option value="THS">THS</option>
+                <option value="RO">Rally Obedience</option>
+                <option value="Alle">Alle / Gemischt</option>
+              </select>
+            </label>
+          </div>
+          <label>Datei (.csv, .tsv, .txt, .ics)<input type="file" id="imFile" accept=".csv,.tsv,.txt,.ics,text/calendar,text/csv"></label>
+          <label>… oder Inhalt einfügen
+            <textarea id="imText" placeholder="Typ;Datum;Uhrzeit;Ende;Sportart;Thema;Ort;Trainer&#10;Training;14.01.2027;18:00;19:30;THS;Slalom-Technik;Platz 1;Daniela&#10;Turnier;06.03.2027;;;RO;Frühjahrsturnier;HSV Lichtenfels e.V.;Ulrike Höhn"></textarea>
+          </label>
+          <button class="btn full" data-action="im-preview">Vorschau erzeugen</button>
+        </div>
+
+        <div class="card">
+          <div class="toolbar">
+            <h2 style="margin:0">Vorschau</h2>
+            <button class="btn" id="imSubmit" data-action="im-submit" disabled>Importieren</button>
+          </div>
+          <div id="imPreview"><div class="empty">Noch keine Daten eingelesen.</div></div>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <div id="toast"></div>
+
+  <script>
+    // ================= Basis =================
+    const $ = (sel) => document.querySelector(sel);
+    const $$ = (sel) => Array.from(document.querySelectorAll(sel));
+    const p2 = (n) => ('0' + n).slice(-2);
+    const lc = (s) => String(s || '').trim().toLowerCase();
+    const esc = (s) => String(s == null ? '' : s).replace(/[&<>"']/g, (c) =>
+      ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+
+    const state = {
+      data: null,
+      tab: 'overview',
+      tfMode: 'einzel',
+      editTraining: null,
+      editTurnier: null,
+      expanded: {},
+      preview: [],
+    };
+
+    function run(fn, ...args) {
+      if (typeof google === 'undefined' || !google.script) return MOCK.call(fn, args);
+      return new Promise((resolve, reject) => {
+        google.script.run.withSuccessHandler(resolve).withFailureHandler(reject)[fn](...args);
+      });
+    }
+
+    let toastTimer;
+    function toast(msg, type) {
+      const el = $('#toast');
+      el.textContent = msg;
+      el.className = type === 'error' ? 'error' : '';
+      el.style.display = 'block';
+      clearTimeout(toastTimer);
+      toastTimer = setTimeout(() => (el.style.display = 'none'), type === 'error' ? 6000 : 3000);
+    }
+
+    async function act(fn, args, okMsg) {
+      $('#busy').style.display = 'block';
+      $$('button').forEach((b) => (b.disabled = true));
+      try {
+        const res = await run(fn, ...(args || []));
+        if (res && res.trainings) state.data = res;
+        else if (res && res.overview) state.data = res.overview;
+        renderAll();
+        if (okMsg) toast(typeof okMsg === 'function' ? okMsg(res) : okMsg);
+        return res;
+      } catch (e) {
+        toast((e && e.message) || String(e), 'error');
+        return null;
+      } finally {
+        $('#busy').style.display = 'none';
+        $$('button').forEach((b) => (b.disabled = false));
+        updateImportButton();
+      }
+    }
+
+    function fmtDate(iso, withWeekday = true) {
+      const m = String(iso || '').match(/^(\d{4})-(\d{2})-(\d{2})$/);
+      if (!m) return esc(iso || '–');
+      const d = new Date(+m[1], +m[2] - 1, +m[3]);
+      const wd = ['So', 'Mo', 'Di', 'Mi', 'Do', 'Fr', 'Sa'][d.getDay()];
+      return (withWeekday ? wd + ', ' : '') + m[3] + '.' + m[2] + '.' + m[1];
+    }
+
+    function sportBadge(s) {
+      if (s === 'RO') return '<span class="badge b-ro">RO</span>';
+      if (s === 'Alle') return '<span class="badge b-alle">Gemischt</span>';
+      return '<span class="badge b-ths">THS</span>';
+    }
+
+    // ================= Daten-Helfer =================
+    function zusagenFor(t) {
+      const zs = state.data.zusagen.filter((z) => z.trainingId === t.id);
+      return {
+        ja: zs.filter((z) => z.status === 'Zugesagt'),
+        vielleicht: zs.filter((z) => z.status === 'Unsicher'),
+        nein: zs.filter((z) => z.status === 'Abgesagt'),
+      };
+    }
+
+    function meldungenFor(t) {
+      return state.data.meldungen.filter((m) =>
+        m.datum === t.datum &&
+        (lc(m.ort) === lc(t.verein) || (t.name && lc(m.turniername) === lc(t.name)))
+      );
+    }
+
+    function teamLabel(x) {
+      return esc(x.hundefuehrer) + (x.hund ? ' & ' + esc(x.hund) : '');
+    }
+
+    // ================= Render: Übersicht =================
+    function renderOverview() {
+      const d = state.data;
+      const today = d.today;
+      const in14 = isoPlus(today, 14);
+      const upcomingTr = d.trainings.filter((t) => t.datum >= today && t.status !== 'Abgesagt')
+        .sort((a, b) => (a.datum + a.uhrzeit).localeCompare(b.datum + b.uhrzeit));
+      const upcomingTu = d.turniere.filter((t) => t.datum >= today && !t.abgesagt)
+        .sort((a, b) => a.datum.localeCompare(b.datum));
+      const offeneMeldungen = d.meldungen.filter((m) => m.datum >= today && m.status === 'Interessiert');
+
+      $('#kpis').innerHTML = [
+        ['Trainings (14 Tage)', upcomingTr.filter((t) => t.datum <= in14).length],
+        ['Kommende Turniere', upcomingTu.length],
+        ['Aktive Meldungen', d.meldungen.filter((m) => m.datum >= today && m.status !== 'Abgesagt').length],
+        ['Offen (Interessiert)', offeneMeldungen.length],
+      ].map(([l, v]) => `<div class="card"><div class="lbl">${l}</div><div class="val">${v}</div></div>`).join('');
+
+      $('#ovTrainings').innerHTML = upcomingTr.slice(0, 6).map((t) => {
+        const z = zusagenFor(t);
+        return `<div class="list-item">
+          <div class="li-head">
+            <div>
+              <div class="li-title">${fmtDate(t.datum)} · ${esc(t.uhrzeit)}${t.ende ? '–' + esc(t.ende) : ''}</div>
+              <div class="li-meta">${sportBadge(t.sportart)} ${esc(t.thema)}${t.trainer ? ' · Trainer: ' + esc(t.trainer) : ''}</div>
+            </div>
+            <div class="counts">
+              <span class="badge b-ok">✓ ${z.ja.length}</span>
+              <span class="badge b-maybe">? ${z.vielleicht.length}</span>
+              <span class="badge b-no">✗ ${z.nein.length}</span>
+            </div>
+          </div>
+          ${z.ja.length ? `<div class="chips" style="margin-top:8px">${z.ja.map((x) => `<span class="chip">${teamLabel(x)}</span>`).join('')}</div>` : ''}
+        </div>`;
+      }).join('') || '<div class="empty">Keine geplanten Trainings.</div>';
+
+      $('#ovTurniere').innerHTML = upcomingTu.slice(0, 6).map((t) => {
+        const ms = meldungenFor(t).filter((m) => m.status !== 'Abgesagt');
+        return `<div class="list-item">
+          <div class="li-head">
+            <div>
+              <div class="li-title">${fmtDate(t.datum)} · ${esc(t.name || t.verein)}</div>
+              <div class="li-meta">${sportBadge(t.sportart)} ${esc(t.verein)}${t.richter ? ' · LR: ' + esc(t.richter) : ''}</div>
+            </div>
+            <span class="badge ${ms.length ? 'b-ok' : 'b-grey'}">${ms.length} Meldungen</span>
+          </div>
+          ${ms.length ? `<div class="chips" style="margin-top:8px">${ms.map((m) => `<span class="chip">${teamLabel(m)} · ${esc(m.disziplin)}</span>`).join('')}</div>` : ''}
+        </div>`;
+      }).join('') || '<div class="empty">Keine kommenden Turniere.</div>';
+    }
+
+    function isoPlus(iso, days) {
+      const m = iso.match(/^(\d{4})-(\d{2})-(\d{2})$/);
+      const d = new Date(+m[1], +m[2] - 1, +m[3] + days);
+      return d.getFullYear() + '-' + p2(d.getMonth() + 1) + '-' + p2(d.getDate());
+    }
+
+    // ================= Render: Trainings =================
+    function renderTrainings() {
+      const d = state.data;
+      const showPast = $('#trShowPast').checked;
+      const sport = $('#trFilterSport').value;
+      const list = d.trainings
+        .filter((t) => showPast || t.datum >= d.today)
+        .filter((t) => !sport || t.sportart === sport)
+        .sort((a, b) => (a.datum + a.uhrzeit).localeCompare(b.datum + b.uhrzeit));
+      if (showPast) list.reverse();
+
+      $('#trList').innerHTML = list.map((t) => {
+        const z = zusagenFor(t);
+        const key = 'tr-' + t.id;
+        const open = state.expanded[key];
+        const cancelled = t.status === 'Abgesagt';
+        const group = (title, arr, cls) => `<h3>${title} (${arr.length})</h3>
+          <div class="chips">${arr.length ? arr.map((x) => `<span class="chip">${teamLabel(x)}${x.kommentar ? ' – <em>' + esc(x.kommentar) + '</em>' : ''}</span>`).join('') : '<span class="hint">–</span>'}</div>`;
+        return `<div class="list-item ${cancelled ? 'cancelled' : ''}">
+          <div class="li-head">
+            <div>
+              <div class="li-title">${fmtDate(t.datum)} · ${esc(t.uhrzeit)}${t.ende ? '–' + esc(t.ende) : ''}
+                ${cancelled ? '<span class="badge b-no">Abgesagt</span>' : ''}</div>
+              <div class="li-meta">${sportBadge(t.sportart)} ${esc(t.thema)} · ${esc(t.ort)}${t.trainer ? ' · Trainer: ' + esc(t.trainer) : ''}</div>
+              <div class="counts">
+                <span class="badge b-ok">✓ ${z.ja.length} dabei</span>
+                <span class="badge b-maybe">? ${z.vielleicht.length} unsicher</span>
+                <span class="badge b-no">✗ ${z.nein.length} abgesagt</span>
+              </div>
+            </div>
+            <div class="li-actions">
+              <button class="btn sec sm" data-action="toggle" data-key="${key}">${open ? 'Zuklappen' : 'Teilnehmer'}</button>
+              <button class="btn sec sm" data-action="tr-edit" data-id="${esc(t.id)}">Bearbeiten</button>
+              <button class="btn sec sm" data-action="tr-status" data-id="${esc(t.id)}">${cancelled ? 'Reaktivieren' : 'Absagen'}</button>
+              <button class="btn danger sm" data-action="tr-delete" data-id="${esc(t.id)}">Löschen</button>
+            </div>
+          </div>
+          ${open ? `<div class="details">${group('✓ Zugesagt', z.ja)}${group('? Unsicher', z.vielleicht)}${group('✗ Abgesagt', z.nein)}</div>` : ''}
+        </div>`;
+      }).join('') || '<div class="empty">Keine Trainings gefunden.</div>';
+    }
+
+    // ================= Render: Turniere =================
+    const MELDE_STATI = ['Interessiert', 'Angemeldet', 'Freigeschaltet', 'Abgesagt'];
+
+    function renderTurniere() {
+      const d = state.data;
+      const showPast = $('#tuShowPast').checked;
+      const sport = $('#tuFilterSport').value;
+      const onlyM = $('#tuOnlyMeldungen').checked;
+      let list = d.turniere
+        .filter((t) => showPast || t.datum >= d.today)
+        .filter((t) => !sport || t.sportart === sport)
+        .sort((a, b) => a.datum.localeCompare(b.datum));
+      if (onlyM) list = list.filter((t) => meldungenFor(t).length > 0);
+      if (showPast) list.reverse();
+
+      $('#tuList').innerHTML = list.map((t) => {
+        const ms = meldungenFor(t);
+        const aktiv = ms.filter((m) => m.status !== 'Abgesagt');
+        const key = 'tu-' + t.sheet + '-' + t.row;
+        const open = state.expanded[key];
+        return `<div class="list-item ${t.abgesagt ? 'cancelled' : ''}">
+          <div class="li-head">
+            <div>
+              <div class="li-title">${fmtDate(t.datum)}${t.datumBis && t.datumBis !== t.datum ? ' – ' + fmtDate(t.datumBis, false) : ''} · ${esc(t.name || t.verein)}
+                ${t.abgesagt ? '<span class="badge b-no">Abgesagt</span>' : ''}</div>
+              <div class="li-meta">${sportBadge(t.sportart)} ${esc(t.verein)}${t.kg ? ' · KG ' + esc(t.kg) : ''}${t.richter ? ' · LR: ' + esc(t.richter) : ''}</div>
+              ${t.disziplinen && t.disziplinen.length ? `<div class="li-meta"><strong>Angeboten:</strong> ${esc(t.disziplinen.join(', '))}</div>` : ''}
+              <div class="counts">
+                <span class="badge ${aktiv.length ? 'b-ok' : 'b-grey'}">${aktiv.length} aktive Meldungen</span>
+                ${t.ausschreibungUrl ? `<a href="${esc(t.ausschreibungUrl)}" target="_blank" rel="noopener" class="badge b-alle" style="text-decoration:none">📄 Ausschreibung</a>` : ''}
+              </div>
+            </div>
+            <div class="li-actions">
+              <button class="btn sec sm" data-action="toggle" data-key="${key}">${open ? 'Zuklappen' : 'Meldungen'}</button>
+              <button class="btn sec sm" data-action="tu-edit" data-key="${key}">Bearbeiten</button>
+              <button class="btn sec sm" data-action="tu-abgesagt" data-key="${key}">${t.abgesagt ? 'Reaktivieren' : 'Absagen'}</button>
+              <button class="btn danger sm" data-action="tu-delete" data-key="${key}">Löschen</button>
+            </div>
+          </div>
+          ${open ? `<div class="details">${ms.length ? `<table>
+              <thead><tr><th>Team</th><th>Disziplin</th><th>Teamname / Zusatz</th><th>Gemeldet</th><th>Status</th></tr></thead>
+              <tbody>${ms.map((m) => `<tr>
+                <td>${teamLabel(m)}</td>
+                <td>${esc(m.disziplin)}</td>
+                <td>${esc([m.teamname, m.zusatz && m.zusatz !== '-' ? m.zusatz : ''].filter(Boolean).join(' · ')) || '–'}</td>
+                <td>${esc(m.zeitpunkt)}</td>
+                <td><select data-action="m-status" data-row="${m.row}">
+                  ${MELDE_STATI.concat(MELDE_STATI.includes(m.status) || !m.status ? [] : [m.status]).map((s) => `<option ${s === m.status ? 'selected' : ''}>${esc(s)}</option>`).join('')}
+                </select></td>
+              </tr>`).join('')}</tbody></table>` : '<div class="hint">Noch keine Meldungen für dieses Turnier.</div>'}</div>` : ''}
+        </div>`;
+      }).join('') || '<div class="empty">Keine Turniere gefunden.</div>';
+    }
+
+    function renderAll() {
+      if (!state.data) return;
+      $('#userInfo').textContent = (state.data.user ? 'Angemeldet: ' + state.data.user + ' · ' : '') +
+        state.data.trainings.length + ' Trainings · ' + state.data.turniere.length + ' Turniere · ' +
+        state.data.meldungen.length + ' Meldungen';
+      renderOverview();
+      renderTrainings();
+      renderTurniere();
+    }
+
+    // ================= Formulare =================
+    function setTfMode(mode) {
+      state.tfMode = mode;
+      $$('#tfModeSeg button').forEach((b) => b.classList.toggle('active', b.dataset.mode === mode));
+      $('#tfEinzel').style.display = mode === 'einzel' ? '' : 'none';
+      $('#tfSerie').style.display = mode === 'serie' ? '' : 'none';
+      $('#tfSubmit').textContent = state.editTraining ? 'Änderungen speichern'
+        : mode === 'serie' ? 'Serie anlegen' : 'Training speichern';
+    }
+
+    function resetTrainingForm() {
+      state.editTraining = null;
+      $('#tfTitle').textContent = 'Training anlegen';
+      $('#tfEditBanner').style.display = 'none';
+      $('#tfCancel').style.display = 'none';
+      $('#tfModeSeg').style.display = '';
+      $('#tfThema').value = '';
+      setTfMode(state.tfMode);
+    }
+
+    function trainingFormValues() {
+      return {
+        uhrzeit: $('#tfUhrzeit').value,
+        ende: $('#tfEnde').value,
+        sportart: $('#tfSportart').value,
+        trainer: $('#tfTrainer').value.trim(),
+        ort: $('#tfOrt').value.trim(),
+        thema: $('#tfThema').value.trim(),
+      };
+    }
+
+    async function submitTraining() {
+      const v = trainingFormValues();
+      if (!v.thema) return toast('Bitte ein Thema angeben.', 'error');
+      if (state.editTraining) {
+        const t = state.editTraining;
+        const res = await act('adminSaveTraining', [Object.assign({}, v, { row: t.row, id: t.id, status: t.status, datum: $('#tfDatum').value })], 'Training aktualisiert.');
+        if (res) resetTrainingForm();
+        return;
+      }
+      if (state.tfMode === 'serie') {
+        const wochentage = $$('#tfWeekdays input:checked').map((i) => Number(i.value));
+        if (!$('#tfStart').value || !$('#tfEnd').value) return toast('Bitte Zeitraum angeben.', 'error');
+        if (!wochentage.length) return toast('Bitte mindestens einen Wochentag wählen.', 'error');
+        await act('adminCreateTrainingSerie', [Object.assign({}, v, { startDatum: $('#tfStart').value, endDatum: $('#tfEnd').value, wochentage })],
+          (r) => r.created + ' Trainings angelegt.');
+      } else {
+        if (!$('#tfDatum').value) return toast('Bitte ein Datum angeben.', 'error');
+        await act('adminSaveTraining', [Object.assign({}, v, { datum: $('#tfDatum').value })], 'Training angelegt.');
+      }
+      $('#tfThema').value = '';
+    }
+
+    function editTraining(id) {
+      const t = state.data.trainings.find((x) => x.id === id);
+      if (!t) return;
+      state.editTraining = t;
+      setTfMode('einzel');
+      $('#tfModeSeg').style.display = 'none';
+      $('#tfTitle').textContent = 'Training bearbeiten';
+      $('#tfEditBanner').style.display = 'block';
+      $('#tfEditBanner').textContent = 'Bearbeite: ' + fmtDate(t.datum) + ' · ' + t.thema;
+      $('#tfCancel').style.display = '';
+      $('#tfDatum').value = t.datum;
+      $('#tfUhrzeit').value = t.uhrzeit;
+      $('#tfEnde').value = t.ende;
+      $('#tfSportart').value = t.sportart;
+      $('#tfTrainer').value = t.trainer;
+      $('#tfOrt').value = t.ort;
+      $('#tfThema').value = t.thema;
+      $('#tfSubmit').textContent = 'Änderungen speichern';
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+    }
+
+    function findTurnier(key) {
+      return state.data.turniere.find((t) => 'tu-' + t.sheet + '-' + t.row === key);
+    }
+
+    const THS_DISZ = ['VK 1', 'VK 2', 'VK 3', 'DK', 'SVK', 'HL', 'CSC Einzel', 'CSC Team', 'Shorty', 'GL 1000m', 'GL 2000m', 'GL 5000m'];
+    const RO_KLASSEN = ['Beginner', 'Klasse 1', 'Klasse 2', 'Klasse 3', 'Senioren'];
+
+    function renderTurnierDisziplinen(selected = []) {
+      const list = $('#tuSportart').value === 'RO' ? RO_KLASSEN : THS_DISZ;
+      $('#tuDisziplinen').innerHTML = list.map((d) =>
+        `<label><input type="checkbox" value="${esc(d)}" ${selected.includes(d) ? 'checked' : ''}>${esc(d)}</label>`
+      ).join('');
+    }
+
+    function resetTurnierForm() {
+      state.editTurnier = null;
+      $('#tuTitle').textContent = 'Turnier anlegen';
+      $('#tuEditBanner').style.display = 'none';
+      $('#tuCancel').style.display = 'none';
+      $('#tuSportart').disabled = false;
+      ['#tuDatum', '#tuDatumBis', '#tuVerein', '#tuName', '#tuRichter', '#tuKg', '#tuUrl', '#tuFile'].forEach((s) => ($(s).value = ''));
+      $('#tuOcrStatus').textContent = 'Erkennt Datum, Verein, Richter und angebotene Disziplinen automatisch.';
+      renderTurnierDisziplinen([]);
+    }
+
+    async function submitTurnier() {
+      const disziplinen = $$('#tuDisziplinen input:checked').map((i) => i.value);
+      const v = {
+        sportart: $('#tuSportart').value,
+        datum: $('#tuDatum').value,
+        datumBis: $('#tuDatumBis').value,
+        verein: $('#tuVerein').value.trim(),
+        name: $('#tuName').value.trim(),
+        richter: $('#tuRichter').value.trim(),
+        kg: $('#tuKg').value.trim(),
+        ausschreibungUrl: $('#tuUrl').value.trim(),
+        disziplinen,
+      };
+      if (!v.datum || !v.verein) return toast('Bitte Datum und Verein angeben.', 'error');
+      if (state.editTurnier) {
+        v.sheet = state.editTurnier.sheet;
+        v.row = state.editTurnier.row;
+      }
+      const res = await act('adminSaveTurnier', [v], state.editTurnier ? 'Turnier aktualisiert.' : 'Turnier angelegt.');
+      if (res) resetTurnierForm();
+    }
+
+    function editTurnier(key) {
+      const t = findTurnier(key);
+      if (!t) return;
+      state.editTurnier = t;
+      $('#tuTitle').textContent = 'Turnier bearbeiten';
+      $('#tuEditBanner').style.display = 'block';
+      $('#tuEditBanner').textContent = 'Bearbeite: ' + fmtDate(t.datum) + ' · ' + (t.name || t.verein);
+      $('#tuCancel').style.display = '';
+      $('#tuSportart').value = t.sportart;
+      $('#tuSportart').disabled = true;
+      $('#tuDatum').value = t.datum;
+      $('#tuDatumBis').value = t.datumBis || '';
+      $('#tuVerein').value = t.verein;
+      $('#tuName').value = t.name;
+      $('#tuRichter').value = t.richter;
+      $('#tuKg').value = t.kg;
+      $('#tuUrl').value = t.ausschreibungUrl || '';
+      renderTurnierDisziplinen(t.disziplinen || []);
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+    }
+
+    function handleAusschreibungUpload(file) {
+      if (!file) return;
+      $('#tuOcrStatus').textContent = 'Lade hoch & lese Ausschreibung aus…';
+      const reader = new FileReader();
+      reader.onload = async () => {
+        const dataUrl = String(reader.result || '');
+        const base64 = dataUrl.includes(',') ? dataUrl.split(',')[1] : dataUrl;
+        const res = await act('adminAnalyzeAusschreibung', [base64, file.type || 'application/pdf', file.name],
+          (r) => (r && r.note) || 'Ausschreibung verarbeitet.');
+        if (!res) {
+          $('#tuOcrStatus').textContent = 'Fehler beim Auslesen.';
+          return;
+        }
+        if (res.ausschreibungUrl) $('#tuUrl').value = res.ausschreibungUrl;
+        $('#tuOcrStatus').textContent = res.note || 'Fertig.';
+        if (res.parsed) {
+          const p = res.parsed;
+          if (p.sportart && !state.editTurnier) $('#tuSportart').value = p.sportart === 'RO' ? 'RO' : 'THS';
+          if (p.datum) $('#tuDatum').value = p.datum;
+          if (p.datumBis) $('#tuDatumBis').value = p.datumBis;
+          if (p.verein) $('#tuVerein').value = p.verein;
+          if (p.name) $('#tuName').value = p.name;
+          if (p.richter) $('#tuRichter').value = p.richter;
+          if (p.kg) $('#tuKg').value = p.kg;
+          renderTurnierDisziplinen(Array.isArray(p.disziplinen) ? p.disziplinen : []);
+        }
+      };
+      reader.readAsDataURL(file);
+    }
+
+    // ================= Import =================
+    function parseDateAny(s) {
+      s = String(s || '').trim();
+      let m = s.match(/^(\d{1,2})\.(\d{1,2})\.(\d{2,4})/);
+      if (m) return (m[3].length === 2 ? '20' + m[3] : m[3]) + '-' + p2(m[2]) + '-' + p2(m[1]);
+      m = s.match(/^(\d{4})-(\d{1,2})-(\d{1,2})/);
+      if (m) return m[1] + '-' + p2(m[2]) + '-' + p2(m[3]);
+      m = s.match(/^(\d{1,2})\/(\d{1,2})\/(\d{4})/);
+      if (m) return m[3] + '-' + p2(m[1]) + '-' + p2(m[2]);
+      return '';
+    }
+
+    function parseTime(s) {
+      const m = String(s || '').match(/(\d{1,2})[:.](\d{2})/);
+      return m ? p2(m[1]) + ':' + m[2] : '';
+    }
+
+    function normSport(s, def) {
+      const v = lc(s);
+      if (!v) return def;
+      if (v === 'ro' || v.includes('rally')) return 'RO';
+      if (v === 'alle' || v.includes('gemischt')) return 'Alle';
+      return 'THS';
+    }
+
+    function splitLine(line, d) {
+      const out = [];
+      let cur = '', q = false;
+      for (let i = 0; i < line.length; i++) {
+        const c = line[i];
+        if (c === '"') {
+          if (q && line[i + 1] === '"') { cur += '"'; i++; } else q = !q;
+        } else if (c === d && !q) { out.push(cur); cur = ''; } else cur += c;
+      }
+      out.push(cur);
+      return out.map((s) => s.trim());
+    }
+
+    function parseCsv(text, defTyp, defSport) {
+      const lines = text.replace(/\r/g, '').split('\n').filter((l) => l.trim());
+      if (!lines.length) return [];
+      const delim = lines[0].includes('\t') ? '\t' : lines[0].includes(';') ? ';' : ',';
+      let rows = lines.map((l) => splitLine(l, delim));
+      const head = rows[0].map(lc);
+      const hasHeader = head.some((h) => h.startsWith('datum') || h === 'date');
+      let map;
+      let turnierHeader = false;
+      if (hasHeader) {
+        const find = (...keys) => head.findIndex((h) => keys.some((k) => h === k || h.startsWith(k)));
+        map = {
+          typ: find('typ', 'art'),
+          datum: head.findIndex((h) => h === 'date' || (h.startsWith('datum') && !h.includes('bis'))),
+          datumBis: head.findIndex((h) => h.startsWith('datum bis') || h === 'bis datum'),
+          uhrzeit: find('uhrzeit', 'beginn', 'start', 'von'),
+          ende: find('ende', 'bis'),
+          sportart: find('sportart', 'sparte'),
+          titel: find('titel', 'thema', 'name der prüfung', 'name', 'turnier', 'bezeichnung'),
+          ort: find('ort', 'verein', 'veranstalter'),
+          person: find('trainer', 'richter', 'leistungsrichter'),
+          kg: find('kg'),
+          abgesagt: find('abgesagt'),
+        };
+        turnierHeader = head.some((h) => h.startsWith('verein') || h.startsWith('richter') || h.startsWith('terminschutz'));
+        rows = rows.slice(1);
+      } else {
+        map = { typ: 0, datum: 1, uhrzeit: 2, ende: 3, sportart: 4, titel: 5, ort: 6, person: 7, datumBis: -1, kg: -1, abgesagt: -1 };
+      }
+      const get = (r, k) => (map[k] >= 0 ? r[map[k]] || '' : '');
+      return rows.map((r) => {
+        const typRaw = lc(get(r, 'typ'));
+        const typ = typRaw.includes('turnier') ? 'Turnier' : typRaw.includes('training') ? 'Training'
+          : turnierHeader ? 'Turnier' : defTyp;
+        const datum = parseDateAny(get(r, 'datum'));
+        const abgesagt = lc(get(r, 'abgesagt')) === 'ja';
+        return {
+          typ,
+          datum,
+          datumBis: parseDateAny(get(r, 'datumBis')),
+          uhrzeit: parseTime(get(r, 'uhrzeit')),
+          ende: parseTime(get(r, 'ende')),
+          sportart: normSport(get(r, 'sportart'), defSport),
+          titel: get(r, 'titel'),
+          ort: get(r, 'ort'),
+          person: get(r, 'person'),
+          kg: get(r, 'kg'),
+          sel: !!datum && !abgesagt,
+          err: !datum ? 'Datum fehlt/ungültig' : abgesagt ? 'abgesagt' : '',
+        };
+      });
+    }
+
+    function icsText(v) {
+      return String(v || '').replace(/\\n/gi, ' ').replace(/\\([,;\\])/g, '$1').trim();
+    }
+
+    function icsDate(p) {
+      if (!p) return { date: '', time: '' };
+      const m = p.val.match(/^(\d{4})(\d{2})(\d{2})(?:T(\d{2})(\d{2})(\d{2})?(Z)?)?/);
+      if (!m) return { date: '', time: '' };
+      if (m[7]) {
+        const d = new Date(Date.UTC(+m[1], +m[2] - 1, +m[3], +m[4], +m[5]));
+        return { date: d.getFullYear() + '-' + p2(d.getMonth() + 1) + '-' + p2(d.getDate()), time: p2(d.getHours()) + ':' + p2(d.getMinutes()) };
+      }
+      return { date: m[1] + '-' + m[2] + '-' + m[3], time: m[4] ? m[4] + ':' + m[5] : '' };
+    }
+
+    function parseIcs(text, defTyp, defSport) {
+      const lines = text.replace(/\r\n[ \t]/g, '').replace(/\n[ \t]/g, '').split(/\r?\n/);
+      const events = [];
+      let ev = null;
+      lines.forEach((line) => {
+        if (line === 'BEGIN:VEVENT') ev = {};
+        else if (line === 'END:VEVENT') { if (ev) events.push(ev); ev = null; }
+        else if (ev) {
+          const i = line.indexOf(':');
+          if (i < 0) return;
+          const key = line.slice(0, i).split(';')[0].toUpperCase();
+          ev[key] = { val: line.slice(i + 1) };
+        }
+      });
+      return events.map((e) => {
+        const s = icsDate(e.DTSTART);
+        const en = icsDate(e.DTEND);
+        const summary = icsText(e.SUMMARY && e.SUMMARY.val);
+        const typ = /turnier|prüfung|meisterschaft|cup\b/i.test(summary) ? 'Turnier' : defTyp;
+        const sportart = /\brally\b|\bRO\b/i.test(summary) ? 'RO' : /\bTHS\b|turnierhund/i.test(summary) ? 'THS' : defSport;
+        return {
+          typ, datum: s.date, datumBis: '', uhrzeit: s.time, ende: en.date === s.date ? en.time : '',
+          sportart, titel: summary, ort: icsText(e.LOCATION && e.LOCATION.val), person: '', kg: '',
+          sel: !!s.date, err: s.date ? '' : 'Datum fehlt',
+        };
+      });
+    }
+
+    function buildPreview() {
+      const text = $('#imText').value;
+      const defTyp = $('#imDefTyp').value;
+      const defSport = $('#imDefSport').value;
+      if (!text.trim()) return toast('Bitte Datei wählen oder Inhalt einfügen.', 'error');
+      state.preview = text.includes('BEGIN:VCALENDAR') ? parseIcs(text, defTyp, defSport) : parseCsv(text, defTyp, defSport);
+      markDuplicates();
+      renderPreview();
+    }
+
+    function markDuplicates() {
+      const d = state.data;
+      if (!d) return;
+      state.preview.forEach((p) => {
+        if (p.err && p.err !== 'bereits vorhanden') return;
+        let dup = false;
+        if (p.typ === 'Turnier') {
+          const verein = p.ort || p.titel;
+          dup = d.turniere.some((t) => t.sportart === (p.sportart === 'RO' ? 'RO' : 'THS') && t.datum === p.datum && lc(t.verein) === lc(verein));
+        } else {
+          dup = d.trainings.some((t) => t.datum === p.datum && t.uhrzeit === p.uhrzeit && lc(t.thema) === lc(p.titel || 'Training'));
+        }
+        if (dup) { p.err = 'bereits vorhanden'; p.sel = false; }
+        else if (p.err === 'bereits vorhanden') { p.err = ''; p.sel = true; }
+      });
+    }
+
+    function renderPreview() {
+      if (!state.preview.length) {
+        $('#imPreview').innerHTML = '<div class="empty">Keine Termine erkannt.</div>';
+        updateImportButton();
+        return;
+      }
+      $('#imPreview').innerHTML = `<div style="overflow-x:auto"><table>
+        <thead><tr><th><input type="checkbox" data-action="im-all" ${state.preview.every((p) => p.sel || p.err) ? 'checked' : ''}></th>
+          <th>Typ</th><th>Datum</th><th>Zeit</th><th>Sportart</th><th>Thema / Name</th><th>Ort / Verein</th><th>Trainer / LR</th><th>Hinweis</th></tr></thead>
+        <tbody>${state.preview.map((p, i) => `<tr class="${p.err && p.err !== 'bereits vorhanden' && p.err !== 'abgesagt' ? 'err' : ''}">
+          <td><input type="checkbox" data-action="im-sel" data-i="${i}" ${p.sel ? 'checked' : ''} ${!p.datum ? 'disabled' : ''}></td>
+          <td><select data-action="im-typ" data-i="${i}"><option ${p.typ === 'Training' ? 'selected' : ''}>Training</option><option ${p.typ === 'Turnier' ? 'selected' : ''}>Turnier</option></select></td>
+          <td>${p.datum ? fmtDate(p.datum) : '–'}</td>
+          <td>${esc(p.uhrzeit)}${p.ende ? '–' + esc(p.ende) : ''}</td>
+          <td>${sportBadge(p.sportart)}</td>
+          <td>${esc(p.titel)}</td>
+          <td>${esc(p.ort)}</td>
+          <td>${esc(p.person)}</td>
+          <td>${p.err ? `<span class="badge ${p.err === 'bereits vorhanden' || p.err === 'abgesagt' ? 'b-grey' : 'b-no'}">${esc(p.err)}</span>` : '<span class="badge b-ok">neu</span>'}</td>
+        </tr>`).join('')}</tbody></table></div>`;
+      updateImportButton();
+    }
+
+    function updateImportButton() {
+      const n = state.preview.filter((p) => p.sel).length;
+      const btn = $('#imSubmit');
+      btn.textContent = n ? n + ' Termine importieren' : 'Importieren';
+      btn.disabled = n === 0;
+    }
+
+    async function submitImport() {
+      const items = state.preview.filter((p) => p.sel).map((p) => ({
+        typ: p.typ, datum: p.datum, datumBis: p.datumBis, uhrzeit: p.uhrzeit, ende: p.ende,
+        sportart: p.sportart, titel: p.titel, ort: p.ort, person: p.person, kg: p.kg,
+      }));
+      if (!items.length) return;
+      if (!confirm(items.length + ' Termine in das Google Sheet importieren?')) return;
+      const res = await act('adminImportTermine', [items], (r) =>
+        `${r.createdTrainings} Trainings und ${r.createdTurniere} Turniere importiert` + (r.skipped ? `, ${r.skipped} übersprungen` : '') + '.');
+      if (res) {
+        if (res.errors && res.errors.length) toast(res.errors.join(' | '), 'error');
+        markDuplicates();
+        renderPreview();
+      }
+    }
+
+    // ================= Events =================
+    document.addEventListener('click', async (e) => {
+      const el = e.target.closest('[data-action], [data-tab], [data-mode]');
+      if (!el) return;
+
+      if (el.dataset.tab) {
+        state.tab = el.dataset.tab;
+        $$('#tabs button').forEach((b) => b.classList.toggle('active', b === el));
+        $$('.panel').forEach((p) => p.classList.toggle('active', p.id === 'panel-' + state.tab));
+        return;
+      }
+      if (el.dataset.mode && !el.dataset.action) return setTfMode(el.dataset.mode);
+
+      const a = el.dataset.action;
+      if (a === 'reload') return act('adminGetOverview', [], 'Daten aktualisiert.');
+      if (a === 'toggle') {
+        state.expanded[el.dataset.key] = !state.expanded[el.dataset.key];
+        return renderAll();
+      }
+      if (a === 'tf-submit') return submitTraining();
+      if (a === 'tf-cancel') return resetTrainingForm();
+      if (a === 'tr-edit') return editTraining(el.dataset.id);
+      if (a === 'tr-status') {
+        const t = state.data.trainings.find((x) => x.id === el.dataset.id);
+        const next = t.status === 'Abgesagt' ? 'Geplant' : 'Abgesagt';
+        return act('adminSetTrainingStatus', [t.row, t.id, next], next === 'Abgesagt' ? 'Training abgesagt.' : 'Training reaktiviert.');
+      }
+      if (a === 'tr-delete') {
+        const t = state.data.trainings.find((x) => x.id === el.dataset.id);
+        if (!confirm('Training am ' + fmtDate(t.datum) + ' („' + t.thema + '“) inkl. Zusagen endgültig löschen?')) return;
+        return act('adminDeleteTraining', [t.row, t.id], 'Training gelöscht.');
+      }
+      if (a === 'tu-submit') return submitTurnier();
+      if (a === 'tu-cancel') return resetTurnierForm();
+      if (a === 'tu-edit') return editTurnier(el.dataset.key);
+      if (a === 'tu-abgesagt') {
+        const t = findTurnier(el.dataset.key);
+        return act('adminSetTurnierAbgesagt', [t.sheet, t.row, !t.abgesagt], t.abgesagt ? 'Turnier reaktiviert.' : 'Turnier als abgesagt markiert.');
+      }
+      if (a === 'tu-delete') {
+        const t = findTurnier(el.dataset.key);
+        if (!confirm('Turnier „' + (t.name || t.verein) + '“ am ' + fmtDate(t.datum) + ' endgültig aus ' + t.sheet + ' löschen?\n\nTipp: „Absagen“ behält den Eintrag im Archiv.')) return;
+        return act('adminDeleteTurnier', [t.sheet, t.row, t.verein], 'Turnier gelöscht.');
+      }
+      if (a === 'im-preview') return buildPreview();
+      if (a === 'im-submit') return submitImport();
+    });
+
+    document.addEventListener('change', (e) => {
+      const el = e.target;
+      const a = el.dataset.action;
+      if (a === 'm-status') return act('adminSetMeldungStatus', [Number(el.dataset.row), el.value], 'Meldestatus geändert.');
+      if (a === 'im-sel') { state.preview[+el.dataset.i].sel = el.checked; return updateImportButton(); }
+      if (a === 'im-all') { state.preview.forEach((p) => { if (p.datum && !p.err) p.sel = el.checked; }); return renderPreview(); }
+      if (a === 'im-typ') { state.preview[+el.dataset.i].typ = el.value; markDuplicates(); return renderPreview(); }
+      if (['trShowPast', 'trFilterSport'].includes(el.id)) return renderTrainings();
+      if (['tuShowPast', 'tuFilterSport', 'tuOnlyMeldungen'].includes(el.id)) return renderTurniere();
+      if (el.id === 'tuSportart') return renderTurnierDisziplinen([]);
+      if (el.id === 'tuFile' && el.files[0]) return handleAusschreibungUpload(el.files[0]);
+      if (el.id === 'imFile' && el.files[0]) {
+        const reader = new FileReader();
+        reader.onload = () => { $('#imText').value = reader.result; buildPreview(); };
+        reader.readAsText(el.files[0], 'utf-8');
+      }
+    });
+
+    // ================= Lokaler Vorschau-Modus (ohne Apps Script) =================
+    const MOCK = (() => {
+      const today = new Date();
+      const iso = (offset) => {
+        const d = new Date(today.getFullYear(), today.getMonth(), today.getDate() + offset);
+        return d.getFullYear() + '-' + p2(d.getMonth() + 1) + '-' + p2(d.getDate());
+      };
+      const db = {
+        today: iso(0),
+        user: 'vorschau@lokal (Demo-Daten)',
+        trainings: [
+          { row: 2, id: 'TR-1', datum: iso(2), uhrzeit: '18:00', ende: '19:30', sportart: 'THS', trainer: 'Daniela', ort: 'Vereinsgelände', thema: 'Slalom & Hindernisbahn', status: 'Geplant' },
+          { row: 3, id: 'TR-2', datum: iso(4), uhrzeit: '17:30', ende: '19:00', sportart: 'RO', trainer: 'Maren', ort: 'Platz 2', thema: 'RO Klasse 1 & 2', status: 'Geplant' },
+          { row: 4, id: 'TR-3', datum: iso(9), uhrzeit: '10:00', ende: '12:00', sportart: 'Alle', trainer: 'Marco', ort: 'Vereinsgelände', thema: 'Unterordnung', status: 'Geplant' },
+        ],
+        zusagen: [
+          { trainingId: 'TR-1', hundefuehrer: 'Daniela', hund: 'Bambam', status: 'Zugesagt', kommentar: '' },
+          { trainingId: 'TR-1', hundefuehrer: 'Marco', hund: 'Ella', status: 'Zugesagt', kommentar: '' },
+          { trainingId: 'TR-1', hundefuehrer: 'Isabella', hund: 'Fae', status: 'Unsicher', kommentar: 'je nach Verkehr' },
+          { trainingId: 'TR-2', hundefuehrer: 'Maren', hund: 'Kaja', status: 'Zugesagt', kommentar: '' },
+          { trainingId: 'TR-2', hundefuehrer: 'Kevin', hund: 'Amy', status: 'Abgesagt', kommentar: 'krank' },
+        ],
+        turniere: [
+          { sheet: 'Turniere_THS', row: 2, sportart: 'THS', datum: iso(12), datumBis: iso(12), verein: 'HSV Nürnberg-Schwaig e.V.', kg: '1', name: 'Winter-THS Turnier', richter: 'Gabriele Wegmann', abgesagt: false },
+          { sheet: 'Turniere_RO', row: 2, sportart: 'RO', datum: iso(13), datumBis: iso(13), verein: 'SPV Röthenbach a.d. Pegnitz e.V.', kg: '3', name: 'RO Hallenturnier', richter: 'Sabine Böhm', abgesagt: false },
+        ],
+        meldungen: [
+          { row: 2, datum: iso(12), ort: 'HSV Nürnberg-Schwaig e.V.', turniername: 'Winter-THS Turnier', sportart: 'THS', disziplin: 'VK 2', teamname: '', hundefuehrer: 'Daniela', hund: 'Bambam', zusatz: '-', status: 'Angemeldet', zeitpunkt: '05.12.2026 19:20' },
+          { row: 3, datum: iso(12), ort: 'HSV Nürnberg-Schwaig e.V.', turniername: 'Winter-THS Turnier', sportart: 'THS', disziplin: 'SVK', teamname: '', hundefuehrer: 'Marco', hund: 'Ella', zusatz: '-', status: 'Interessiert', zeitpunkt: '06.12.2026 11:05' },
+        ],
+      };
+      let nextRow = 100;
+      const clone = () => JSON.parse(JSON.stringify(db));
+      const api = {
+        adminGetOverview: () => clone(),
+        adminSaveTraining: (t) => {
+          if (t.row) Object.assign(db.trainings.find((x) => x.row === t.row), t);
+          else db.trainings.push(Object.assign({ row: nextRow++, id: 'TR-' + nextRow, status: 'Geplant' }, t));
+          return clone();
+        },
+        adminCreateTrainingSerie: (s) => {
+          let n = 0;
+          const [y, m, d] = s.startDatum.split('-').map(Number);
+          for (let dt = new Date(y, m - 1, d); ; dt.setDate(dt.getDate() + 1)) {
+            const di = dt.getFullYear() + '-' + p2(dt.getMonth() + 1) + '-' + p2(dt.getDate());
+            if (di > s.endDatum) break;
+            if (s.wochentage.includes(dt.getDay())) { api.adminSaveTraining(Object.assign({}, s, { datum: di })); n++; }
+          }
+          return { created: n, overview: clone() };
+        },
+        adminSetTrainingStatus: (row, id, status) => { db.trainings.find((x) => x.id === id).status = status; return clone(); },
+        adminDeleteTraining: (row, id) => { db.trainings = db.trainings.filter((x) => x.id !== id); return clone(); },
+        adminSaveTurnier: (t) => {
+          if (t.row) Object.assign(db.turniere.find((x) => x.sheet === t.sheet && x.row === t.row), t);
+          else db.turniere.push(Object.assign({ sheet: t.sportart === 'RO' ? 'Turniere_RO' : 'Turniere_THS', row: nextRow++, abgesagt: false }, t));
+          return clone();
+        },
+        adminSetTurnierAbgesagt: (sheet, row, v) => { db.turniere.find((x) => x.sheet === sheet && x.row === row).abgesagt = v; return clone(); },
+        adminDeleteTurnier: (sheet, row) => { db.turniere = db.turniere.filter((x) => !(x.sheet === sheet && x.row === row)); return clone(); },
+        adminAnalyzeAusschreibung: (_b64, _mime, fileName) => ({
+          ausschreibungUrl: 'https://drive.google.com/file/d/demo-ausschreibung/view',
+          ocrUsed: true,
+          note: 'Demo-OCR: Daten aus „' + (fileName || 'Ausschreibung.pdf') + '“ erkannt!',
+          parsed: {
+            sportart: 'THS',
+            datum: iso(28),
+            datumBis: '',
+            verein: 'VdH Musterstadt e.V.',
+            name: 'Frühjahrsturnier (aus Ausschreibung)',
+            richter: 'Peter Mahr',
+            kg: '2',
+            disziplinen: ['VK 1', 'VK 2', 'VK 3', 'SVK', 'Shorty'],
+          },
+        }),
+        adminSetMeldungStatus: (row, status) => { db.meldungen.find((x) => x.row === row).status = status; return clone(); },
+        adminImportTermine: (items) => {
+          let tr = 0, tu = 0;
+          items.forEach((it) => {
+            if (it.typ === 'Turnier') { api.adminSaveTurnier({ sportart: it.sportart === 'RO' ? 'RO' : 'THS', datum: it.datum, datumBis: it.datumBis || it.datum, verein: it.ort || it.titel, name: it.titel, richter: it.person, kg: it.kg }); tu++; }
+            else { api.adminSaveTraining({ datum: it.datum, uhrzeit: it.uhrzeit, ende: it.ende, sportart: it.sportart, trainer: it.person, ort: it.ort, thema: it.titel || 'Training' }); tr++; }
+          });
+          return { createdTrainings: tr, createdTurniere: tu, skipped: 0, errors: [], overview: clone() };
+        },
+      };
+      return {
+        call: (fn, args) => new Promise((resolve, reject) => setTimeout(() => {
+          try { resolve(api[fn](...args)); } catch (err) { reject(err); }
+        }, 150)),
+      };
+    })();
+
+    // ================= Start =================
+    (function init() {
+      const t = new Date();
+      const todayIso = t.getFullYear() + '-' + p2(t.getMonth() + 1) + '-' + p2(t.getDate());
+      $('#tfDatum').value = todayIso;
+      $('#tfStart').value = todayIso;
+      renderTurnierDisziplinen([]);
+      act('adminGetOverview', []);
+    })();
+  </script>
+</body>
+</html>

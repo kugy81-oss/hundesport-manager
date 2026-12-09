@@ -1,0 +1,588 @@
+/**
+ * Hundesport Manager – Admin-Funktionen für die Google-Sites-Oberfläche (Admin.html).
+ * Werden vom Browser über google.script.run aufgerufen.
+ *
+ * Zugriffsschutz:
+ *  - Primär über die Freigabe der Google Site / Web-App im Vereins-Workspace.
+ *  - Optional zusätzlich: Skripteigenschaft ADMIN_EMAILS (kommagetrennt), z. B.
+ *    "vorstand@verein.de,trainer@verein.de". Ist sie leer, ist jeder mit Zugriff Admin (DEV).
+ */
+
+const TRAINING_HEADERS = [
+  'ID', 'Datum', 'Uhrzeit', 'Ende', 'Sportart', 'Trainer', 'Ort', 'Thema', 'Status', 'ErstelltAm',
+];
+const ZUSAGE_HEADERS = ['TrainingID', 'Hundeführer', 'Hund', 'Status', 'Kommentar', 'Zeitpunkt'];
+const MAX_SERIE = 200;
+
+// ---------- Hilfsfunktionen ----------
+
+function tz_() {
+  return Session.getScriptTimeZone();
+}
+
+function nowStr_() {
+  return Utilities.formatDate(new Date(), tz_(), 'dd.MM.yyyy HH:mm:ss');
+}
+
+function pad2_(n) {
+  return ('0' + n).slice(-2);
+}
+
+/** Wandelt Date, "YYYY-MM-DD" oder "DD.MM.YYYY" in "YYYY-MM-DD" um. */
+function normDate_(v) {
+  if (v instanceof Date) return Utilities.formatDate(v, tz_(), 'yyyy-MM-dd');
+  const s = String(v || '').trim();
+  let m = s.match(/^(\d{1,2})\.(\d{1,2})\.(\d{2,4})/);
+  if (m) {
+    const y = m[3].length === 2 ? '20' + m[3] : m[3];
+    return y + '-' + pad2_(m[2]) + '-' + pad2_(m[1]);
+  }
+  m = s.match(/^(\d{4})-(\d{1,2})-(\d{1,2})/);
+  if (m) return m[1] + '-' + pad2_(m[2]) + '-' + pad2_(m[3]);
+  return s;
+}
+
+/** Wandelt Date oder "H:MM(:SS)" in "HH:MM" um. */
+function normTime_(v) {
+  if (v instanceof Date) return Utilities.formatDate(v, tz_(), 'HH:mm');
+  const s = String(v || '').trim();
+  const m = s.match(/^(\d{1,2})[:.](\d{2})/);
+  return m ? pad2_(m[1]) + ':' + m[2] : s;
+}
+
+function isoToDate_(iso) {
+  const m = String(iso || '').match(/^(\d{4})-(\d{2})-(\d{2})$/);
+  if (!m) return '';
+  return new Date(Number(m[1]), Number(m[2]) - 1, Number(m[3]), 12, 0, 0);
+}
+
+function normSportart_(v) {
+  const s = String(v || '').trim().toLowerCase();
+  if (s === 'ro' || s.indexOf('rally') !== -1) return 'RO';
+  if (s === 'alle' || s.indexOf('gemischt') !== -1) return 'Alle';
+  return 'THS';
+}
+
+function newTrainingId_() {
+  return 'TR-' + Utilities.getUuid().slice(0, 8).toUpperCase();
+}
+
+function getTrainingsSheet_() {
+  const ss = SpreadsheetApp.getActiveSpreadsheet();
+  let sheet = ss.getSheetByName(SHEETS.TRAININGS);
+  if (!sheet) {
+    sheet = ss.insertSheet(SHEETS.TRAININGS);
+    sheet.appendRow(TRAINING_HEADERS);
+    sheet.getRange(1, 1, 1, TRAINING_HEADERS.length).setFontWeight('bold');
+    // Datum/Uhrzeit als Text speichern, damit Sheets nichts umformatiert
+    sheet.getRange('B:D').setNumberFormat('@');
+    sheet.setFrozenRows(1);
+  }
+  return sheet;
+}
+
+function getSheetOrThrow_(name) {
+  const sheet = SpreadsheetApp.getActiveSpreadsheet().getSheetByName(name);
+  if (!sheet) throw new Error('Tabellenblatt nicht gefunden: ' + name);
+  return sheet;
+}
+
+/** 1-basierter Spaltenindex anhand der Überschrift (erste Übereinstimmung). */
+function colIndex_(sheet, header) {
+  const headers = sheet.getRange(1, 1, 1, sheet.getLastColumn()).getDisplayValues()[0];
+  const idx = headers.map((h) => String(h).trim().toLowerCase()).indexOf(header.toLowerCase());
+  if (idx === -1) throw new Error('Spalte "' + header + '" nicht gefunden in ' + sheet.getName());
+  return idx + 1;
+}
+
+/** Gibt den 1-basierten Spaltenindex zurück oder legt die Spalte am Ende neu an. */
+function ensureColumn_(sheet, header) {
+  const lastCol = Math.max(1, sheet.getLastColumn());
+  const headers = sheet.getRange(1, 1, 1, lastCol).getDisplayValues()[0];
+  const idx = headers.map((h) => String(h).trim().toLowerCase()).indexOf(header.toLowerCase());
+  if (idx !== -1) return idx + 1;
+  const nextCol = lastCol + 1;
+  sheet.getRange(1, nextCol).setValue(header).setFontWeight('bold');
+  return nextCol;
+}
+
+function assertAdmin_() {
+  const raw = PropertiesService.getScriptProperties().getProperty('ADMIN_EMAILS') || '';
+  const allowed = raw
+    .split(',')
+    .map((s) => s.trim().toLowerCase())
+    .filter(String);
+  if (allowed.length === 0) return;
+  const email = String(Session.getActiveUser().getEmail() || '').toLowerCase();
+  if (!email || allowed.indexOf(email) === -1) {
+    throw new Error('Keine Admin-Berechtigung' + (email ? ' für ' + email : '') + '.');
+  }
+}
+
+// ---------- Lesen ----------
+
+function readTrainings_() {
+  getTrainingsSheet_();
+  return readSheetObjects(SHEETS.TRAININGS).map((r) => ({
+    row: r._row,
+    id: r.ID || '',
+    datum: normDate_(r.Datum),
+    uhrzeit: normTime_(r.Uhrzeit),
+    ende: normTime_(r.Ende),
+    sportart: normSportart_(r.Sportart),
+    trainer: r.Trainer || '',
+    ort: r.Ort || '',
+    thema: r.Thema || '',
+    status: r.Status || 'Geplant',
+  }));
+}
+
+function readZusagen_() {
+  getOrCreateSheet(SHEETS.TRAININGS_ZUSAGEN, ZUSAGE_HEADERS);
+  return readSheetObjects(SHEETS.TRAININGS_ZUSAGEN).map((r) => ({
+    trainingId: r.TrainingID || '',
+    hundefuehrer: r['Hundeführer'] || '',
+    hund: r.Hund || '',
+    status: r.Status || '',
+    kommentar: r.Kommentar || '',
+    zeitpunkt: r.Zeitpunkt || '',
+  }));
+}
+
+function readTurniere_() {
+  const out = [];
+  [
+    { name: SHEETS.TURNIERE_THS, sportart: 'THS' },
+    { name: SHEETS.TURNIERE_RO, sportart: 'RO' },
+  ].forEach((def) => {
+    readSheetObjects(def.name).forEach((r) => {
+      out.push({
+        sheet: def.name,
+        row: r._row,
+        sportart: def.sportart,
+        datum: normDate_(r.Datum),
+        datumBis: normDate_(r['Datum bis:']),
+        verein: r['Verein-NR'] || '',
+        kg: r.KG || '',
+        name: r['Name der Prüfung/Turnier'] || '',
+        richter: r.Richter || '',
+        abgesagt: String(r.abgesagt || '').toLowerCase() === 'ja',
+        ausschreibungUrl: r.Ausschreibung_URL || '',
+        disziplinen: r.Disziplinen
+          ? String(r.Disziplinen)
+              .split(',')
+              .map((s) => s.trim())
+              .filter(Boolean)
+          : [],
+      });
+    });
+  });
+  return out;
+}
+
+function readMeldungen_() {
+  return readSheetObjects(SHEETS.MELDELISTEN).map((r) => ({
+    row: r._row,
+    datum: normDate_(r.Datum),
+    ort: r.Ort || '',
+    turniername: r.Turniername || '',
+    sportart: normSportart_(r.Sportart),
+    disziplin: r.Disziplin || '',
+    teamname: r.Teamname || '',
+    hundefuehrer: r['Hundeführer'] || '',
+    hund: r.Hund || '',
+    zusatz: r.Zusatz || '',
+    status: r.Status || '',
+    zeitpunkt: r.Zeitpunkt || '',
+  }));
+}
+
+/** Komplette Übersicht für die Admin-Oberfläche. */
+function adminGetOverview() {
+  assertAdmin_();
+  return {
+    today: Utilities.formatDate(new Date(), tz_(), 'yyyy-MM-dd'),
+    user: Session.getActiveUser().getEmail() || '',
+    trainings: readTrainings_(),
+    zusagen: readZusagen_(),
+    turniere: readTurniere_(),
+    meldungen: readMeldungen_(),
+  };
+}
+
+// ---------- Trainings ----------
+
+function trainingRow_(t, id, status, erstellt) {
+  return [
+    id,
+    normDate_(t.datum),
+    normTime_(t.uhrzeit),
+    normTime_(t.ende),
+    normSportart_(t.sportart),
+    t.trainer || '',
+    t.ort || 'Vereinsgelände',
+    t.thema || 'Training',
+    status || 'Geplant',
+    erstellt || nowStr_(),
+  ];
+}
+
+function appendTrainingRows_(rows) {
+  if (rows.length === 0) return;
+  const sheet = getTrainingsSheet_();
+  const start = sheet.getLastRow() + 1;
+  const range = sheet.getRange(start, 1, rows.length, TRAINING_HEADERS.length);
+  range.offset(0, 1, rows.length, 3).setNumberFormat('@');
+  range.setValues(rows);
+}
+
+/** Neues Training anlegen oder bestehendes (t.row) bearbeiten. */
+function adminSaveTraining(t) {
+  assertAdmin_();
+  if (!normDate_(t.datum).match(/^\d{4}-\d{2}-\d{2}$/)) throw new Error('Ungültiges Datum.');
+  const sheet = getTrainingsSheet_();
+
+  if (t.row) {
+    const row = Number(t.row);
+    const current = sheet.getRange(row, 1, 1, TRAINING_HEADERS.length).getDisplayValues()[0];
+    if (current[0] !== t.id) throw new Error('Training wurde zwischenzeitlich geändert. Bitte neu laden.');
+    const values = trainingRow_(t, current[0], t.status || current[8], current[9]);
+    sheet.getRange(row, 2, 1, 3).setNumberFormat('@');
+    sheet.getRange(row, 1, 1, TRAINING_HEADERS.length).setValues([values]);
+  } else {
+    appendTrainingRows_([trainingRow_(t, newTrainingId_())]);
+  }
+  return adminGetOverview();
+}
+
+/**
+ * Trainingsserie anlegen.
+ * s = { startDatum, endDatum, wochentage: [0..6] (0 = Sonntag), uhrzeit, ende, sportart, trainer, ort, thema }
+ */
+function adminCreateTrainingSerie(s) {
+  assertAdmin_();
+  const start = isoToDate_(normDate_(s.startDatum));
+  const end = isoToDate_(normDate_(s.endDatum));
+  if (!start || !end || end < start) throw new Error('Bitte gültigen Zeitraum angeben.');
+  const tage = (s.wochentage || []).map(Number);
+  if (tage.length === 0) throw new Error('Bitte mindestens einen Wochentag wählen.');
+
+  const rows = [];
+  const d = new Date(start.getTime());
+  while (d <= end) {
+    if (tage.indexOf(d.getDay()) !== -1) {
+      const iso = Utilities.formatDate(d, tz_(), 'yyyy-MM-dd');
+      rows.push(trainingRow_(Object.assign({}, s, { datum: iso }), newTrainingId_()));
+      if (rows.length > MAX_SERIE) throw new Error('Serie zu lang (max. ' + MAX_SERIE + ' Termine).');
+    }
+    d.setDate(d.getDate() + 1);
+  }
+  appendTrainingRows_(rows);
+  return { created: rows.length, overview: adminGetOverview() };
+}
+
+function adminSetTrainingStatus(row, id, status) {
+  assertAdmin_();
+  const sheet = getTrainingsSheet_();
+  if (sheet.getRange(row, 1).getDisplayValue() !== id) throw new Error('Training nicht gefunden. Bitte neu laden.');
+  sheet.getRange(row, 9).setValue(status === 'Abgesagt' ? 'Abgesagt' : 'Geplant');
+  return adminGetOverview();
+}
+
+function adminDeleteTraining(row, id) {
+  assertAdmin_();
+  const sheet = getTrainingsSheet_();
+  if (sheet.getRange(row, 1).getDisplayValue() !== id) throw new Error('Training nicht gefunden. Bitte neu laden.');
+  sheet.deleteRow(row);
+
+  // Zugehörige Zusagen entfernen (von unten nach oben)
+  const zs = SpreadsheetApp.getActiveSpreadsheet().getSheetByName(SHEETS.TRAININGS_ZUSAGEN);
+  if (zs && zs.getLastRow() > 1) {
+    const ids = zs.getRange(2, 1, zs.getLastRow() - 1, 1).getDisplayValues();
+    for (let i = ids.length - 1; i >= 0; i--) {
+      if (ids[i][0] === id) zs.deleteRow(i + 2);
+    }
+  }
+  return adminGetOverview();
+}
+
+// ---------- Turniere ----------
+
+function turnierRow_(t) {
+  const isRO = normSportart_(t.sportart) === 'RO';
+  const datum = isoToDate_(normDate_(t.datum));
+  const datumBis = isoToDate_(normDate_(t.datumBis || t.datum)) || datum;
+  return [
+    datum,
+    datumBis,
+    t.terminschutznummer || '',
+    t.verein || '',
+    t.kg || '',
+    isRO ? 'Rally Obedience' : 'THS',
+    t.name || '',
+    t.richter || '',
+    '',
+    'Ja',
+    'Ja',
+    t.abgesagt ? 'Ja' : 'Nein',
+  ];
+}
+
+function writeTurnierExtras_(sheet, row, t) {
+  if (t.ausschreibungUrl !== undefined) {
+    const colUrl = ensureColumn_(sheet, 'Ausschreibung_URL');
+    sheet.getRange(row, colUrl).setValue(t.ausschreibungUrl || '');
+  }
+  if (t.disziplinen !== undefined) {
+    const colDisz = ensureColumn_(sheet, 'Disziplinen');
+    const val = Array.isArray(t.disziplinen) ? t.disziplinen.join(', ') : String(t.disziplinen || '');
+    sheet.getRange(row, colDisz).setValue(val);
+  }
+}
+
+function appendTurnier_(t) {
+  const sheetName = normSportart_(t.sportart) === 'RO' ? SHEETS.TURNIERE_RO : SHEETS.TURNIERE_THS;
+  const sheet = getSheetOrThrow_(sheetName);
+  const row = sheet.getLastRow() + 1;
+  sheet.getRange(row, 1, 1, 12).setValues([turnierRow_(t)]);
+  sheet.getRange(row, 1, 1, 2).setNumberFormat('dd.MM.yyyy');
+  writeTurnierExtras_(sheet, row, t);
+}
+
+/** Turnier anlegen oder bearbeiten (t.sheet + t.row). */
+function adminSaveTurnier(t) {
+  assertAdmin_();
+  if (!normDate_(t.datum).match(/^\d{4}-\d{2}-\d{2}$/)) throw new Error('Ungültiges Datum.');
+  if (!t.verein) throw new Error('Bitte Verein / Ort angeben.');
+
+  if (t.sheet && t.row) {
+    const sheet = getSheetOrThrow_(t.sheet);
+    const row = Number(t.row);
+    const values = turnierRow_(t);
+    // Nur Stammdaten überschreiben: Datum, Datum bis, Verein, KG, Name, Richter
+    sheet.getRange(row, 1, 1, 2).setValues([[values[0], values[1]]]).setNumberFormat('dd.MM.yyyy');
+    sheet.getRange(row, 4, 1, 2).setValues([[values[3], values[4]]]);
+    sheet.getRange(row, 7, 1, 2).setValues([[values[6], values[7]]]);
+    writeTurnierExtras_(sheet, row, t);
+  } else {
+    appendTurnier_(t);
+  }
+  return adminGetOverview();
+}
+
+/**
+ * Lädt eine Ausschreibung (PDF oder Bild, Base64) in Google Drive hoch und liest
+ * optional über die Gemini API (Skripteigenschaft GEMINI_API_KEY) alle Turnierdaten
+ * sowie die angebotenen Disziplinen aus.
+ */
+function adminAnalyzeAusschreibung(base64Data, mimeType, fileName) {
+  assertAdmin_();
+  if (!base64Data) throw new Error('Keine Datei übergeben.');
+
+  // 1. In Google Drive speichern
+  const folderName = 'Hundesport_Ausschreibungen';
+  const folders = DriveApp.getFoldersByName(folderName);
+  const folder = folders.hasNext() ? folders.next() : DriveApp.createFolder(folderName);
+  const bytes = Utilities.base64Decode(base64Data);
+  const blob = Utilities.newBlob(bytes, mimeType || 'application/pdf', fileName || 'Ausschreibung.pdf');
+  const file = folder.createFile(blob);
+  try {
+    file.setSharing(DriveApp.Access.ANYONE_WITH_LINK, DriveApp.Permission.VIEW);
+  } catch (e) {
+    // Im restriktiven Workspace ggf. nur organisationsintern geteilt
+  }
+  const ausschreibungUrl = file.getUrl();
+
+  // 2. Optional per Gemini API auslesen
+  const apiKey = PropertiesService.getScriptProperties().getProperty('GEMINI_API_KEY') || '';
+  if (!apiKey) {
+    return {
+      ausschreibungUrl: ausschreibungUrl,
+      ocrUsed: false,
+      note: 'Datei in Drive gespeichert. Für automatisches Auslesen bitte GEMINI_API_KEY in den Skripteigenschaften hinterlegen.',
+      parsed: null,
+    };
+  }
+
+  const prompt = [
+    'Analysiere diese deutsche Hundesport-Turnierausschreibung (THS oder Rally Obedience).',
+    'Gib AUSSCHLIESSLICH gültiges JSON (ohne Markdown-Codeblock) mit folgenden Feldern zurück:',
+    '{',
+    '  "sportart": "THS" oder "RO",',
+    '  "datum": "YYYY-MM-DD" (Startdatum),',
+    '  "datumBis": "YYYY-MM-DD" (oder "" falls eintägig),',
+    '  "verein": "Ausrichtender Verein",',
+    '  "name": "Turniername",',
+    '  "richter": "Leistungsrichter (kommagetrennt falls mehrere)",',
+    '  "kg": "Kreisgruppen-Nummer falls angegeben, sonst \\"\\"",',
+    '  "disziplinen": ["Liste der angebotenen Disziplinen/Klassen"]',
+    '}',
+    'Verwende bei THS exakt diese Bezeichnungen (nur die wirklich angebotenen):',
+    'VK 1, VK 2, VK 3, DK, SVK, HL, CSC Einzel, CSC Team, Shorty, GL 1000m, GL 2000m, GL 5000m.',
+    'Verwende bei RO exakt diese Bezeichnungen (nur die wirklich angebotenen):',
+    'Beginner, Klasse 1, Klasse 2, Klasse 3, Senioren.',
+  ].join('\n');
+
+  const url =
+    'https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=' +
+    encodeURIComponent(apiKey);
+
+  const resp = UrlFetchApp.fetch(url, {
+    method: 'post',
+    contentType: 'application/json',
+    muteHttpExceptions: true,
+    payload: JSON.stringify({
+      contents: [
+        {
+          parts: [
+            { text: prompt },
+            { inline_data: { mime_type: mimeType || 'application/pdf', data: base64Data } },
+          ],
+        },
+      ],
+      generationConfig: { responseMimeType: 'application/json' },
+    }),
+  });
+
+  if (resp.getResponseCode() >= 400) {
+    return {
+      ausschreibungUrl: ausschreibungUrl,
+      ocrUsed: false,
+      note: 'Datei in Drive gespeichert, aber Gemini-OCR fehlgeschlagen (HTTP ' + resp.getResponseCode() + ').',
+      parsed: null,
+    };
+  }
+
+  const json = JSON.parse(resp.getContentText());
+  const text =
+    (json.candidates &&
+      json.candidates[0] &&
+      json.candidates[0].content &&
+      json.candidates[0].content.parts &&
+      json.candidates[0].content.parts[0] &&
+      json.candidates[0].content.parts[0].text) ||
+    '{}';
+  const cleaned = text.replace(/^```json\s*/i, '').replace(/```\s*$/i, '').trim();
+  const parsed = JSON.parse(cleaned);
+
+  return {
+    ausschreibungUrl: ausschreibungUrl,
+    ocrUsed: true,
+    note: 'Ausschreibung gespeichert & per Gemini ausgelesen!',
+    parsed: parsed,
+  };
+}
+
+function adminSetTurnierAbgesagt(sheetName, row, abgesagt) {
+  assertAdmin_();
+  const sheet = getSheetOrThrow_(sheetName);
+  sheet.getRange(row, colIndex_(sheet, 'abgesagt')).setValue(abgesagt ? 'Ja' : 'Nein');
+  return adminGetOverview();
+}
+
+function adminDeleteTurnier(sheetName, row, verein) {
+  assertAdmin_();
+  const sheet = getSheetOrThrow_(sheetName);
+  const current = sheet.getRange(row, colIndex_(sheet, 'Verein-NR')).getDisplayValue();
+  if (String(current).trim() !== String(verein).trim()) {
+    throw new Error('Turnier nicht gefunden. Bitte neu laden.');
+  }
+  sheet.deleteRow(row);
+  return adminGetOverview();
+}
+
+// ---------- Meldungen ----------
+
+function adminSetMeldungStatus(row, status) {
+  assertAdmin_();
+  const allowed = ['Interessiert', 'Angemeldet', 'Abgesagt', 'Freigeschaltet'];
+  if (allowed.indexOf(status) === -1) throw new Error('Ungültiger Status.');
+  const sheet = getSheetOrThrow_(SHEETS.MELDELISTEN);
+  sheet.getRange(row, colIndex_(sheet, 'Status')).setValue(status);
+  return adminGetOverview();
+}
+
+// ---------- Import ----------
+
+/**
+ * items = [{ typ: 'Training'|'Turnier', datum, datumBis, uhrzeit, ende, sportart, titel, ort, person, kg }]
+ * Doppelte Termine (gleicher Typ, Datum und Titel/Verein) werden übersprungen.
+ */
+function adminImportTermine(items) {
+  assertAdmin_();
+  const trainings = readTrainings_();
+  const turniere = readTurniere_();
+  const trKeys = {};
+  trainings.forEach((t) => {
+    trKeys[(t.datum + '|' + t.uhrzeit + '|' + t.thema).toLowerCase()] = true;
+  });
+  const tuKeys = {};
+  turniere.forEach((t) => {
+    tuKeys[(t.sportart + '|' + t.datum + '|' + t.verein).toLowerCase()] = true;
+  });
+
+  const newTrainingRows = [];
+  let createdTurniere = 0;
+  let skipped = 0;
+  const errors = [];
+
+  (items || []).forEach((it, idx) => {
+    const datum = normDate_(it.datum);
+    if (!datum.match(/^\d{4}-\d{2}-\d{2}$/)) {
+      errors.push('Zeile ' + (idx + 1) + ': ungültiges Datum "' + it.datum + '"');
+      return;
+    }
+    if (String(it.typ).toLowerCase() === 'turnier') {
+      const sportart = normSportart_(it.sportart);
+      const verein = it.ort || it.titel || '';
+      const key = (sportart + '|' + datum + '|' + verein).toLowerCase();
+      if (tuKeys[key]) {
+        skipped++;
+        return;
+      }
+      tuKeys[key] = true;
+      appendTurnier_({
+        sportart: sportart,
+        datum: datum,
+        datumBis: it.datumBis || datum,
+        verein: verein,
+        kg: it.kg || '',
+        name: it.titel || '',
+        richter: it.person || '',
+      });
+      createdTurniere++;
+    } else {
+      const thema = it.titel || 'Training';
+      const uhrzeit = normTime_(it.uhrzeit);
+      const key = (datum + '|' + uhrzeit + '|' + thema).toLowerCase();
+      if (trKeys[key]) {
+        skipped++;
+        return;
+      }
+      trKeys[key] = true;
+      newTrainingRows.push(
+        trainingRow_(
+          {
+            datum: datum,
+            uhrzeit: uhrzeit,
+            ende: it.ende,
+            sportart: it.sportart,
+            trainer: it.person,
+            ort: it.ort,
+            thema: thema,
+          },
+          newTrainingId_()
+        )
+      );
+    }
+  });
+
+  appendTrainingRows_(newTrainingRows);
+  return {
+    createdTrainings: newTrainingRows.length,
+    createdTurniere: createdTurniere,
+    skipped: skipped,
+    errors: errors,
+    overview: adminGetOverview(),
+  };
+}

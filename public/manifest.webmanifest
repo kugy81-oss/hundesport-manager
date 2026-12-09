@@ -1,0 +1,18 @@
+{
+  "name": "Hundesport Manager",
+  "short_name": "Hundesport",
+  "description": "THS & Rally Obedience Manager für Training, Turniere, Meldelisten und Ergebnisse",
+  "start_url": "./",
+  "display": "standalone",
+  "background_color": "#f8fafc",
+  "theme_color": "#0f766e",
+  "orientation": "portrait-primary",
+  "icons": [
+    {
+      "src": "./icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}

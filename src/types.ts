@@ -1,0 +1,134 @@
+export type Sportart = 'THS' | 'RO' | 'Alle';
+
+export type AppTab = 'termine' | 'eingabe' | 'auswertung' | 'parcours';
+
+export type UserRole = 'admin' | 'member';
+
+export interface UserSettings {
+  hunde: string[];
+  standardHund: string;
+  standardSportart: Sportart;
+  standardThsDisziplin: string;
+  standardRoKlasse: string;
+  startTab: AppTab;
+}
+
+export interface UserAccount {
+  id: string;
+  name: string;
+  email: string; // vorbereitet für Google Sign-In Token
+  role: UserRole;
+  avatarColor: string;
+  settings: UserSettings;
+}
+
+export type ZusageStatus = 'Zugesagt' | 'Abgesagt' | 'Unsicher';
+
+export type MeldeStatus = 'Interessiert' | 'Angemeldet' | 'Abgesagt';
+
+export interface UserProfile {
+  hundefuehrer: string;
+  hund: string;
+}
+
+export interface LiveStart {
+  id: string;
+  turnierId: string;
+  hundefuehrer: string;
+  hund: string;
+  disziplin: string;
+  teamname?: string;
+  zusatz?: string;
+  uo: string;
+  glZeit: string;
+  huerden: string;
+  fehlerHuerden: string;
+  slalom: string;
+  fehlerSlalom: string;
+  hindernis: string;
+  fehlerHindernis: string;
+  gespeichert?: boolean;
+}
+
+export interface Training {
+  id: string;
+  datum: string; // YYYY-MM-DD
+  uhrzeit: string; // HH:mm
+  ende?: string; // HH:mm
+  sportart: 'THS' | 'RO' | 'Alle';
+  trainer: string;
+  ort: string;
+  thema: string;
+  status: 'Geplant' | 'Abgesagt';
+}
+
+export interface TrainingZusage {
+  trainingId: string;
+  hundefuehrer: string;
+  hund: string;
+  status: ZusageStatus;
+  kommentar?: string;
+  zeitpunkt: string;
+}
+
+export interface Turnier {
+  id: string;
+  datum: string; // YYYY-MM-DD
+  datumBis?: string;
+  verein: string;
+  name: string;
+  richter: string;
+  sportart: 'THS' | 'RO';
+  kg?: string;
+  abgesagt?: boolean;
+  ausschreibungUrl?: string;
+  disziplinen?: string[];
+}
+
+export interface Meldung {
+  id: string;
+  turnierId?: string;
+  datum: string;
+  ort: string;
+  turniername: string;
+  richter: string;
+  sportart: 'THS' | 'RO';
+  disziplin: string;
+  teamname?: string;
+  hundefuehrer: string;
+  hund: string;
+  zusatz?: string;
+  status: MeldeStatus;
+  zeitpunkt: string;
+}
+
+export interface Ergebnis {
+  id: string;
+  sportart: 'THS' | 'RO';
+  datum: string; // YYYY-MM-DD
+  ort: string;
+  hundefuehrer: string;
+  hund: string;
+  disziplin: string; // THS Disziplin oder RO Klasse
+  punkte?: number;
+  zeit?: string; // CSC/GL Zeit oder RO Zeit
+  teamname?: string;
+  uo?: number;
+  gl1000m?: string;
+  huerden?: number;
+  fehlerHuerden?: number;
+  slalom?: number;
+  fehlerSlalom?: number;
+  hindernis?: number;
+  fehlerHindernis?: number;
+  roBewertung?: string;
+  poVersion?: string;
+}
+
+export interface AppData {
+  trainings: Training[];
+  zusagen: TrainingZusage[];
+  turniere: Turnier[];
+  meldungen: Meldung[];
+  ergebnisse: Ergebnis[];
+}

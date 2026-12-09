@@ -1,0 +1,397 @@
+import { DEMO_DATA } from '../data/mockData';
+import type {
+  AppData,
+  Ergebnis,
+  Meldung,
+  Training,
+  TrainingZusage,
+  Turnier,
+  UserProfile,
+} from '../types';
+
+const STORAGE_DATA_KEY = 'hm_demo_data_v5';
+const STORAGE_API_KEY = 'hm_api_url_v1';
+const STORAGE_PROFILE_KEY = 'hm_profile_v1';
+const STORAGE_TEAMS_KEY = 'hm_custom_teams_v1';
+
+export const DEFAULT_API_URL =
+  'https://script.google.com/macros/s/AKfycbzjPhAIFtsUBCYk-sNbD-WUmBBRnIAvLZfWYxgN_3dmuuPbBIodcp_GIJtOIhqiMIoh/exec';
+
+export function getApiUrl(): string {
+  const stored = localStorage.getItem(STORAGE_API_KEY);
+  return stored === null ? DEFAULT_API_URL : stored;
+}
+
+export function setApiUrl(url: string): void {
+  localStorage.setItem(STORAGE_API_KEY, url.trim());
+}
+
+export function hasStoredProfile(): boolean {
+  return Boolean(localStorage.getItem(STORAGE_PROFILE_KEY));
+}
+
+export function getUserProfile(): UserProfile {
+  try {
+    const raw = localStorage.getItem(STORAGE_PROFILE_KEY);
+    if (raw) return JSON.parse(raw) as UserProfile;
+  } catch {
+    // ignore
+  }
+  return { hundefuehrer: 'Daniela', hund: 'Bambam' };
+}
+
+export function setUserProfile(profile: UserProfile): void {
+  localStorage.setItem(STORAGE_PROFILE_KEY, JSON.stringify(profile));
+}
+
+export function getCustomTeams(): UserProfile[] {
+  try {
+    const raw = localStorage.getItem(STORAGE_TEAMS_KEY);
+    if (raw) return JSON.parse(raw) as UserProfile[];
+  } catch {
+    // ignore
+  }
+  return [];
+}
+
+export function addCustomTeam(team: UserProfile): UserProfile[] {
+  const existing = getCustomTeams();
+  const duplicate = existing.some(
+    (t) =>
+      t.hundefuehrer.toLowerCase() === team.hundefuehrer.toLowerCase() &&
+      t.hund.toLowerCase() === team.hund.toLowerCase()
+  );
+  const next = duplicate ? existing : [...existing, team];
+  localStorage.setItem(STORAGE_TEAMS_KEY, JSON.stringify(next));
+  return next;
+}
+
+function loadLocalData(): AppData {
+  try {
+    const raw = localStorage.getItem(STORAGE_DATA_KEY);
+    if (raw) return JSON.parse(raw) as AppData;
+  } catch {
+    // ignore
+  }
+  localStorage.setItem(STORAGE_DATA_KEY, JSON.stringify(DEMO_DATA));
+  return DEMO_DATA;
+}
+
+function saveLocalData(data: AppData): void {
+  localStorage.setItem(STORAGE_DATA_KEY, JSON.stringify(data));
+}
+
+export function resetDemoData(): AppData {
+  localStorage.removeItem(STORAGE_DATA_KEY);
+  localStorage.removeItem('hm_live_starts_v1');
+  localStorage.setItem(STORAGE_DATA_KEY, JSON.stringify(DEMO_DATA));
+  return DEMO_DATA;
+}
+
+function normalizeDate(val: string): string {
+  if (!val) return '';
+  // Convert DD.MM.YYYY -> YYYY-MM-DD
+  const m = val.match(/^(\d{2})\.(\d{2})\.(\d{4})$/);
+  if (m) return `${m[3]}-${m[2]}-${m[1]}`;
+  return val;
+}
+
+export async function fetchAppData(): Promise<{ data: AppData; mode: 'api' | 'demo' }> {
+  const apiUrl = getApiUrl();
+  if (!apiUrl) {
+    return { data: loadLocalData(), mode: 'demo' };
+  }
+
+  const res = await fetch(`${apiUrl}?action=bootstrap`);
+  const json = await res.json();
+  if (!json.ok) {
+    throw new Error(json.error || 'Fehler beim Laden aus Google Sheets');
+  }
+
+  const d = json.data;
+  const trainings: Training[] = (d.trainings || []).map((r: Record<string, string>) => ({
+    id: r.ID || `TR-${r._row}`,
+    datum: normalizeDate(r.Datum),
+    uhrzeit: r.Uhrzeit || '',
+    ende: r.Ende || '',
+    sportart: (r.Sportart === 'RO' ? 'RO' : r.Sportart === 'Alle' ? 'Alle' : 'THS'),
+    trainer: r.Trainer || '',
+    ort: r.Ort || 'Vereinsgelände',
+    thema: r.Thema || '',
+    status: r.Status === 'Abgesagt' ? 'Abgesagt' : 'Geplant',
+  }));
+
+  const zusagen: TrainingZusage[] = (d.zusagen || []).map((r: Record<string, string>) => ({
+    trainingId: r.TrainingID || '',
+    hundefuehrer: r['Hundeführer'] || '',
+    hund: r.Hund || '',
+    status: (r.Status as TrainingZusage['status']) || 'Zugesagt',
+    kommentar: r.Kommentar || '',
+    zeitpunkt: r.Zeitpunkt || '',
+  }));
+
+  const parseDisz = (val: string | undefined): string[] | undefined => {
+    if (!val) return undefined;
+    const list = String(val)
+      .split(',')
+      .map((s) => s.trim())
+      .filter(Boolean);
+    return list.length > 0 ? list : undefined;
+  };
+
+  const turniereTHS: Turnier[] = (d.turniereTHS || []).map((r: Record<string, string>, idx: number) => ({
+    id: `THS-${r._row || idx}`,
+    datum: normalizeDate(r.Datum),
+    datumBis: normalizeDate(r['Datum bis:']),
+    verein: r['Verein-NR'] || '',
+    name: r['Name der Prüfung/Turnier'] || r['Verein-NR'] || 'THS Turnier',
+    richter: r.Richter || '',
+    sportart: 'THS',
+    kg: r.KG || '',
+    abgesagt: String(r.abgesagt || '').toLowerCase() === 'ja',
+    ausschreibungUrl: r.Ausschreibung_URL || undefined,
+    disziplinen: parseDisz(r.Disziplinen),
+  }));
+
+  const turniereRO: Turnier[] = (d.turniereRO || []).map((r: Record<string, string>, idx: number) => ({
+    id: `RO-${r._row || idx}`,
+    datum: normalizeDate(r.Datum),
+    datumBis: normalizeDate(r['Datum bis:']),
+    verein: r['Verein-NR'] || '',
+    name: r['Name der Prüfung/Turnier'] || r['Verein-NR'] || 'RO Turnier',
+    richter: r.Richter || '',
+    sportart: 'RO',
+    kg: r.KG || '',
+    abgesagt: String(r.abgesagt || '').toLowerCase() === 'ja',
+    ausschreibungUrl: r.Ausschreibung_URL || undefined,
+    disziplinen: parseDisz(r.Disziplinen),
+  }));
+
+  const meldungen: Meldung[] = (d.meldelisten || []).map((r: Record<string, string>, idx: number) => ({
+    id: `M-${r._row || idx}`,
+    datum: normalizeDate(r.Datum),
+    ort: r.Ort || '',
+    turniername: r.Turniername || '',
+    richter: r.Richter || '',
+    sportart: r.Sportart === 'RO' || r.Sportart === 'Rally Obedience' ? 'RO' : 'THS',
+    disziplin: r.Disziplin || '',
+    teamname: r.Teamname || '',
+    hundefuehrer: r['Hundeführer'] || '',
+    hund: r.Hund || '',
+    zusatz: r.Zusatz || '',
+    status: (r.Status as Meldung['status']) || 'Interessiert',
+    zeitpunkt: r.Zeitpunkt || '',
+  }));
+
+function parseNum(val: string | undefined): number | undefined {
+  if (!val) return undefined;
+  const n = Number(String(val).replace(',', '.').trim());
+  return Number.isFinite(n) ? n : undefined;
+}
+
+  const ergebnisse: Ergebnis[] = (d.datenbank || []).map((r: Record<string, string>, idx: number) => {
+    const isRO = Boolean(r.RO_Klasse || r.RO_Punkte);
+    return {
+      id: `E-${r._row || idx}`,
+      sportart: isRO ? 'RO' : 'THS',
+      datum: normalizeDate(r.Turnierdatum),
+      ort: r.Turnierort || '',
+      hundefuehrer: r['Hundeführer'] || '',
+      hund: r.Hund || '',
+      disziplin: isRO ? r.RO_Klasse || 'RO' : r.Disziplin || '',
+      punkte: isRO ? parseNum(r.RO_Punkte) : parseNum(r.Punkte),
+      zeit: isRO ? r.RO_Zeit || '' : r.CSC_Laufzeit || r.GL_1000m || r.GL_2000m || r.GL_5000m || '',
+      teamname: r.Teamname || '',
+      uo: parseNum(r.UO),
+      gl1000m: r.GL_1000m || '',
+      huerden: parseNum(r['Hürden']),
+      fehlerHuerden: parseNum(r['Fehler Hürden']),
+      slalom: parseNum(r.Slalom),
+      fehlerSlalom: parseNum(r['Fehler Slalom']),
+      hindernis: parseNum(r.Hindernisbahn),
+      fehlerHindernis: parseNum(r['Fehler Hindernisbahn']),
+      roBewertung: r.RO_Bewertung || '',
+      poVersion: r['PO-Version'] || '',
+    };
+  });
+
+  return {
+    data: {
+      trainings,
+      zusagen,
+      turniere: [...turniereTHS, ...turniereRO],
+      meldungen,
+      ergebnisse,
+    },
+    mode: 'api',
+  };
+}
+
+async function postToApi(action: string, payload: unknown): Promise<void> {
+  const apiUrl = getApiUrl();
+  if (!apiUrl) return;
+  const res = await fetch(apiUrl, {
+    method: 'POST',
+    headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+    body: JSON.stringify({ action, payload }),
+  });
+  const json = await res.json();
+  if (!json.ok) {
+    throw new Error(json.error || 'API-Fehler');
+  }
+}
+
+export async function createTraining(input: Omit<Training, 'id' | 'status'>): Promise<AppData> {
+  const apiUrl = getApiUrl();
+  if (apiUrl) {
+    await postToApi('createTraining', input);
+    const { data } = await fetchAppData();
+    return data;
+  }
+  const data = loadLocalData();
+  const next: AppData = {
+    ...data,
+    trainings: [
+      ...data.trainings,
+      {
+        ...input,
+        id: `TR-${Date.now().toString(36).toUpperCase()}`,
+        status: 'Geplant',
+      },
+    ],
+  };
+  saveLocalData(next);
+  return next;
+}
+
+export async function setTrainingZusage(
+  input: Omit<TrainingZusage, 'zeitpunkt'>
+): Promise<AppData> {
+  const apiUrl = getApiUrl();
+  if (apiUrl) {
+    await postToApi('setTrainingZusage', input);
+    const { data } = await fetchAppData();
+    return data;
+  }
+  const data = loadLocalData();
+  const now = new Date().toLocaleString('de-DE');
+  const filtered = data.zusagen.filter(
+    (z) =>
+      !(
+        z.trainingId === input.trainingId &&
+        z.hundefuehrer.toLowerCase() === input.hundefuehrer.toLowerCase() &&
+        z.hund.toLowerCase() === input.hund.toLowerCase()
+      )
+  );
+  const next: AppData = {
+    ...data,
+    zusagen: [...filtered, { ...input, zeitpunkt: now }],
+  };
+  saveLocalData(next);
+  return next;
+}
+
+export async function createTurnier(input: Omit<Turnier, 'id'>): Promise<AppData> {
+  const apiUrl = getApiUrl();
+  if (apiUrl) {
+    await postToApi('createTurnier', input);
+    const { data } = await fetchAppData();
+    return data;
+  }
+  const data = loadLocalData();
+  const next: AppData = {
+    ...data,
+    turniere: [
+      ...data.turniere,
+      {
+        ...input,
+        id: `${input.sportart}-${Date.now().toString(36).toUpperCase()}`,
+      },
+    ],
+  };
+  saveLocalData(next);
+  return next;
+}
+
+function sameMeldungKey(
+  a: Pick<Meldung, 'datum' | 'ort' | 'hundefuehrer' | 'hund' | 'disziplin'>,
+  b: Pick<Meldung, 'datum' | 'ort' | 'hundefuehrer' | 'hund' | 'disziplin'>
+): boolean {
+  return (
+    a.datum === b.datum &&
+    a.ort.trim().toLowerCase() === b.ort.trim().toLowerCase() &&
+    a.hundefuehrer.trim().toLowerCase() === b.hundefuehrer.trim().toLowerCase() &&
+    a.hund.trim().toLowerCase() === b.hund.trim().toLowerCase() &&
+    a.disziplin.trim().toLowerCase() === b.disziplin.trim().toLowerCase()
+  );
+}
+
+export async function saveMeldung(input: Omit<Meldung, 'id' | 'zeitpunkt'>): Promise<AppData> {
+  return saveMeldungenBatch([input]);
+}
+
+export async function saveMeldungenBatch(
+  inputs: Array<Omit<Meldung, 'id' | 'zeitpunkt'>>
+): Promise<AppData> {
+  const apiUrl = getApiUrl();
+  if (apiUrl) {
+    for (const input of inputs) {
+      await postToApi('saveMeldung', input);
+    }
+    const { data } = await fetchAppData();
+    return data;
+  }
+  const data = loadLocalData();
+  const now = new Date().toLocaleString('de-DE');
+  const nextMeldungen = [...data.meldungen];
+
+  inputs.forEach((input, idx) => {
+    const existingIdx = nextMeldungen.findIndex((m) => sameMeldungKey(m, input));
+    if (existingIdx >= 0) {
+      nextMeldungen[existingIdx] = {
+        ...nextMeldungen[existingIdx],
+        ...input,
+        zeitpunkt: now,
+      };
+    } else {
+      nextMeldungen.push({
+        ...input,
+        id: `M-${Date.now().toString(36).toUpperCase()}-${idx}`,
+        zeitpunkt: now,
+      });
+    }
+  });
+
+  const next: AppData = {
+    ...data,
+    meldungen: nextMeldungen,
+  };
+  saveLocalData(next);
+  return next;
+}
+
+export async function saveErgebnis(input: Omit<Ergebnis, 'id'>): Promise<AppData> {
+  return saveErgebnisseBatch([input]);
+}
+
+export async function saveErgebnisseBatch(inputs: Array<Omit<Ergebnis, 'id'>>): Promise<AppData> {
+  const apiUrl = getApiUrl();
+  if (apiUrl) {
+    for (const input of inputs) {
+      await postToApi('saveErgebnis', input);
+    }
+    const { data } = await fetchAppData();
+    return data;
+  }
+  const data = loadLocalData();
+  const created: Ergebnis[] = inputs.map((input, idx) => ({
+    ...input,
+    id: `E-${Date.now().toString(36).toUpperCase()}-${idx}`,
+  }));
+  const next: AppData = {
+    ...data,
+    ergebnisse: [...created, ...data.ergebnisse],
+  };
+  saveLocalData(next);
+  return next;
+}

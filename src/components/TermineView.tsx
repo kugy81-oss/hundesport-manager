@@ -1,0 +1,853 @@
+import { useMemo, useState } from 'react';
+import {
+  Calendar,
+  Check,
+  Clock,
+  FileText,
+  HelpCircle,
+  MapPin,
+  Plus,
+  Trophy,
+  User,
+  Users,
+  X,
+} from 'lucide-react';
+import { RO_KLASSEN, THS_DISZIPLINEN } from '../data/mockData';
+import type {
+  AppData,
+  MeldeStatus,
+  Meldung,
+  Sportart,
+  Training,
+  Turnier,
+  UserProfile,
+  ZusageStatus,
+} from '../types';
+
+interface TermineViewProps {
+  data: AppData;
+  profile: UserProfile;
+  teams: UserProfile[];
+  isAdmin: boolean;
+  defaultSportart: Sportart;
+  defaultThsDisziplin: string;
+  defaultRoKlasse: string;
+  onCreateTraining: (input: Omit<Training, 'id' | 'status'>) => Promise<void>;
+  onSetZusage: (trainingId: string, status: ZusageStatus) => Promise<void>;
+  onCreateTurnier: (input: Omit<Turnier, 'id'>) => Promise<void>;
+  onSaveMeldungenBatch: (inputs: Array<Omit<Meldung, 'id' | 'zeitpunkt'>>) => Promise<void>;
+}
+
+type TypFilter = 'Alle' | 'Trainings' | 'Turniere';
+
+function formatDatumDE(iso: string): { tag: string; monat: string; wochentag: string } {
+  if (!iso) return { tag: '--', monat: '---', wochentag: '' };
+  const d = new Date(iso + 'T12:00:00');
+  if (Number.isNaN(d.getTime())) return { tag: iso, monat: '', wochentag: '' };
+  return {
+    tag: d.toLocaleDateString('de-DE', { day: '2-digit' }),
+    monat: d.toLocaleDateString('de-DE', { month: 'short' }).replace('.', ''),
+    wochentag: d.toLocaleDateString('de-DE', { weekday: 'short' }),
+  };
+}
+
+export function TermineView({
+  data,
+  profile,
+  teams,
+  isAdmin,
+  defaultSportart,
+  defaultThsDisziplin,
+  defaultRoKlasse,
+  onCreateTraining,
+  onSetZusage,
+  onCreateTurnier,
+  onSaveMeldungenBatch,
+}: TermineViewProps) {
+  const [typFilter, setTypFilter] = useState<TypFilter>('Alle');
+  const [sportFilter, setSportFilter] = useState<Sportart>(defaultSportart);
+  const [showCreateModal, setShowCreateModal] = useState<'training' | 'turnier' | null>(null);
+  const [meldeTurnier, setMeldeTurnier] = useState<Turnier | null>(null);
+  const [saving, setSaving] = useState(false);
+
+  // Training Form State
+  const [trDatum, setTrDatum] = useState(() => new Date().toISOString().slice(0, 10));
+  const [trUhrzeit, setTrUhrzeit] = useState('18:00');
+  const [trEnde, setTrEnde] = useState('19:30');
+  const [trSportart, setTrSportart] = useState<'THS' | 'RO' | 'Alle'>('THS');
+  const [trTrainer, setTrTrainer] = useState(profile.hundefuehrer);
+  const [trOrt, setTrOrt] = useState('Vereinsgelände');
+  const [trThema, setTrThema] = useState('');
+
+  // Turnier Form State
+  const [tuDatum, setTuDatum] = useState(() => new Date().toISOString().slice(0, 10));
+  const [tuSportart, setTuSportart] = useState<'THS' | 'RO'>('THS');
+  const [tuVerein, setTuVerein] = useState('');
+  const [tuName, setTuName] = useState('');
+  const [tuRichter, setTuRichter] = useState('');
+
+  // Meldung Form State (Mehrfach-Disziplinen + Team-Auswahl)
+  const [mTeamIdx, setMTeamIdx] = useState(0);
+  const [mDisziplinen, setMDisziplinen] = useState<string[]>(['VK 1']);
+  const [mStatus, setMStatus] = useState<MeldeStatus>('Angemeldet');
+  const [mTeamname, setMTeamname] = useState('');
+  const [mZusatz, setMZusatz] = useState('');
+
+  const timelineItems = useMemo(() => {
+    const items: Array<
+      | { kind: 'training'; datum: string; item: Training }
+      | { kind: 'turnier'; datum: string; item: Turnier }
+    > = [];
+
+    if (typFilter === 'Alle' || typFilter === 'Trainings') {
+      data.trainings
+        .filter((t) => sportFilter === 'Alle' || t.sportart === 'Alle' || t.sportart === sportFilter)
+        .forEach((item) => items.push({ kind: 'training', datum: item.datum, item }));
+    }
+
+    if (typFilter === 'Alle' || typFilter === 'Turniere') {
+      data.turniere
+        .filter((t) => !t.abgesagt && (sportFilter === 'Alle' || t.sportart === sportFilter))
+        .forEach((item) => items.push({ kind: 'turnier', datum: item.datum, item }));
+    }
+
+    return items.sort((a, b) => a.datum.localeCompare(b.datum));
+  }, [data.trainings, data.turniere, typFilter, sportFilter]);
+
+  async function handleTrainingSubmit(e: React.FormEvent) {
+    e.preventDefault();
+    setSaving(true);
+    try {
+      await onCreateTraining({
+        datum: trDatum,
+        uhrzeit: trUhrzeit,
+        ende: trEnde,
+        sportart: trSportart,
+        trainer: trTrainer,
+        ort: trOrt,
+        thema: trThema || 'Freies Training',
+      });
+      setTrThema('');
+      setShowCreateModal(null);
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  async function handleTurnierSubmit(e: React.FormEvent) {
+    e.preventDefault();
+    setSaving(true);
+    try {
+      await onCreateTurnier({
+        datum: tuDatum,
+        sportart: tuSportart,
+        verein: tuVerein,
+        name: tuName || tuVerein,
+        richter: tuRichter,
+      });
+      setTuVerein('');
+      setTuName('');
+      setTuRichter('');
+      setShowCreateModal(null);
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  function toggleDisziplin(d: string) {
+    setMDisziplinen((prev) =>
+      prev.includes(d) ? prev.filter((x) => x !== d) : [...prev, d]
+    );
+  }
+
+  async function handleMeldungSubmit(e: React.FormEvent) {
+    e.preventDefault();
+    if (!meldeTurnier || mDisziplinen.length === 0) return;
+    const chosenTeam = teams[mTeamIdx] || profile;
+    setSaving(true);
+    try {
+      await onSaveMeldungenBatch(
+        mDisziplinen.map((disz) => ({
+          turnierId: meldeTurnier.id,
+          datum: meldeTurnier.datum,
+          ort: meldeTurnier.verein,
+          turniername: meldeTurnier.name,
+          richter: meldeTurnier.richter,
+          sportart: meldeTurnier.sportart,
+          disziplin: disz,
+          teamname: disz === 'CSC Team' || disz === 'Shorty' ? mTeamname : '',
+          zusatz: disz === 'CSC Team' || disz === 'Shorty' ? mZusatz : '-',
+          hundefuehrer: chosenTeam.hundefuehrer,
+          hund: chosenTeam.hund,
+          status: mStatus,
+        }))
+      );
+      setMeldeTurnier(null);
+      setMTeamname('');
+      setMZusatz('');
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  return (
+    <div className="space-y-4">
+      {/* Filter Bar */}
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <div className="inline-flex rounded-xl bg-slate-200/70 p-1">
+          {(['Alle', 'Trainings', 'Turniere'] as TypFilter[]).map((t) => (
+            <button
+              key={t}
+              onClick={() => setTypFilter(t)}
+              className={`rounded-lg px-3 py-1.5 text-xs font-semibold transition ${
+                typFilter === t
+                  ? 'bg-white text-teal-800 shadow-sm'
+                  : 'text-slate-600 hover:text-slate-900'
+              }`}
+            >
+              {t}
+            </button>
+          ))}
+        </div>
+
+        <div className="flex items-center gap-1.5">
+          {(['Alle', 'THS', 'RO'] as Sportart[]).map((s) => (
+            <button
+              key={s}
+              onClick={() => setSportFilter(s)}
+              className={`rounded-full px-2.5 py-1 text-xs font-medium transition ${
+                sportFilter === s
+                  ? 'bg-teal-700 text-white'
+                  : 'bg-white text-slate-600 ring-1 ring-slate-200'
+              }`}
+            >
+              {s}
+            </button>
+          ))}
+        </div>
+      </div>
+
+      {/* Quick Actions (Trainer / Admin) */}
+      {isAdmin && (
+        <div className="grid grid-cols-2 gap-2.5">
+          <button
+            onClick={() => setShowCreateModal('training')}
+            className="flex items-center justify-center gap-2 rounded-2xl bg-teal-700 px-4 py-3 text-sm font-semibold text-white shadow-sm active:scale-[0.98]"
+          >
+            <Plus className="h-4 w-4" />
+            Training anlegen
+          </button>
+          <button
+            onClick={() => setShowCreateModal('turnier')}
+            className="flex items-center justify-center gap-2 rounded-2xl bg-white px-4 py-3 text-sm font-semibold text-teal-800 shadow-sm ring-1 ring-teal-200 active:scale-[0.98]"
+          >
+            <Trophy className="h-4 w-4" />
+            Turnier anlegen
+          </button>
+        </div>
+      )}
+
+      {/* Timeline List */}
+      {timelineItems.length === 0 ? (
+        <div className="rounded-2xl bg-white p-8 text-center text-sm text-slate-500 shadow-sm ring-1 ring-slate-200/80">
+          Keine Termine für diesen Filter gefunden.
+        </div>
+      ) : (
+        <div className="space-y-3">
+          {timelineItems.map((entry) => {
+            const d = formatDatumDE(entry.datum);
+
+            if (entry.kind === 'training') {
+              const tr = entry.item;
+              const zusagen = data.zusagen.filter((z) => z.trainingId === tr.id);
+              const zugesagt = zusagen.filter((z) => z.status === 'Zugesagt');
+              const meine = zusagen.find(
+                (z) =>
+                  z.hundefuehrer.toLowerCase() === profile.hundefuehrer.toLowerCase() &&
+                  z.hund.toLowerCase() === profile.hund.toLowerCase()
+              );
+
+              return (
+                <div
+                  key={tr.id}
+                  className={`overflow-hidden rounded-2xl bg-white p-4 shadow-sm ring-1 ring-slate-200/80 ${
+                    tr.status === 'Abgesagt' ? 'opacity-65' : ''
+                  }`}
+                >
+                  <div className="flex gap-3.5">
+                    <div className="flex h-14 w-12 shrink-0 flex-col items-center justify-center rounded-xl bg-teal-50 text-teal-800">
+                      <span className="text-[10px] font-semibold uppercase tracking-wide">
+                        {d.wochentag}
+                      </span>
+                      <span className="text-lg font-bold leading-tight">{d.tag}</span>
+                      <span className="text-[10px] font-medium uppercase">{d.monat}</span>
+                    </div>
+
+                    <div className="min-w-0 flex-1">
+                      <div className="flex items-center gap-2">
+                        <span className="rounded-md bg-teal-100 px-2 py-0.5 text-[11px] font-semibold text-teal-800">
+                          Training · {tr.sportart}
+                        </span>
+                        {tr.status === 'Abgesagt' && (
+                          <span className="rounded-md bg-rose-100 px-2 py-0.5 text-[11px] font-bold text-rose-700">
+                            Abgesagt
+                          </span>
+                        )}
+                        <span className="flex items-center gap-1 text-xs text-slate-500">
+                          <Clock className="h-3.5 w-3.5" />
+                          {tr.uhrzeit}
+                          {tr.ende ? `–${tr.ende}` : ''}
+                        </span>
+                      </div>
+
+                      <h3 className="mt-1 font-semibold text-slate-900">{tr.thema}</h3>
+
+                      <div className="mt-1.5 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-slate-500">
+                        <span className="flex items-center gap-1">
+                          <MapPin className="h-3.5 w-3.5" />
+                          {tr.ort}
+                        </span>
+                        {tr.trainer && (
+                          <span className="flex items-center gap-1">
+                            <User className="h-3.5 w-3.5" />
+                            Trainer: {tr.trainer}
+                          </span>
+                        )}
+                        <span className="flex items-center gap-1 font-medium text-teal-700">
+                          <Users className="h-3.5 w-3.5" />
+                          {zugesagt.length} dabei
+                        </span>
+                      </div>
+                    </div>
+                  </div>
+
+                  {/* Teilnehmer-Chips */}
+                  {zugesagt.length > 0 && (
+                    <div className="mt-3 flex flex-wrap gap-1.5">
+                      {zugesagt.map((z, idx) => (
+                        <span
+                          key={idx}
+                          className="rounded-full bg-slate-100 px-2.5 py-0.5 text-xs text-slate-700"
+                        >
+                          {z.hundefuehrer} & {z.hund}
+                        </span>
+                      ))}
+                    </div>
+                  )}
+
+                  {/* 1-Tap Zu-/Absage */}
+                  {tr.status !== 'Abgesagt' && (
+                  <div className="mt-3 grid grid-cols-3 gap-2 border-t border-slate-100 pt-3">
+                    <button
+                      onClick={() => onSetZusage(tr.id, 'Zugesagt')}
+                      className={`flex items-center justify-center gap-1 rounded-xl py-2 text-xs font-semibold transition ${
+                        meine?.status === 'Zugesagt'
+                          ? 'bg-emerald-600 text-white shadow-sm'
+                          : 'bg-slate-100 text-slate-700 hover:bg-emerald-50 hover:text-emerald-700'
+                      }`}
+                    >
+                      <Check className="h-3.5 w-3.5" />
+                      Bin dabei
+                    </button>
+                    <button
+                      onClick={() => onSetZusage(tr.id, 'Unsicher')}
+                      className={`flex items-center justify-center gap-1 rounded-xl py-2 text-xs font-semibold transition ${
+                        meine?.status === 'Unsicher'
+                          ? 'bg-amber-500 text-white shadow-sm'
+                          : 'bg-slate-100 text-slate-700 hover:bg-amber-50 hover:text-amber-700'
+                      }`}
+                    >
+                      <HelpCircle className="h-3.5 w-3.5" />
+                      Unsicher
+                    </button>
+                    <button
+                      onClick={() => onSetZusage(tr.id, 'Abgesagt')}
+                      className={`flex items-center justify-center gap-1 rounded-xl py-2 text-xs font-semibold transition ${
+                        meine?.status === 'Abgesagt'
+                          ? 'bg-rose-600 text-white shadow-sm'
+                          : 'bg-slate-100 text-slate-700 hover:bg-rose-50 hover:text-rose-700'
+                      }`}
+                    >
+                      <X className="h-3.5 w-3.5" />
+                      Absagen
+                    </button>
+                  </div>
+                  )}
+                </div>
+              );
+            }
+
+            // Turnier Card
+            const tu = entry.item;
+            const meldungen = data.meldungen.filter(
+              (m) =>
+                m.turnierId === tu.id ||
+                (m.datum === tu.datum && m.ort.toLowerCase() === tu.verein.toLowerCase())
+            );
+
+            return (
+              <div
+                key={tu.id}
+                className="overflow-hidden rounded-2xl bg-white p-4 shadow-sm ring-1 ring-slate-200/80"
+              >
+                <div className="flex gap-3.5">
+                  <div
+                    className={`flex h-14 w-12 shrink-0 flex-col items-center justify-center rounded-xl ${
+                      tu.sportart === 'RO'
+                        ? 'bg-violet-50 text-violet-800'
+                        : 'bg-amber-50 text-amber-800'
+                    }`}
+                  >
+                    <span className="text-[10px] font-semibold uppercase tracking-wide">
+                      {d.wochentag}
+                    </span>
+                    <span className="text-lg font-bold leading-tight">{d.tag}</span>
+                    <span className="text-[10px] font-medium uppercase">{d.monat}</span>
+                  </div>
+
+                  <div className="min-w-0 flex-1">
+                    <div className="flex items-center gap-2">
+                      <span
+                        className={`rounded-md px-2 py-0.5 text-[11px] font-semibold ${
+                          tu.sportart === 'RO'
+                            ? 'bg-violet-100 text-violet-800'
+                            : 'bg-amber-100 text-amber-800'
+                        }`}
+                      >
+                        Turnier · {tu.sportart}
+                      </span>
+                      {tu.kg && <span className="text-xs text-slate-400">KG {tu.kg}</span>}
+                    </div>
+
+                    <h3 className="mt-1 font-semibold text-slate-900">{tu.name}</h3>
+
+                    <div className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-slate-500">
+                      <span className="flex items-center gap-1">
+                        <MapPin className="h-3.5 w-3.5" />
+                        {tu.verein}
+                      </span>
+                      {tu.richter && (
+                        <span className="flex items-center gap-1">
+                          <User className="h-3.5 w-3.5" />
+                          LR: {tu.richter}
+                        </span>
+                      )}
+                    </div>
+
+                    {tu.disziplinen && tu.disziplinen.length > 0 && (
+                      <div className="mt-1.5 text-[11px] text-slate-500">
+                        <span className="font-semibold text-slate-600">Angeboten:</span>{' '}
+                        {tu.disziplinen.join(', ')}
+                      </div>
+                    )}
+                  </div>
+                </div>
+
+                {meldungen.length > 0 && (
+                  <div className="mt-3 flex flex-wrap gap-1.5">
+                    {meldungen.map((m) => (
+                      <span
+                        key={m.id}
+                        className={`rounded-full px-2.5 py-0.5 text-xs font-medium ${
+                          m.status === 'Angemeldet'
+                            ? 'bg-emerald-50 text-emerald-700'
+                            : m.status === 'Abgesagt'
+                              ? 'bg-rose-50 text-rose-600 line-through'
+                              : 'bg-amber-50 text-amber-700'
+                        }`}
+                      >
+                        {m.hundefuehrer} & {m.hund} ({m.disziplin})
+                      </span>
+                    ))}
+                  </div>
+                )}
+
+                <div className="mt-3 flex flex-wrap items-center justify-between gap-2 border-t border-slate-100 pt-3">
+                  <div className="flex items-center gap-2">
+                    <span className="text-xs text-slate-500">
+                      {meldungen.filter((m) => m.status !== 'Abgesagt').length} Meldungen
+                    </span>
+                    {tu.ausschreibungUrl && (
+                      <a
+                        href={tu.ausschreibungUrl}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="inline-flex items-center gap-1 rounded-xl bg-slate-100 px-2.5 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-200"
+                      >
+                        <FileText className="h-3.5 w-3.5 text-teal-700" />
+                        Ausschreibung
+                      </a>
+                    )}
+                  </div>
+                  <button
+                    onClick={() => {
+                      setMeldeTurnier(tu);
+                      const activeIdx = teams.findIndex(
+                        (t) =>
+                          t.hundefuehrer.toLowerCase() === profile.hundefuehrer.toLowerCase() &&
+                          t.hund.toLowerCase() === profile.hund.toLowerCase()
+                      );
+                      setMTeamIdx(activeIdx >= 0 ? activeIdx : 0);
+                      const offered =
+                        tu.disziplinen && tu.disziplinen.length > 0
+                          ? tu.disziplinen
+                          : tu.sportart === 'RO'
+                            ? RO_KLASSEN
+                            : THS_DISZIPLINEN;
+                      const pref =
+                        tu.sportart === 'RO' ? defaultRoKlasse : defaultThsDisziplin;
+                      setMDisziplinen([offered.includes(pref) ? pref : offered[0]]);
+                      setMStatus('Angemeldet');
+                    }}
+                    className="flex items-center gap-1.5 rounded-xl bg-slate-900 px-3.5 py-2 text-xs font-semibold text-white active:scale-[0.98]"
+                  >
+                    <Calendar className="h-3.5 w-3.5" />
+                    Melden / Interesse
+                  </button>
+                </div>
+              </div>
+            );
+          })}
+        </div>
+      )}
+
+      {/* Create Training Modal */}
+      {showCreateModal === 'training' && (
+        <div className="fixed inset-0 z-50 flex items-end justify-center bg-slate-900/50 p-0 sm:items-center sm:p-4">
+          <form
+            onSubmit={handleTrainingSubmit}
+            className="w-full max-w-md rounded-t-3xl bg-white p-5 shadow-xl sm:rounded-3xl"
+          >
+            <div className="flex items-center justify-between">
+              <h2 className="text-lg font-bold text-slate-900">Neues Training anlegen</h2>
+              <button
+                type="button"
+                onClick={() => setShowCreateModal(null)}
+                className="rounded-full p-1.5 text-slate-400 hover:bg-slate-100"
+              >
+                <X className="h-5 w-5" />
+              </button>
+            </div>
+
+            <div className="mt-4 space-y-3">
+              <div className="grid grid-cols-2 gap-3">
+                <label className="block text-xs font-medium text-slate-600">
+                  Datum
+                  <input
+                    type="date"
+                    required
+                    value={trDatum}
+                    onChange={(e) => setTrDatum(e.target.value)}
+                    className="mt-1 w-full rounded-xl border border-slate-200 px-3 py-2 text-sm text-slate-900"
+                  />
+                </label>
+                <label className="block text-xs font-medium text-slate-600">
+                  Sportart
+                  <select
+                    value={trSportart}
+                    onChange={(e) => setTrSportart(e.target.value as 'THS' | 'RO' | 'Alle')}
+                    className="mt-1 w-full rounded-xl border border-slate-200 px-3 py-2 text-sm text-slate-900"
+                  >
+                    <option value="THS">THS</option>
+                    <option value="RO">Rally Obedience (RO)</option>
+                    <option value="Alle">Alle / Gemischt</option>
+                  </select>
+                </label>
+              </div>
+
+              <div className="grid grid-cols-2 gap-3">
+                <label className="block text-xs font-medium text-slate-600">
+                  Start
+                  <input
+                    type="time"
+                    required
+                    value={trUhrzeit}
+                    onChange={(e) => setTrUhrzeit(e.target.value)}
+                    className="mt-1 w-full rounded-xl border border-slate-200 px-3 py-2 text-sm text-slate-900"
+                  />
+                </label>
+                <label className="block text-xs font-medium text-slate-600">
+                  Ende (optional)
+                  <input
+                    type="time"
+                    value={trEnde}
+                    onChange={(e) => setTrEnde(e.target.value)}
+                    className="mt-1 w-full rounded-xl border border-slate-200 px-3 py-2 text-sm text-slate-900"
+                  />
+                </label>
+              </div>
+
+              <label className="block text-xs font-medium text-slate-600">
+                Thema / Schwerpunkt
+                <input
+                  type="text"
+                  required
+                  placeholder="z. B. Slalom & Hindernisbahn oder RO Klasse 1"
+                  value={trThema}
+                  onChange={(e) => setTrThema(e.target.value)}
+                  className="mt-1 w-full rounded-xl border border-slate-200 px-3 py-2 text-sm text-slate-900"
+                />
+              </label>
+
+              <div className="grid grid-cols-2 gap-3">
+                <label className="block text-xs font-medium text-slate-600">
+                  Trainer
+                  <input
+                    type="text"
+                    value={trTrainer}
+                    onChange={(e) => setTrTrainer(e.target.value)}
+                    className="mt-1 w-full rounded-xl border border-slate-200 px-3 py-2 text-sm text-slate-900"
+                  />
+                </label>
+                <label className="block text-xs font-medium text-slate-600">
+                  Ort / Platz
+                  <input
+                    type="text"
+                    value={trOrt}
+                    onChange={(e) => setTrOrt(e.target.value)}
+                    className="mt-1 w-full rounded-xl border border-slate-200 px-3 py-2 text-sm text-slate-900"
+                  />
+                </label>
+              </div>
+            </div>
+
+            <button
+              type="submit"
+              disabled={saving}
+              className="mt-5 w-full rounded-2xl bg-teal-700 py-3 text-sm font-semibold text-white shadow-sm disabled:opacity-50"
+            >
+              {saving ? 'Speichere...' : 'Training speichern'}
+            </button>
+          </form>
+        </div>
+      )}
+
+      {/* Create Turnier Modal */}
+      {showCreateModal === 'turnier' && (
+        <div className="fixed inset-0 z-50 flex items-end justify-center bg-slate-900/50 p-0 sm:items-center sm:p-4">
+          <form
+            onSubmit={handleTurnierSubmit}
+            className="w-full max-w-md rounded-t-3xl bg-white p-5 shadow-xl sm:rounded-3xl"
+          >
+            <div className="flex items-center justify-between">
+              <h2 className="text-lg font-bold text-slate-900">Neues Turnier anlegen</h2>
+              <button
+                type="button"
+                onClick={() => setShowCreateModal(null)}
+                className="rounded-full p-1.5 text-slate-400 hover:bg-slate-100"
+              >
+                <X className="h-5 w-5" />
+              </button>
+            </div>
+
+            <div className="mt-4 space-y-3">
+              <div className="grid grid-cols-2 gap-3">
+                <label className="block text-xs font-medium text-slate-600">
+                  Datum
+                  <input
+                    type="date"
+                    required
+                    value={tuDatum}
+                    onChange={(e) => setTuDatum(e.target.value)}
+                    className="mt-1 w-full rounded-xl border border-slate-200 px-3 py-2 text-sm text-slate-900"
+                  />
+                </label>
+                <label className="block text-xs font-medium text-slate-600">
+                  Sportart
+                  <select
+                    value={tuSportart}
+                    onChange={(e) => setTuSportart(e.target.value as 'THS' | 'RO')}
+                    className="mt-1 w-full rounded-xl border border-slate-200 px-3 py-2 text-sm text-slate-900"
+                  >
+                    <option value="THS">THS</option>
+                    <option value="RO">Rally Obedience (RO)</option>
+                  </select>
+                </label>
+              </div>
+
+              <label className="block text-xs font-medium text-slate-600">
+                Ausrichtender Verein / Ort
+                <input
+                  type="text"
+                  required
+                  placeholder="z. B. HSV Nürnberg-Schwaig e.V."
+                  value={tuVerein}
+                  onChange={(e) => setTuVerein(e.target.value)}
+                  className="mt-1 w-full rounded-xl border border-slate-200 px-3 py-2 text-sm text-slate-900"
+                />
+              </label>
+
+              <label className="block text-xs font-medium text-slate-600">
+                Turniername
+                <input
+                  type="text"
+                  placeholder="z. B. Herbstturnier"
+                  value={tuName}
+                  onChange={(e) => setTuName(e.target.value)}
+                  className="mt-1 w-full rounded-xl border border-slate-200 px-3 py-2 text-sm text-slate-900"
+                />
+              </label>
+
+              <label className="block text-xs font-medium text-slate-600">
+                Leistungsrichter (optional)
+                <input
+                  type="text"
+                  value={tuRichter}
+                  onChange={(e) => setTuRichter(e.target.value)}
+                  className="mt-1 w-full rounded-xl border border-slate-200 px-3 py-2 text-sm text-slate-900"
+                />
+              </label>
+            </div>
+
+            <button
+              type="submit"
+              disabled={saving}
+              className="mt-5 w-full rounded-2xl bg-teal-700 py-3 text-sm font-semibold text-white shadow-sm disabled:opacity-50"
+            >
+              {saving ? 'Speichere...' : 'Turnier speichern'}
+            </button>
+          </form>
+        </div>
+      )}
+
+      {/* Turnier Melden Modal */}
+      {meldeTurnier && (
+        <div className="fixed inset-0 z-50 flex items-end justify-center bg-slate-900/50 p-0 sm:items-center sm:p-4">
+          <form
+            onSubmit={handleMeldungSubmit}
+            className="w-full max-w-md rounded-t-3xl bg-white p-5 shadow-xl sm:rounded-3xl"
+          >
+            <div className="flex items-center justify-between">
+              <div>
+                <h2 className="text-lg font-bold text-slate-900">Turniermeldung</h2>
+                <p className="text-xs text-slate-500">
+                  {meldeTurnier.name} · {meldeTurnier.verein}
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setMeldeTurnier(null)}
+                className="rounded-full p-1.5 text-slate-400 hover:bg-slate-100"
+              >
+                <X className="h-5 w-5" />
+              </button>
+            </div>
+
+            <div className="mt-4 space-y-3.5">
+              <label className="block text-xs font-medium text-slate-600">
+                Mensch-Hund-Kombination
+                <select
+                  value={mTeamIdx}
+                  onChange={(e) => setMTeamIdx(Number(e.target.value))}
+                  className="mt-1 w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text-sm font-semibold text-slate-900"
+                >
+                  {teams.map((t, idx) => (
+                    <option key={`${t.hundefuehrer}-${t.hund}`} value={idx}>
+                      {t.hundefuehrer} & {t.hund}
+                    </option>
+                  ))}
+                </select>
+              </label>
+
+              <div>
+                <div className="flex items-center justify-between text-xs font-medium text-slate-600">
+                  <span>
+                    {meldeTurnier.sportart === 'RO'
+                      ? 'RO Klassen (Mehrfachauswahl möglich)'
+                      : 'THS Disziplinen (Mehrfachauswahl möglich)'}
+                  </span>
+                  <span className="font-bold text-teal-700">{mDisziplinen.length} gewählt</span>
+                </div>
+                <div className="mt-1.5 flex flex-wrap gap-1.5">
+                  {(meldeTurnier.disziplinen && meldeTurnier.disziplinen.length > 0
+                    ? meldeTurnier.disziplinen
+                    : meldeTurnier.sportart === 'RO'
+                      ? RO_KLASSEN
+                      : THS_DISZIPLINEN
+                  ).map((opt) => {
+                    const selected = mDisziplinen.includes(opt);
+                    return (
+                      <button
+                        key={opt}
+                        type="button"
+                        onClick={() => toggleDisziplin(opt)}
+                        className={`rounded-xl px-2.5 py-1.5 text-xs font-semibold transition ${
+                          selected
+                            ? 'bg-teal-700 text-white shadow-sm'
+                            : 'bg-slate-100 text-slate-700 hover:bg-slate-200'
+                        }`}
+                      >
+                        {selected ? '✓ ' : ''}
+                        {opt}
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+
+              <label className="block text-xs font-medium text-slate-600">
+                Meldestatus
+                <div className="mt-1 grid grid-cols-3 gap-1.5">
+                  {(['Angemeldet', 'Interessiert', 'Abgesagt'] as MeldeStatus[]).map((st) => (
+                    <button
+                      key={st}
+                      type="button"
+                      onClick={() => setMStatus(st)}
+                      className={`rounded-xl py-2 text-xs font-semibold transition ${
+                        mStatus === st
+                          ? st === 'Angemeldet'
+                            ? 'bg-emerald-600 text-white'
+                            : st === 'Interessiert'
+                              ? 'bg-amber-500 text-white'
+                              : 'bg-rose-600 text-white'
+                          : 'bg-slate-100 text-slate-600'
+                      }`}
+                    >
+                      {st}
+                    </button>
+                  ))}
+                </div>
+              </label>
+
+              {meldeTurnier.sportart === 'THS' &&
+                (mDisziplinen.includes('CSC Team') || mDisziplinen.includes('Shorty')) && (
+                  <div className="grid grid-cols-2 gap-2 rounded-xl bg-slate-50 p-2.5">
+                    <label className="block text-[11px] font-medium text-slate-600">
+                      Teamname (CSC/Shorty)
+                      <input
+                        type="text"
+                        placeholder="z. B. RageDogs"
+                        value={mTeamname}
+                        onChange={(e) => setMTeamname(e.target.value)}
+                        className="mt-1 w-full rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs text-slate-900"
+                      />
+                    </label>
+                    <label className="block text-[11px] font-medium text-slate-600">
+                      Sektion / Zusatz
+                      <input
+                        type="text"
+                        placeholder="z. B. Sektion 1"
+                        value={mZusatz}
+                        onChange={(e) => setMZusatz(e.target.value)}
+                        className="mt-1 w-full rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs text-slate-900"
+                      />
+                    </label>
+                  </div>
+                )}
+            </div>
+
+            <button
+              type="submit"
+              disabled={saving || mDisziplinen.length === 0}
+              className="mt-5 w-full rounded-2xl bg-teal-700 py-3 text-sm font-semibold text-white shadow-sm disabled:opacity-50"
+            >
+              {saving
+                ? 'Speichere...'
+                : `${mDisziplinen.length} ${mDisziplinen.length === 1 ? 'Start' : 'Starts'} melden`}
+            </button>
+          </form>
+        </div>
+      )}
+    </div>
+  );
+}
