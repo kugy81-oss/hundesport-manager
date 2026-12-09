@@ -7,7 +7,12 @@ interface SettingsModalProps {
   user: UserAccount;
   apiUrl: string;
   googleClientId: string;
-  onSaveSettings: (settings: UserSettings, apiUrl: string, googleClientId: string) => void;
+  onSaveSettings: (
+    settings: UserSettings,
+    apiUrl: string,
+    googleClientId: string,
+    name: string
+  ) => void;
   onResetDemo?: () => void;
   onLogout: () => void;
   onClose: () => void;
@@ -22,6 +27,7 @@ export function SettingsModal({
   onLogout,
   onClose,
 }: SettingsModalProps) {
+  const [displayName, setDisplayName] = useState<string>(user.name);
   const [hunde, setHunde] = useState<string[]>(user.settings.hunde);
   const [standardHund, setStandardHund] = useState<string>(user.settings.standardHund);
   const [newHund, setNewHund] = useState('');
@@ -68,7 +74,8 @@ export function SettingsModal({
         startTab,
       },
       url,
-      clientId
+      clientId,
+      displayName.trim() || user.name
     );
     onClose();
   }
@@ -112,6 +119,21 @@ export function SettingsModal({
         </div>
 
         <div className="mt-4 flex-1 space-y-4 overflow-y-auto pr-0.5">
+          {/* Anzeigename */}
+          <div className="space-y-2 rounded-2xl bg-slate-50 p-3.5">
+            <label className="block text-xs font-semibold uppercase tracking-wide text-slate-500">
+              Anzeigename (Hundeführer)
+              <input
+                type="text"
+                required
+                placeholder="Dein Vorname / Name"
+                value={displayName}
+                onChange={(e) => setDisplayName(e.target.value)}
+                className="mt-1.5 w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text-sm font-semibold normal-case text-slate-900"
+              />
+            </label>
+          </div>
+
           {/* Meine Hunde */}
           <div className="space-y-2.5 rounded-2xl bg-slate-50 p-3.5">
             <div className="flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wide text-slate-500">

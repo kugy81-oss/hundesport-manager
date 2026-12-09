@@ -72,8 +72,15 @@ export function setActiveUserId(userId: string | null): void {
   }
 }
 
-export function updateUserSettings(userId: string, settings: UserSettings): UserAccount[] {
-  const users = loadUsers().map((u) => (u.id === userId ? { ...u, settings } : u));
+export function updateUserSettings(
+  userId: string,
+  settings: UserSettings,
+  name?: string
+): UserAccount[] {
+  const trimmedName = name?.trim();
+  const users = loadUsers().map((u) =>
+    u.id === userId ? { ...u, name: trimmedName || u.name, settings } : u
+  );
   saveUsers(users);
   return users;
 }

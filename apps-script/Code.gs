@@ -486,6 +486,9 @@ function saveUserSettings_(idToken, s) {
 
   for (let i = 1; i < values.length; i++) {
     if (String(values[i][0] || '').trim().toLowerCase() === gUser.email) {
+      if (s.name && String(s.name).trim()) {
+        sheet.getRange(i + 1, 2).setValue(String(s.name).trim());
+      }
       sheet.getRange(i + 1, 4, 1, 6).setValues([[
         hundeStr,
         s.standardHund || 'Mein Hund',

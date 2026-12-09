@@ -336,8 +336,8 @@ export default function App() {
           user={activeUser}
           apiUrl={apiUrl}
           googleClientId={googleClientId}
-          onSaveSettings={(nextSettings, nextUrl, nextClientId) => {
-            const nextUsers = updateUserSettings(activeUser.id, nextSettings);
+          onSaveSettings={(nextSettings, nextUrl, nextClientId, nextName) => {
+            const nextUsers = updateUserSettings(activeUser.id, nextSettings, nextName);
             setUsers(nextUsers);
             setActiveHund(nextSettings.standardHund);
             if (activeUser.role === 'admin') {
