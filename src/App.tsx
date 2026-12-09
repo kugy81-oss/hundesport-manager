@@ -21,21 +21,27 @@ import {
   saveErgebnis,
   saveErgebnisseBatch,
   saveMeldungenBatch,
+  saveParcours,
   setApiUrl,
   setTrainingZusage,
 } from './lib/api';
 import {
   getActiveUserId,
+  getGoogleClientId,
   loadUsers,
   setActiveUserId,
+  setGoogleClientId,
+  setGoogleIdToken,
   updateUserSettings,
+  upsertGoogleUser,
 } from './lib/auth';
+import type { GoogleJwtPayload } from './lib/auth';
 import { TEAM_PRESETS } from './data/mockData';
 import { LoginScreen } from './components/LoginScreen';
 import { TermineView } from './components/TermineView';
 import { EingabeView } from './components/EingabeView';
 import { AuswertungView } from './components/AuswertungView';
-import { ParcoursPlaceholder } from './components/PlaceholderModules';
+import { ParcoursView } from './components/ParcoursView';
 import { SettingsModal } from './components/SettingsModal';
 import { TeamLoginModal } from './components/TeamLoginModal';
 import type { AppData, AppTab, UserAccount, UserProfile, ZusageStatus } from './types';
@@ -60,6 +66,7 @@ export default function App() {
     turniere: [],
     meldungen: [],
     ergebnisse: [],
+    parcours: [],
   });
   const [mode, setMode] = useState<'api' | 'demo'>('demo');
   const [loading, setLoading] = useState(true);
@@ -67,6 +74,7 @@ export default function App() {
   const [customTeams, setCustomTeams] = useState<UserProfile[]>(() => getCustomTeams());
   const [showTeamModal, setShowTeamModal] = useState(false);
   const [apiUrl, setApiUrlState] = useState<string>(() => getApiUrl());
+  const [googleClientId, setGoogleClientIdState] = useState<string>(() => getGoogleClientId());
   const [showSettings, setShowSettings] = useState(false);
 
   const profile: UserProfile = useMemo(
@@ -124,14 +132,30 @@ export default function App() {
     setTab(user.settings.startTab);
   }
 
+  function handleGoogleLogin(token: string, payload: GoogleJwtPayload) {
+    setGoogleIdToken(token);
+    const { user, users: nextUsers } = upsertGoogleUser(payload);
+    setUsers(nextUsers);
+    handleLogin(user);
+  }
+
   function handleLogout() {
     setActiveUserId(null);
     setActiveUserIdState(null);
+    setGoogleIdToken(null);
     setShowSettings(false);
   }
 
   if (!activeUser) {
-    return <LoginScreen users={users} onLogin={handleLogin} />;
+    return (
+      <LoginScreen
+        users={users}
+        googleClientId={googleClientId}
+        onGoogleClientIdChange={(id) => setGoogleClientIdState(id)}
+        onLogin={handleLogin}
+        onGoogleLogin={handleGoogleLogin}
+      />
+    );
   }
 
   async function handleSetZusage(trainingId: string, status: ZusageStatus) {
@@ -268,7 +292,17 @@ export default function App() {
             defaultSportart={activeUser.settings.standardSportart}
           />
         )}
-        {tab === 'parcours' && <ParcoursPlaceholder />}
+        {tab === 'parcours' && (
+          <ParcoursView
+            parcours={data.parcours || []}
+            turniere={data.turniere}
+            defaultRoKlasse={activeUser.settings.standardRoKlasse}
+            onSaveParcours={async (input) => {
+              const next = await saveParcours(input);
+              setData(next);
+            }}
+          />
+        )}
       </main>
 
       {/* Bottom Navigation (Android & iOS PWA Style) */}
@@ -301,13 +335,16 @@ export default function App() {
         <SettingsModal
           user={activeUser}
           apiUrl={apiUrl}
-          onSaveSettings={(nextSettings, nextUrl) => {
+          googleClientId={googleClientId}
+          onSaveSettings={(nextSettings, nextUrl, nextClientId) => {
             const nextUsers = updateUserSettings(activeUser.id, nextSettings);
             setUsers(nextUsers);
             setActiveHund(nextSettings.standardHund);
             if (activeUser.role === 'admin') {
               setApiUrl(nextUrl);
               setApiUrlState(nextUrl);
+              setGoogleClientId(nextClientId);
+              setGoogleClientIdState(nextClientId.trim());
               void loadData();
             }
           }}

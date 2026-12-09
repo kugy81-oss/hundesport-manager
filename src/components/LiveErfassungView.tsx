@@ -8,7 +8,7 @@ import {
   UserPlus,
   Zap,
 } from 'lucide-react';
-import { THS_DISZIPLINEN } from '../data/mockData';
+import { RO_KLASSEN, THS_DISZIPLINEN } from '../data/mockData';
 import { calculateThsPoints, parseDecimal } from '../lib/thsScoring';
 import type { Ergebnis, LiveStart, Meldung, Turnier, UserProfile } from '../types';
 
@@ -53,23 +53,42 @@ function saveDrafts(drafts: Record<string, LiveStart[]>): void {
   localStorage.setItem(LIVE_STORAGE_KEY, JSON.stringify(drafts));
 }
 
+function berechneRoNote(punkte: number | undefined): string {
+  if (punkte == null || Number.isNaN(punkte)) return '–';
+  if (punkte >= 90) return 'Vorzüglich';
+  if (punkte >= 80) return 'Sehr gut';
+  if (punkte >= 70) return 'Gut';
+  if (punkte >= 60) return 'Bestanden';
+  return 'Nicht bestanden';
+}
+
 export function LiveErfassungView({
   turniere,
   meldungen,
   teams,
   onSaveErgebnisseBatch,
 }: LiveErfassungViewProps) {
-  const thsTurniere = useMemo(
+  const [liveSport, setLiveSport] = useState<'THS' | 'RO'>('THS');
+
+  const activeTurniere = useMemo(
     () =>
       turniere
-        .filter((t) => t.sportart === 'THS' && !t.abgesagt)
+        .filter((t) => t.sportart === liveSport && !t.abgesagt)
         .sort((a, b) => a.datum.localeCompare(b.datum)),
-    [turniere]
+    [turniere, liveSport]
   );
 
   const [selectedTurnierId, setSelectedTurnierId] = useState<string>(
-    () => thsTurniere[0]?.id || ''
+    () => activeTurniere[0]?.id || ''
   );
+
+  useEffect(() => {
+    if (!activeTurniere.some((t) => t.id === selectedTurnierId)) {
+      setSelectedTurnierId(activeTurniere[0]?.id || '');
+      setExpandedId(null);
+    }
+  }, [activeTurniere, selectedTurnierId]);
+
   const [draftsByTurnier, setDraftsByTurnier] = useState<Record<string, LiveStart[]>>(() =>
     loadDrafts()
   );
@@ -81,8 +100,8 @@ export function LiveErfassungView({
   const [banner, setBanner] = useState<string | null>(null);
 
   const selectedTurnier = useMemo(
-    () => thsTurniere.find((t) => t.id === selectedTurnierId) || null,
-    [thsTurniere, selectedTurnierId]
+    () => activeTurniere.find((t) => t.id === selectedTurnierId) || null,
+    [activeTurniere, selectedTurnierId]
   );
 
   // Synchronisiere gemeldete Starter in die Live-Liste, ohne bereits eingetragene Zeiten zu überschreiben
@@ -90,7 +109,7 @@ export function LiveErfassungView({
     if (!selectedTurnier) return;
     const matchingMeldungen = meldungen.filter(
       (m) =>
-        m.sportart === 'THS' &&
+        m.sportart === liveSport &&
         m.status !== 'Abgesagt' &&
         (m.turnierId === selectedTurnier.id ||
           (m.datum === selectedTurnier.datum &&
@@ -186,6 +205,21 @@ export function LiveErfassungView({
   }
 
   function buildErgebnis(s: LiveStart, turnier: Turnier): Omit<Ergebnis, 'id'> {
+    if (liveSport === 'RO') {
+      const pts = s.uo ? toNum(s.uo) : undefined;
+      return {
+        sportart: 'RO',
+        datum: turnier.datum,
+        ort: turnier.verein || turnier.name,
+        hundefuehrer: s.hundefuehrer,
+        hund: s.hund,
+        disziplin: s.disziplin,
+        punkte: pts,
+        zeit: s.glZeit || undefined,
+        roBewertung: berechneRoNote(pts),
+      };
+    }
+
     const isVK = s.disziplin.startsWith('VK');
     const isSVK = s.disziplin === 'SVK';
     const isTeam = s.disziplin === 'CSC Team' || s.disziplin === 'Shorty';
@@ -214,11 +248,15 @@ export function LiveErfassungView({
     };
   }
 
+  function isStartReady(s: LiveStart): boolean {
+    if (s.gespeichert) return false;
+    if (liveSport === 'RO') return s.uo.trim() !== '';
+    return calcLivePoints(s) != null || s.glZeit.trim() !== '';
+  }
+
   async function handleTurnierAbschliessen() {
     if (!selectedTurnier) return;
-    const ready = starts.filter(
-      (s) => !s.gespeichert && (calcLivePoints(s) != null || s.glZeit.trim() !== '')
-    );
+    const ready = starts.filter(isStartReady);
     if (ready.length === 0) {
       setBanner('Bitte zuerst mindestens einen Lauf mit Zeiten/Punkten ausfüllen.');
       setTimeout(() => setBanner(null), 3500);
@@ -245,26 +283,47 @@ export function LiveErfassungView({
     }
   }
 
-  const readyCount = starts.filter(
-    (s) => !s.gespeichert && (calcLivePoints(s) != null || s.glZeit.trim() !== '')
-  ).length;
+  const readyCount = starts.filter(isStartReady).length;
 
   return (
     <div className="space-y-4">
       {/* Turnier-Auswahl Card */}
       <div className="rounded-2xl bg-white p-4 shadow-sm ring-1 ring-slate-200/80">
-        <div className="flex items-center justify-between">
+        <div className="flex items-center justify-between gap-2">
           <div className="flex items-center gap-1.5 text-sm font-bold text-slate-900">
             <Zap className="h-4 w-4 text-amber-500" />
-            Live-Erfassung am Turniertag
+            Live-Erfassung
           </div>
-          <span className="rounded-full bg-teal-50 px-2.5 py-0.5 text-[11px] font-bold text-teal-800">
-            📘 PO 2025
-          </span>
+          <div className="inline-flex rounded-xl bg-slate-100 p-0.5">
+            <button
+              type="button"
+              onClick={() => {
+                setLiveSport('THS');
+                setAddDisz('VK 1');
+              }}
+              className={`rounded-lg px-2.5 py-1 text-[11px] font-bold transition ${
+                liveSport === 'THS' ? 'bg-white text-teal-800 shadow-sm' : 'text-slate-500'
+              }`}
+            >
+              🏆 THS
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                setLiveSport('RO');
+                setAddDisz('Klasse 1');
+              }}
+              className={`rounded-lg px-2.5 py-1 text-[11px] font-bold transition ${
+                liveSport === 'RO' ? 'bg-white text-violet-800 shadow-sm' : 'text-slate-500'
+              }`}
+            >
+              🐾 RO
+            </button>
+          </div>
         </div>
 
         <label className="mt-3 block text-xs font-medium text-slate-600">
-          Aktives THS-Turnier
+          Aktives {liveSport}-Turnier
           <select
             value={selectedTurnierId}
             onChange={(e) => {
@@ -273,10 +332,10 @@ export function LiveErfassungView({
             }}
             className="mt-1 w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-2.5 text-sm font-semibold text-slate-900"
           >
-            {thsTurniere.length === 0 ? (
-              <option value="">Keine THS-Turniere vorhanden</option>
+            {activeTurniere.length === 0 ? (
+              <option value="">Keine {liveSport}-Turniere vorhanden</option>
             ) : (
-              thsTurniere.map((t) => (
+              activeTurniere.map((t) => (
                 <option key={t.id} value={t.id}>
                   {t.datum} · {t.name} ({t.verein})
                 </option>
@@ -327,7 +386,7 @@ export function LiveErfassungView({
               onChange={(e) => setAddDisz(e.target.value)}
               className="rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs font-semibold text-slate-900"
             >
-              {THS_DISZIPLINEN.map((d) => (
+              {(liveSport === 'RO' ? RO_KLASSEN : THS_DISZIPLINEN).map((d) => (
                 <option key={d} value={d}>
                   {d}
                 </option>
@@ -400,12 +459,20 @@ export function LiveErfassungView({
                   <div className="ml-2 flex items-center gap-2">
                     <div className="text-right">
                       <div className="text-base font-extrabold text-teal-900">
-                        {pts != null
-                          ? `${pts.toFixed(2).replace('.', ',')} P.`
-                          : s.glZeit || 'Offen'}
+                        {liveSport === 'RO'
+                          ? s.uo
+                            ? `${s.uo} P.`
+                            : 'Offen'
+                          : pts != null
+                            ? `${pts.toFixed(2).replace('.', ',')} P.`
+                            : s.glZeit || 'Offen'}
                       </div>
                       <div className="text-[10px] text-slate-400">
-                        {isOpen ? 'Zuklappen' : 'Zeiten eingeben'}
+                        {liveSport === 'RO' && s.uo
+                          ? berechneRoNote(toNum(s.uo))
+                          : isOpen
+                            ? 'Zuklappen'
+                            : 'Ergebnis eingeben'}
                       </div>
                     </div>
                     {isOpen ? (
@@ -418,6 +485,41 @@ export function LiveErfassungView({
 
                 {isOpen && (
                   <div className="space-y-2.5 border-t border-slate-100 bg-slate-50/70 p-3.5">
+                    {liveSport === 'RO' ? (
+                      <div className="space-y-2.5">
+                        <div className="grid grid-cols-2 gap-2.5">
+                          <label className="block text-xs font-medium text-slate-600">
+                            Punkte (0–100)
+                            <input
+                              type="number"
+                              min="0"
+                              max="100"
+                              placeholder="z. B. 95"
+                              value={s.uo}
+                              onChange={(e) => updateStart(s.id, { uo: e.target.value })}
+                              className="mt-1 w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text-sm text-slate-900"
+                            />
+                          </label>
+                          <label className="block text-xs font-medium text-slate-600">
+                            Zeit (MM:SS)
+                            <input
+                              type="text"
+                              placeholder="z. B. 02:15"
+                              value={s.glZeit}
+                              onChange={(e) => updateStart(s.id, { glZeit: e.target.value })}
+                              className="mt-1 w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text-sm text-slate-900"
+                            />
+                          </label>
+                        </div>
+                        <div className="flex items-center justify-between rounded-xl bg-violet-50 px-3 py-2 text-xs">
+                          <span className="font-medium text-violet-800">Bewertung / Note</span>
+                          <span className="font-extrabold text-violet-900">
+                            {s.uo ? berechneRoNote(toNum(s.uo)) : '–'}
+                          </span>
+                        </div>
+                      </div>
+                    ) : (
+                      <>
                     {isVK && (
                       <label className="block text-xs font-medium text-slate-600">
                         Unterordnung (UO Punkte)
@@ -488,6 +590,8 @@ export function LiveErfassungView({
                           </div>
                         ))}
                       </div>
+                    )}
+                      </>
                     )}
                   </div>
                 )}

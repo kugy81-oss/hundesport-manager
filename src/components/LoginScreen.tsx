@@ -1,12 +1,111 @@
-import { ChevronRight, PawPrint, ShieldCheck, User } from 'lucide-react';
+import { useEffect, useRef, useState } from 'react';
+import { ChevronRight, KeyRound, PawPrint, ShieldCheck, User } from 'lucide-react';
+import { decodeGoogleJwt, setGoogleClientId } from '../lib/auth';
+import type { GoogleJwtPayload } from '../lib/auth';
 import type { UserAccount } from '../types';
+
+declare global {
+  interface Window {
+    google?: {
+      accounts?: {
+        id?: {
+          initialize: (opts: {
+            client_id: string;
+            callback: (resp: { credential?: string }) => void;
+          }) => void;
+          renderButton: (
+            el: HTMLElement,
+            opts: { theme?: string; size?: string; width?: number; text?: string; shape?: string }
+          ) => void;
+        };
+      };
+    };
+  }
+}
 
 interface LoginScreenProps {
   users: UserAccount[];
+  googleClientId: string;
+  onGoogleClientIdChange: (clientId: string) => void;
   onLogin: (user: UserAccount) => void;
+  onGoogleLogin: (token: string, payload: GoogleJwtPayload) => void;
 }
 
-export function LoginScreen({ users, onLogin }: LoginScreenProps) {
+export function LoginScreen({
+  users,
+  googleClientId,
+  onGoogleClientIdChange,
+  onLogin,
+  onGoogleLogin,
+}: LoginScreenProps) {
+  const googleBtnRef = useRef<HTMLDivElement | null>(null);
+  const [gsiError, setGsiError] = useState<string | null>(null);
+  const [showClientConfig, setShowClientConfig] = useState(false);
+  const [clientIdInput, setClientIdInput] = useState(googleClientId);
+
+  const devUsers = users.filter((u) => u.authProvider !== 'google');
+
+  useEffect(() => {
+    if (!googleClientId || !googleBtnRef.current) return;
+    setGsiError(null);
+
+    const initGsi = () => {
+      const gsi = window.google?.accounts?.id;
+      if (!gsi || !googleBtnRef.current) return;
+      googleBtnRef.current.innerHTML = '';
+      gsi.initialize({
+        client_id: googleClientId,
+        callback: (resp) => {
+          if (!resp.credential) {
+            setGsiError('Kein Google-Token erhalten.');
+            return;
+          }
+          const payload = decodeGoogleJwt(resp.credential);
+          if (!payload || !payload.email) {
+            setGsiError('Google-Token konnte nicht gelesen werden.');
+            return;
+          }
+          onGoogleLogin(resp.credential, payload);
+        },
+      });
+      gsi.renderButton(googleBtnRef.current, {
+        theme: 'outline',
+        size: 'large',
+        width: 320,
+        text: 'signin_with',
+        shape: 'pill',
+      });
+    };
+
+    if (window.google?.accounts?.id) {
+      initGsi();
+      return;
+    }
+
+    const existingScript = document.querySelector<HTMLScriptElement>(
+      'script[src="https://accounts.google.com/gsi/client"]'
+    );
+    if (existingScript) {
+      existingScript.addEventListener('load', initGsi, { once: true });
+      return;
+    }
+
+    const script = document.createElement('script');
+    script.src = 'https://accounts.google.com/gsi/client';
+    script.async = true;
+    script.defer = true;
+    script.onload = initGsi;
+    script.onerror = () => setGsiError('Google Sign-In Skript konnte nicht geladen werden.');
+    document.head.appendChild(script);
+  }, [googleClientId, onGoogleLogin]);
+
+  function handleSaveClientId(e: React.FormEvent) {
+    e.preventDefault();
+    setGoogleClientId(clientIdInput);
+    onGoogleClientIdChange(clientIdInput.trim());
+    setShowClientConfig(false);
+  }
+
   return (
     <div className="mx-auto flex min-h-dvh max-w-lg flex-col justify-center bg-slate-50 px-5 py-10">
       <div className="rounded-3xl bg-white p-6 shadow-lg ring-1 ring-slate-200/80">
@@ -18,22 +117,96 @@ export function LoginScreen({ users, onLogin }: LoginScreenProps) {
             Hundesport Manager
           </h1>
           <p className="mt-1 text-xs text-slate-500">
-            Wähle einen DEV-Benutzer zum Anmelden. Persönliche Einstellungen und Hunde werden pro
-            Benutzer gespeichert.
+            Melde dich mit deinem Google-Konto an oder nutze im DEV-Modus einen Test-Benutzer.
           </p>
         </div>
 
-        <div className="mt-6 space-y-3">
-          {users.map((u) => (
+        {/* Google Sign-In Section */}
+        <div className="mt-6">
+          {googleClientId ? (
+            <div className="flex flex-col items-center gap-2">
+              <div ref={googleBtnRef} className="flex min-h-[44px] justify-center" />
+              {gsiError && (
+                <div className="rounded-xl bg-rose-50 px-3 py-2 text-xs text-rose-700">
+                  {gsiError}
+                </div>
+              )}
+            </div>
+          ) : (
+            <div className="rounded-2xl border border-dashed border-slate-200 bg-slate-50 p-3.5 text-center">
+              <div className="text-xs font-semibold text-slate-700">
+                Google Sign-In noch nicht aktiviert
+              </div>
+              <p className="mt-1 text-[11px] text-slate-500">
+                Hinterlege eine Google OAuth Client-ID, um den „Mit Google anmelden“-Button zu
+                aktivieren.
+              </p>
+              <button
+                type="button"
+                onClick={() => setShowClientConfig((v) => !v)}
+                className="mt-2 inline-flex items-center gap-1.5 rounded-xl bg-white px-3 py-1.5 text-xs font-semibold text-teal-800 shadow-sm ring-1 ring-slate-200"
+              >
+                <KeyRound className="h-3.5 w-3.5" />
+                Client-ID eintragen
+              </button>
+            </div>
+          )}
+
+          {showClientConfig && (
+            <form
+              onSubmit={handleSaveClientId}
+              className="mt-3 space-y-2 rounded-2xl bg-slate-50 p-3 ring-1 ring-slate-200"
+            >
+              <label className="block text-[11px] font-semibold text-slate-600">
+                Google OAuth Client-ID (Webanwendung)
+                <input
+                  type="text"
+                  placeholder="123456789-xxxx.apps.googleusercontent.com"
+                  value={clientIdInput}
+                  onChange={(e) => setClientIdInput(e.target.value)}
+                  className="mt-1 w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs text-slate-900"
+                />
+              </label>
+              <div className="flex gap-2">
+                <button
+                  type="button"
+                  onClick={() => setShowClientConfig(false)}
+                  className="flex-1 rounded-xl bg-slate-200 py-1.5 text-xs font-semibold text-slate-700"
+                >
+                  Abbrechen
+                </button>
+                <button
+                  type="submit"
+                  className="flex-1 rounded-xl bg-teal-700 py-1.5 text-xs font-semibold text-white"
+                >
+                  Aktivieren
+                </button>
+              </div>
+            </form>
+          )}
+        </div>
+
+        {/* Divider */}
+        <div className="my-5 flex items-center gap-3">
+          <div className="h-px flex-1 bg-slate-200" />
+          <span className="text-[11px] font-semibold uppercase tracking-wide text-slate-400">
+            oder DEV-Auswahl
+          </span>
+          <div className="h-px flex-1 bg-slate-200" />
+        </div>
+
+        {/* DEV Users */}
+        <div className="space-y-2.5">
+          {devUsers.map((u) => (
             <button
               key={u.id}
               type="button"
               onClick={() => onLogin(u)}
-              className="group flex w-full items-center justify-between rounded-2xl bg-slate-50 p-4 text-left ring-1 ring-slate-200/80 transition hover:bg-teal-50/60 hover:ring-teal-300 active:scale-[0.99]"
+              className="group flex w-full items-center justify-between rounded-2xl bg-slate-50 p-3.5 text-left ring-1 ring-slate-200/80 transition hover:bg-teal-50/60 hover:ring-teal-300 active:scale-[0.99]"
             >
-              <div className="flex items-center gap-3.5">
+              <div className="flex items-center gap-3">
                 <div
-                  className={`flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl text-base font-extrabold text-white ${u.avatarColor}`}
+                  className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-2xl text-sm font-extrabold text-white ${u.avatarColor}`}
                 >
                   {u.name.slice(0, 1).toUpperCase()}
                 </div>
@@ -68,11 +241,6 @@ export function LoginScreen({ users, onLogin }: LoginScreenProps) {
               <ChevronRight className="h-5 w-5 text-slate-400 transition group-hover:translate-x-0.5 group-hover:text-teal-700" />
             </button>
           ))}
-        </div>
-
-        <div className="mt-6 rounded-2xl bg-slate-50 px-3.5 py-2.5 text-center text-[11px] text-slate-500">
-          <strong className="text-slate-700">DEV-Login aktiv</strong> · Später für den Verein
-          direkt auf <em>„Mit Google anmelden“</em> (Google ID-Token) umstellbar.
         </div>
       </div>
     </div>

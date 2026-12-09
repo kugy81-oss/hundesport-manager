@@ -14,6 +14,7 @@ const SHEETS = {
   TURNIERE_RO: 'Turniere_RO',
   TRAININGS: 'Trainings',
   TRAININGS_ZUSAGEN: 'Trainings_Zusagen',
+  BENUTZER: 'Benutzer',
 };
 
 function doGet(e) {
@@ -60,6 +61,12 @@ function doPost(e) {
         return jsonResponse({ ok: true, data: saveMeldung(payload) });
       case 'saveErgebnis':
         return jsonResponse({ ok: true, data: saveErgebnis(payload) });
+      case 'saveParcours':
+        return jsonResponse({ ok: true, data: saveParcours(payload) });
+      case 'googleLogin':
+        return jsonResponse({ ok: true, data: handleGoogleLogin_(body.idToken) });
+      case 'saveUserSettings':
+        return jsonResponse({ ok: true, data: saveUserSettings_(body.idToken, payload) });
       default:
         return jsonResponse({ ok: false, error: 'Unbekannte POST-Aktion: ' + action });
     }
@@ -132,6 +139,7 @@ function getBootstrapData() {
     turniereRO: readSheetObjects(SHEETS.TURNIERE_RO),
     meldelisten: readSheetObjects(SHEETS.MELDELISTEN),
     datenbank: readSheetObjects(SHEETS.DATENBANK),
+    parcours: readSheetObjects(SHEETS.PARCOURS),
   };
 }
 
@@ -208,6 +216,44 @@ function saveErgebnis(p) {
     'abgeschlossen',
   ]);
   return { created: true };
+}
+
+function getOrCreateParcoursFolder_() {
+  const folderName = 'Hundesport_Parcours';
+  const it = DriveApp.getFoldersByName(folderName);
+  if (it.hasNext()) return it.next();
+  return DriveApp.createFolder(folderName);
+}
+
+function saveParcours(p) {
+  const sheet = getOrCreateSheet(SHEETS.PARCOURS, [
+    'Zeitstempel', 'Turnier', 'Klasse', 'Richter', 'Notiz', 'Bild-URL',
+  ]);
+  const now = Utilities.formatDate(new Date(), Session.getScriptTimeZone(), 'dd.MM.yyyy HH:mm:ss');
+  let bildUrl = '';
+
+  if (p.bildBase64) {
+    const match = String(p.bildBase64).match(/^data:(image\/[a-zA-Z0-9.+-]+);base64,(.+)$/);
+    const mimeType = match ? match[1] : 'image/jpeg';
+    const b64 = match ? match[2] : String(p.bildBase64);
+    const bytes = Utilities.base64Decode(b64);
+    const safeName = (p.dateiname || 'parcours_' + Date.now() + '.jpg').replace(/[^\w.-]+/g, '_');
+    const blob = Utilities.newBlob(bytes, mimeType, safeName);
+    const folder = getOrCreateParcoursFolder_();
+    const file = folder.createFile(blob);
+    file.setSharing(DriveApp.Access.ANYONE_WITH_LINK, DriveApp.Permission.VIEW);
+    bildUrl = 'https://drive.google.com/thumbnail?id=' + file.getId() + '&sz=w1600';
+  }
+
+  sheet.appendRow([
+    now,
+    p.turnier || '',
+    p.klasse || '',
+    p.richter || '',
+    p.notiz || '',
+    bildUrl,
+  ]);
+  return { created: true, bildUrl: bildUrl };
 }
 
 function createTurnier(p) {
@@ -297,4 +343,159 @@ function saveErgebnis(p) {
     'abgeschlossen',
   ]);
   return { created: true };
+}
+
+function getOrCreateParcoursFolder_() {
+  const folderName = 'Hundesport_Parcours';
+  const it = DriveApp.getFoldersByName(folderName);
+  if (it.hasNext()) return it.next();
+  return DriveApp.createFolder(folderName);
+}
+
+function saveParcours(p) {
+  const sheet = getOrCreateSheet(SHEETS.PARCOURS, [
+    'Zeitstempel', 'Turnier', 'Klasse', 'Richter', 'Notiz', 'Bild-URL',
+  ]);
+  const now = Utilities.formatDate(new Date(), Session.getScriptTimeZone(), 'dd.MM.yyyy HH:mm:ss');
+  let bildUrl = '';
+
+  if (p.bildBase64) {
+    const match = String(p.bildBase64).match(/^data:(image\/[a-zA-Z0-9.+-]+);base64,(.+)$/);
+    const mimeType = match ? match[1] : 'image/jpeg';
+    const b64 = match ? match[2] : String(p.bildBase64);
+    const bytes = Utilities.base64Decode(b64);
+    const safeName = (p.dateiname || 'parcours_' + Date.now() + '.jpg').replace(/[^\w.-]+/g, '_');
+    const blob = Utilities.newBlob(bytes, mimeType, safeName);
+    const folder = getOrCreateParcoursFolder_();
+    const file = folder.createFile(blob);
+    file.setSharing(DriveApp.Access.ANYONE_WITH_LINK, DriveApp.Permission.VIEW);
+    bildUrl = 'https://drive.google.com/thumbnail?id=' + file.getId() + '&sz=w1600';
+  }
+
+  sheet.appendRow([
+    now,
+    p.turnier || '',
+    p.klasse || '',
+    p.richter || '',
+    p.notiz || '',
+    bildUrl,
+  ]);
+  return { created: true, bildUrl: bildUrl };
+}
+
+// ---------- Google Sign-In & Benutzerverwaltung ----------
+
+const BENUTZER_HEADERS = [
+  'Email', 'Name', 'Rolle', 'Hunde', 'StandardHund', 'StandardSportart', 'StandardThsDisziplin', 'StandardRoKlasse', 'StartTab', 'LetzterLogin',
+];
+
+function verifyGoogleToken_(idToken) {
+  if (!idToken) throw new Error('Kein Google ID-Token übergeben.');
+  const resp = UrlFetchApp.fetch(
+    'https://oauth2.googleapis.com/tokeninfo?id_token=' + encodeURIComponent(idToken),
+    { muteHttpExceptions: true }
+  );
+  if (resp.getResponseCode() !== 200) {
+    throw new Error('Google ID-Token ungültig oder abgelaufen.');
+  }
+  const info = JSON.parse(resp.getContentText());
+  const expectedAud = PropertiesService.getScriptProperties().getProperty('GOOGLE_CLIENT_ID') || '';
+  if (expectedAud && info.aud !== expectedAud) {
+    throw new Error('Google Token Client-ID stimmt nicht überein.');
+  }
+  if (!info.email) throw new Error('Keine E-Mail im Google Token enthalten.');
+  return {
+    email: String(info.email).toLowerCase(),
+    name: info.given_name || info.name || String(info.email).split('@')[0],
+    picture: info.picture || '',
+  };
+}
+
+function handleGoogleLogin_(idToken) {
+  const gUser = verifyGoogleToken_(idToken);
+  const sheet = getOrCreateSheet(SHEETS.BENUTZER, BENUTZER_HEADERS);
+  const values = sheet.getDataRange().getDisplayValues();
+  const now = Utilities.formatDate(new Date(), Session.getScriptTimeZone(), 'dd.MM.yyyy HH:mm:ss');
+
+  for (let i = 1; i < values.length; i++) {
+    const row = values[i];
+    if (String(row[0] || '').trim().toLowerCase() === gUser.email) {
+      sheet.getRange(i + 1, 10).setValue(now);
+      const hunde = String(row[3] || 'Mein Hund')
+        .split(',')
+        .map((s) => s.trim())
+        .filter(Boolean);
+      return {
+        email: gUser.email,
+        name: row[1] || gUser.name,
+        role: String(row[2] || '').toLowerCase() === 'admin' ? 'admin' : 'member',
+        picture: gUser.picture,
+        settings: {
+          hunde: hunde.length ? hunde : ['Mein Hund'],
+          standardHund: row[4] || hunde[0] || 'Mein Hund',
+          standardSportart: row[5] || 'Alle',
+          standardThsDisziplin: row[6] || 'VK 1',
+          standardRoKlasse: row[7] || 'Klasse 1',
+          startTab: row[8] || 'termine',
+        },
+      };
+    }
+  }
+
+  const adminRaw = PropertiesService.getScriptProperties().getProperty('ADMIN_EMAILS') || '';
+  const isAdmin = adminRaw
+    .split(',')
+    .map((s) => s.trim().toLowerCase())
+    .indexOf(gUser.email) !== -1;
+  const role = isAdmin ? 'admin' : 'member';
+
+  sheet.appendRow([
+    gUser.email,
+    gUser.name,
+    role,
+    'Mein Hund',
+    'Mein Hund',
+    'Alle',
+    'VK 1',
+    'Klasse 1',
+    'termine',
+    now,
+  ]);
+
+  return {
+    email: gUser.email,
+    name: gUser.name,
+    role: role,
+    picture: gUser.picture,
+    settings: {
+      hunde: ['Mein Hund'],
+      standardHund: 'Mein Hund',
+      standardSportart: 'Alle',
+      standardThsDisziplin: 'VK 1',
+      standardRoKlasse: 'Klasse 1',
+      startTab: 'termine',
+    },
+  };
+}
+
+function saveUserSettings_(idToken, s) {
+  const gUser = verifyGoogleToken_(idToken);
+  const sheet = getOrCreateSheet(SHEETS.BENUTZER, BENUTZER_HEADERS);
+  const values = sheet.getDataRange().getDisplayValues();
+  const hundeStr = Array.isArray(s.hunde) ? s.hunde.join(', ') : String(s.hunde || 'Mein Hund');
+
+  for (let i = 1; i < values.length; i++) {
+    if (String(values[i][0] || '').trim().toLowerCase() === gUser.email) {
+      sheet.getRange(i + 1, 4, 1, 6).setValues([[
+        hundeStr,
+        s.standardHund || 'Mein Hund',
+        s.standardSportart || 'Alle',
+        s.standardThsDisziplin || 'VK 1',
+        s.standardRoKlasse || 'Klasse 1',
+        s.startTab || 'termine',
+      ]]);
+      return { updated: true };
+    }
+  }
+  return { updated: false };
 }

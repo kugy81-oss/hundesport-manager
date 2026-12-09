@@ -178,7 +178,7 @@ export function EingabeView({
             onClick={() => setSportart('LIVE')}
             className="rounded-xl bg-white py-2 text-xs font-bold text-amber-700 shadow-sm"
           >
-            ⚡ Live THS
+            ⚡ Live (THS & RO)
           </button>
           <button
             type="button"
@@ -215,7 +215,7 @@ export function EingabeView({
           onClick={() => setSportart('LIVE')}
           className="rounded-xl py-2 text-xs font-bold text-slate-600"
         >
-          ⚡ Live THS
+          ⚡ Live (THS & RO)
         </button>
         <button
           type="button"

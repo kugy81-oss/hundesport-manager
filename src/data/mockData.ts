@@ -368,6 +368,17 @@ export const DEMO_DATA: AppData = {
       roBewertung: 'Vorzüglich',
     },
   ],
+  parcours: [
+    {
+      id: 'P-1',
+      zeitstempel: '19.09.2026 11:30',
+      turnier: 'RO Turnier Lichtenfels',
+      klasse: 'Beginner',
+      richter: 'Ulrike Höhn',
+      notiz: 'Schöner flüssiger Parcours, Station 7 (270° rechts) eng gestellt.',
+      bildUrl: '',
+    },
+  ],
 };
 
 export const HUNDEFUEHRER_VORSCHLAEGE = [

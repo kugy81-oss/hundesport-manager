@@ -6,7 +6,8 @@ import type { AppTab, Sportart, UserAccount, UserSettings } from '../types';
 interface SettingsModalProps {
   user: UserAccount;
   apiUrl: string;
-  onSaveSettings: (settings: UserSettings, apiUrl: string) => void;
+  googleClientId: string;
+  onSaveSettings: (settings: UserSettings, apiUrl: string, googleClientId: string) => void;
   onResetDemo?: () => void;
   onLogout: () => void;
   onClose: () => void;
@@ -15,6 +16,7 @@ interface SettingsModalProps {
 export function SettingsModal({
   user,
   apiUrl,
+  googleClientId,
   onSaveSettings,
   onResetDemo,
   onLogout,
@@ -34,6 +36,7 @@ export function SettingsModal({
   );
   const [startTab, setStartTab] = useState<AppTab>(user.settings.startTab);
   const [url, setUrl] = useState(apiUrl);
+  const [clientId, setClientId] = useState(googleClientId);
 
   function handleAddHund() {
     const trimmed = newHund.trim();
@@ -64,7 +67,8 @@ export function SettingsModal({
         standardRoKlasse,
         startTab,
       },
-      url
+      url,
+      clientId
     );
     onClose();
   }
@@ -255,6 +259,16 @@ export function SettingsModal({
                 onChange={(e) => setUrl(e.target.value)}
                 className="w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs text-slate-900"
               />
+              <label className="block pt-1 text-[11px] font-medium text-slate-600">
+                Google OAuth Client-ID (für „Mit Google anmelden“)
+                <input
+                  type="text"
+                  placeholder="123456789-xxxx.apps.googleusercontent.com"
+                  value={clientId}
+                  onChange={(e) => setClientId(e.target.value)}
+                  className="mt-1 w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs text-slate-900"
+                />
+              </label>
               <p className="text-[11px] leading-relaxed text-slate-500">
                 Leer lassen für lokalen Demo-Modus. Nur für Trainer/Admins sichtbar.
               </p>

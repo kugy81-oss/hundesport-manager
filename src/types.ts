@@ -16,9 +16,11 @@ export interface UserSettings {
 export interface UserAccount {
   id: string;
   name: string;
-  email: string; // vorbereitet für Google Sign-In Token
+  email: string;
   role: UserRole;
   avatarColor: string;
+  picture?: string;
+  authProvider?: 'dev' | 'google';
   settings: UserSettings;
 }
 
@@ -125,10 +127,21 @@ export interface Ergebnis {
   poVersion?: string;
 }
 
+export interface ParcoursItem {
+  id: string;
+  zeitstempel: string;
+  turnier: string;
+  klasse: string;
+  richter: string;
+  notiz: string;
+  bildUrl: string;
+}
+
 export interface AppData {
   trainings: Training[];
   zusagen: TrainingZusage[];
   turniere: Turnier[];
   meldungen: Meldung[];
   ergebnisse: Ergebnis[];
+  parcours: ParcoursItem[];
 }

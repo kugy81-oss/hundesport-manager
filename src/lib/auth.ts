@@ -2,6 +2,12 @@ import type { UserAccount, UserSettings } from '../types';
 
 const STORAGE_USERS_KEY = 'hm_dev_users_v1';
 const STORAGE_ACTIVE_USER_ID = 'hm_active_user_id_v1';
+const STORAGE_GOOGLE_CLIENT_ID = 'hm_google_client_id_v1';
+const STORAGE_GOOGLE_TOKEN = 'hm_google_id_token_v1';
+
+// Für den späteren Live-Betrieb hier (oder in den Admin-Einstellungen) die OAuth-Client-ID eintragen:
+export const DEFAULT_GOOGLE_CLIENT_ID =
+  '290663410914-g4tn3bj5mjcojpnns4tc9fpvecf2ob02.apps.googleusercontent.com';
 
 export const DEFAULT_DEV_USERS: UserAccount[] = [
   {
@@ -70,4 +76,100 @@ export function updateUserSettings(userId: string, settings: UserSettings): User
   const users = loadUsers().map((u) => (u.id === userId ? { ...u, settings } : u));
   saveUsers(users);
   return users;
+}
+
+export function getGoogleClientId(): string {
+  return localStorage.getItem(STORAGE_GOOGLE_CLIENT_ID) || DEFAULT_GOOGLE_CLIENT_ID;
+}
+
+export function setGoogleClientId(clientId: string): void {
+  const trimmed = clientId.trim();
+  if (trimmed) {
+    localStorage.setItem(STORAGE_GOOGLE_CLIENT_ID, trimmed);
+  } else {
+    localStorage.removeItem(STORAGE_GOOGLE_CLIENT_ID);
+  }
+}
+
+export function getGoogleIdToken(): string {
+  return sessionStorage.getItem(STORAGE_GOOGLE_TOKEN) || '';
+}
+
+export function setGoogleIdToken(token: string | null): void {
+  if (token) {
+    sessionStorage.setItem(STORAGE_GOOGLE_TOKEN, token);
+  } else {
+    sessionStorage.removeItem(STORAGE_GOOGLE_TOKEN);
+  }
+}
+
+export interface GoogleJwtPayload {
+  sub: string;
+  email: string;
+  name?: string;
+  given_name?: string;
+  picture?: string;
+}
+
+/** Dekodiert den Payload eines Google ID-Tokens (JWT) für die UI-Anzeige. */
+export function decodeGoogleJwt(token: string): GoogleJwtPayload | null {
+  try {
+    const parts = token.split('.');
+    if (parts.length < 2) return null;
+    const base64 = parts[1].replace(/-/g, '+').replace(/_/g, '/');
+    const json = decodeURIComponent(
+      atob(base64)
+        .split('')
+        .map((c) => '%' + ('00' + c.charCodeAt(0).toString(16)).slice(-2))
+        .join('')
+    );
+    return JSON.parse(json) as GoogleJwtPayload;
+  } catch {
+    return null;
+  }
+}
+
+/** Legt einen Google-Benutzer lokal an oder aktualisiert Name/Foto und gibt das Konto zurück. */
+export function upsertGoogleUser(payload: GoogleJwtPayload): {
+  user: UserAccount;
+  users: UserAccount[];
+} {
+  const users = loadUsers();
+  const emailLower = payload.email.toLowerCase();
+  const displayName = payload.given_name || payload.name || payload.email.split('@')[0];
+  const existingIdx = users.findIndex((u) => u.email.toLowerCase() === emailLower);
+
+  if (existingIdx >= 0) {
+    const updated: UserAccount = {
+      ...users[existingIdx],
+      name: users[existingIdx].name || displayName,
+      picture: payload.picture || users[existingIdx].picture,
+      authProvider: 'google',
+    };
+    const next = [...users];
+    next[existingIdx] = updated;
+    saveUsers(next);
+    return { user: updated, users: next };
+  }
+
+  const created: UserAccount = {
+    id: `google-${payload.sub}`,
+    name: displayName,
+    email: payload.email,
+    role: 'member',
+    avatarColor: 'bg-teal-700',
+    picture: payload.picture,
+    authProvider: 'google',
+    settings: {
+      hunde: ['Mein Hund'],
+      standardHund: 'Mein Hund',
+      standardSportart: 'Alle',
+      standardThsDisziplin: 'VK 1',
+      standardRoKlasse: 'Klasse 1',
+      startTab: 'termine',
+    },
+  };
+  const next = [...users, created];
+  saveUsers(next);
+  return { user: created, users: next };
 }

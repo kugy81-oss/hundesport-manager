@@ -3,6 +3,7 @@ import type {
   AppData,
   Ergebnis,
   Meldung,
+  ParcoursItem,
   Training,
   TrainingZusage,
   Turnier,
@@ -215,6 +216,16 @@ function parseNum(val: string | undefined): number | undefined {
     };
   });
 
+  const parcours: ParcoursItem[] = (d.parcours || []).map((r: Record<string, string>, idx: number) => ({
+    id: `P-${r._row || idx}`,
+    zeitstempel: r.Zeitstempel || '',
+    turnier: r.Turnier || '',
+    klasse: r.Klasse || '',
+    richter: r.Richter || '',
+    notiz: r.Notiz || '',
+    bildUrl: r['Bild-URL'] || '',
+  }));
+
   return {
     data: {
       trainings,
@@ -222,6 +233,7 @@ function parseNum(val: string | undefined): number | undefined {
       turniere: [...turniereTHS, ...turniereRO],
       meldungen,
       ergebnisse,
+      parcours,
     },
     mode: 'api',
   };
@@ -391,6 +403,41 @@ export async function saveErgebnisseBatch(inputs: Array<Omit<Ergebnis, 'id'>>): 
   const next: AppData = {
     ...data,
     ergebnisse: [...created, ...data.ergebnisse],
+  };
+  saveLocalData(next);
+  return next;
+}
+
+export async function saveParcours(input: {
+  turnier: string;
+  klasse: string;
+  richter: string;
+  notiz: string;
+  bildBase64?: string;
+  dateiname?: string;
+}): Promise<AppData> {
+  const apiUrl = getApiUrl();
+  if (apiUrl) {
+    await postToApi('saveParcours', input);
+    const { data } = await fetchAppData();
+    return data;
+  }
+  const data = loadLocalData();
+  const now = new Date().toLocaleString('de-DE');
+  const next: AppData = {
+    ...data,
+    parcours: [
+      {
+        id: `P-${Date.now().toString(36).toUpperCase()}`,
+        zeitstempel: now,
+        turnier: input.turnier,
+        klasse: input.klasse,
+        richter: input.richter,
+        notiz: input.notiz,
+        bildUrl: input.bildBase64 || '',
+      },
+      ...(data.parcours || []),
+    ],
   };
   saveLocalData(next);
   return next;
