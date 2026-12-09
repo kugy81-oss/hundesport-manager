@@ -2,14 +2,13 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import {
   BarChart3,
   CalendarDays,
-  Camera,
   ChevronDown,
-  ClipboardEdit,
   LogOut,
   PawPrint,
   RefreshCw,
   Settings,
 } from 'lucide-react';
+import { RoIcon, ThsIcon } from './components/SportIcons';
 import {
   addCustomTeam,
   createTraining,
@@ -41,7 +40,7 @@ import { LoginScreen } from './components/LoginScreen';
 import { TermineView } from './components/TermineView';
 import { EingabeView } from './components/EingabeView';
 import { AuswertungView } from './components/AuswertungView';
-import { ParcoursView } from './components/ParcoursView';
+import { RoHubView } from './components/RoHubView';
 import { SettingsModal } from './components/SettingsModal';
 import { TeamLoginModal } from './components/TeamLoginModal';
 import type { AppData, AppTab, UserAccount, UserProfile, ZusageStatus } from './types';
@@ -293,10 +292,16 @@ export default function App() {
           />
         )}
         {tab === 'parcours' && (
-          <ParcoursView
+          <RoHubView
+            key={`ro-${activeUser.id}-${profile.hund}`}
+            profile={profile}
             parcours={data.parcours || []}
             turniere={data.turniere}
             defaultRoKlasse={activeUser.settings.standardRoKlasse}
+            onSaveErgebnis={async (input) => {
+              const next = await saveErgebnis(input);
+              setData(next);
+            }}
             onSaveParcours={async (input) => {
               const next = await saveParcours(input);
               setData(next);
@@ -310,20 +315,22 @@ export default function App() {
         <div className="grid grid-cols-4 gap-1">
           {[
             { id: 'termine' as AppTab, label: 'Termine', icon: CalendarDays },
-            { id: 'eingabe' as AppTab, label: 'Eingabe', icon: ClipboardEdit },
+            { id: 'eingabe' as AppTab, label: 'THS', icon: ThsIcon },
+            { id: 'parcours' as AppTab, label: 'RO', icon: RoIcon },
             { id: 'auswertung' as AppTab, label: 'Statistik', icon: BarChart3 },
-            { id: 'parcours' as AppTab, label: 'Parcours', icon: Camera },
           ].map(({ id, label, icon: Icon }) => {
             const active = tab === id;
+            const activeColor =
+              id === 'parcours' ? 'text-violet-700' : 'text-teal-700';
             return (
               <button
                 key={id}
                 onClick={() => setTab(id)}
                 className={`flex flex-col items-center gap-1 rounded-xl py-1.5 text-[11px] font-semibold transition ${
-                  active ? 'text-teal-700' : 'text-slate-400 hover:text-slate-600'
+                  active ? activeColor : 'text-slate-400 hover:text-slate-600'
                 }`}
               >
-                <Icon className={`h-5 w-5 ${active ? 'stroke-[2.4]' : 'stroke-[1.8]'}`} />
+                <Icon className={`h-5 w-5 ${active ? 'stroke-[2.3]' : 'stroke-[1.8]'}`} />
                 {label}
               </button>
             );

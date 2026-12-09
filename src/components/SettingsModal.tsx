@@ -223,9 +223,9 @@ export function SettingsModal({
                   className="mt-1 w-full rounded-xl border border-slate-200 bg-white px-2.5 py-2 text-xs font-semibold text-slate-900"
                 >
                   <option value="termine">Termine</option>
-                  <option value="eingabe">Eingabe</option>
+                  <option value="eingabe">THS</option>
+                  <option value="parcours">RO</option>
                   <option value="auswertung">Statistik</option>
-                  <option value="parcours">Parcours</option>
                 </select>
               </label>
             </div>

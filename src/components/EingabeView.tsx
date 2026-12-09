@@ -9,6 +9,7 @@ import {
 import type { Ergebnis, Meldung, Turnier, UserProfile } from '../types';
 import { calculateThsPoints, parseDecimal } from '../lib/thsScoring';
 import { LiveErfassungView } from './LiveErfassungView';
+import { ThsIcon } from './SportIcons';
 
 interface EingabeViewProps {
   profile: UserProfile;
@@ -172,27 +173,21 @@ export function EingabeView({
   if (sportart === 'LIVE') {
     return (
       <div className="space-y-4">
-        <div className="grid grid-cols-3 gap-1.5 rounded-2xl bg-slate-200/70 p-1">
+        <div className="grid grid-cols-2 gap-1.5 rounded-2xl bg-slate-200/70 p-1">
           <button
             type="button"
             onClick={() => setSportart('LIVE')}
             className="rounded-xl bg-white py-2 text-xs font-bold text-amber-700 shadow-sm"
           >
-            ⚡ Live (THS & RO)
+            ⚡ Live THS
           </button>
           <button
             type="button"
             onClick={() => setSportart('THS')}
-            className="rounded-xl py-2 text-xs font-bold text-slate-600"
+            className="flex items-center justify-center gap-1.5 rounded-xl py-2 text-xs font-bold text-slate-600"
           >
-            🏆 THS Einzel
-          </button>
-          <button
-            type="button"
-            onClick={() => setSportart('RO')}
-            className="rounded-xl py-2 text-xs font-bold text-slate-600"
-          >
-            🐾 RO Einzel
+            <ThsIcon className="h-4 w-4" />
+            THS Einzel
           </button>
         </div>
 
@@ -208,32 +203,22 @@ export function EingabeView({
 
   return (
     <form onSubmit={handleSubmit} className="space-y-4">
-      {/* Sportart Switcher */}
-      <div className="grid grid-cols-3 gap-1.5 rounded-2xl bg-slate-200/70 p-1">
+      {/* THS Modus Switcher */}
+      <div className="grid grid-cols-2 gap-1.5 rounded-2xl bg-slate-200/70 p-1">
         <button
           type="button"
           onClick={() => setSportart('LIVE')}
           className="rounded-xl py-2 text-xs font-bold text-slate-600"
         >
-          ⚡ Live (THS & RO)
+          ⚡ Live THS
         </button>
         <button
           type="button"
           onClick={() => setSportart('THS')}
-          className={`rounded-xl py-2 text-xs font-bold transition ${
-            sportart === 'THS' ? 'bg-white text-teal-800 shadow-sm' : 'text-slate-600'
-          }`}
+          className="flex items-center justify-center gap-1.5 rounded-xl bg-white py-2 text-xs font-bold text-teal-800 shadow-sm"
         >
-          🏆 THS Einzel
-        </button>
-        <button
-          type="button"
-          onClick={() => setSportart('RO')}
-          className={`rounded-xl py-2 text-xs font-bold transition ${
-            sportart === 'RO' ? 'bg-white text-violet-800 shadow-sm' : 'text-slate-600'
-          }`}
-        >
-          🐾 RO Einzel
+          <ThsIcon className="h-4 w-4" />
+          THS Einzel
         </button>
       </div>
 
