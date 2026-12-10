@@ -49,18 +49,24 @@ Tippe oben rechts auf das **Zahnrad (⚙️)**:
 
 ---
 
-## 5. Ergebnisse eintragen (`Eingabe`)
+## 5. Ergebnisse & Parcours (`THS` & `RO`)
 
-- **🏆 THS Einzel:** Disziplin wählen, UO bzw. Laufzeiten & Fehler eintragen – die Punkte nach **VDH-PO 2025** werden live berechnet (im Dreikampf `DK` inkl. Freifolge-Bonus).
-- **🐾 RO Einzel:** Klasse, Punkte (0–100) und Zeit eintragen – die Bewertung (*Vorzüglich*, *Sehr gut*, …) erscheint automatisch.
-- **⚡ Live (am Turniertag):** Für THS und RO – zeigt alle gemeldeten Starter eines Turniers auf einen Blick; Zeiten/Punkte zwischendurch eintragen und am Ende mit **„🔒 Abschließen“** speichern.
+- **🏃 THS-Tab:**
+  - **THS Einzel:** Disziplin wählen, UO bzw. Laufzeiten & Fehler eintragen – die Punkte nach **VDH-PO 2025** werden live berechnet (im Dreikampf `DK` inkl. Freifolge-Bonus).
+  - **⚡ Live THS (am Turniertag):** Zeigt alle gemeldeten Starter eines Turniers auf einen Blick; Zeiten/Punkte zwischendurch eintragen und am Ende mit **„🔒 Abschließen“** speichern.
+- **🐾 RO-Tab:**
+  - **⚡ Live RO:** Alle gemeldeten RO-Starter eines Turniers direkt am Ring erfassen.
+  - **RO Einzel:** Klasse, Punkte (0–100) und Zeit eintragen – die Bewertung (*Vorzüglich*, *Sehr gut*, …) erscheint automatisch.
+  - **📷 Parcours:** Parcourspläne direkt mit der Handy-Kamera abfotografieren und dem Turnier/der Klasse zuordnen; in der Galerie filtern und zum Reinzoomen antippen.
 
 ---
 
-## 6. Statistik & RO-Parcours (`Statistik` & `Parcours`)
+## 6. Statistik, Quali-Tracker & Verein (`Statistik`)
 
-- **Statistik:** Zeigt alle bisherigen Starts, Bestleistungen pro Klasse/Disziplin, Such-/Filterfunktion und deinen persönlichen Bestleistungs-Verlauf. Tippe auf einen Eintrag für alle Details.
-- **Parcours (RO):** Tippe auf **„+ Foto hochladen“**, um einen Parcoursplan direkt mit der Handy-Kamera abzufotografieren und dem Turnier/der Klasse zuzuordnen. In der Galerie kannst du nach Klasse filtern und Bilder zum Reinzoomen antippen.
+- **Filter & Bestwerte:** Filtere nach **Hundeführer, Hund, Disziplin/Klasse, Jahr und Ort**. Für jede Disziplin siehst du sowohl den **Vereins-Bestwert (Overall)** als auch die **Team-Bestleistung** – im **VK 1–3 & S-VK** zusätzlich die besten Einzelzeiten für **Hürden, Slalom und Hindernisbahn**.
+- **BLV Quali-Tracker (BM + BJM 2026/2027):** Zeigt automatisch deinen Qualifikationsfortschritt je Altersklasse & Geschlecht.
+- **Schwarzes Brett & Dienste:** Wichtige Platz-Infos (z. B. Platzsperrungen) und offene Hütten-/Platzdienste zum direkten Eintragen findest du direkt auf der Startseite.
+- **Rollen & Datenschutz:** Je nach Rolle (*Admin*, *Trainer*, *Mitglied*, *Mitglied · Eigene*) siehst du entweder alle Vereinsstatistiken oder ausschließlich deine eigenen Ergebnisse.
 
 ---
 

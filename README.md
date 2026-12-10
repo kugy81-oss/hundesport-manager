@@ -135,4 +135,16 @@ Der GitHub-Actions-Workflow (`.github/workflows/deploy.yml`) baut und veröffent
 npx clasp push --force
 npx clasp deploy --deploymentId AKfycbzjPhAIFtsUBCYk-sNbD-WUmBBRnIAvLZfWYxgN_3dmuuPbBIodcp_GIJtOIhqiMIoh --description "Update"
 ```
+## Rollen, Quali-Normen & Gemeinsame Ablage
+
+- **4-Rollen-System (`Benutzer`-Tab → Spalte `Rolle`):**
+  - `admin` – Vollzugriff inkl. API-/System-Einstellungen & Demo/Live-Umschalter
+  - `trainer` – Trainings/Turniere anlegen, alle Vereinsstatistiken & Ergebnisse verwalten
+  - `member` – Vereinsstatistiken einsehen, eigene Ergebnisse bearbeiten
+  - `member_own` – sieht in **Statistik** ausschließlich die eigenen Ergebnisse
+- **BLV BM+BJM 2026/2027 Qualifikationsnormen:** Hinterlegt im `THS_Archiv`-Tab **`Quali_BM_2026`** sowie im PWA-`QualiTracker`.
+- **Autonomer Posteingang & Gemeinsame Ablage (Google Drive):**
+  - E-Mails an `marco.spuhler+turnier@hsv-lichtenfels.de` (oder Label `Hundesport-Eingang`) sowie PDFs im Drive-Ordner **Hundesport Eingang** werden per Gemini-OCR ausgelesen und landen unter **📥 Freigabe** in der Admin-Konsole.
+  - Alle Uploads (**Ausschreibungen**, **Hundesport_Verarbeitet**, **RO-Parcours**) werden automatisch in Jahres-Unterordner (`2026/`, `2027/`, …) mit sauberen Dateinamen in der **Gemeinsamen Ablage** sortiert.
+
 Details zur Einrichtung von Apps Script, Skripteigenschaften (`GEMINI_API_KEY`, `GOOGLE_CLIENT_ID`, `ADMIN_EMAILS`) und Google Sites stehen in [`apps-script/README.md`](./apps-script/README.md).
