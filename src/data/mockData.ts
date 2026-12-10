@@ -479,6 +479,34 @@ export const DEMO_DATA: AppData = {
       erstelltAm: '08.12.2026 10:00',
     },
   ],
+  aushaenge: [
+    {
+      id: 'AUS-1',
+      titel: 'Platz-Info: Winterbetrieb',
+      text: 'Bitte nach dem Training die Hürden wieder trocken unterstellen. Flutlicht-Schlüssel hängt im Vereinsheim.',
+      typ: 'info',
+      aktiv: true,
+      erstelltAm: '10.12.2026',
+    },
+  ],
+  dienste: [
+    {
+      id: 'DI-1',
+      datum: '2026-12-13',
+      uhrzeit: '09:30',
+      typ: 'Hüttendienst',
+      beschreibung: 'Kaffee & Kuchen beim Wintertraining',
+      helfer: ['Daniela'],
+    },
+    {
+      id: 'DI-2',
+      datum: '2026-12-19',
+      uhrzeit: '08:00',
+      typ: 'Geräteaufbau',
+      beschreibung: 'Aufbau Hindernisbahn & Slalom',
+      helfer: [],
+    },
+  ],
 };
 
 export const HUNDEFUEHRER_VORSCHLAEGE = [

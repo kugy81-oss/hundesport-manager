@@ -76,6 +76,8 @@ function doPost(e) {
         return jsonResponse({ ok: true, data: handleGoogleLogin_(body.idToken) });
       case 'tokenLogin':
         return jsonResponse({ ok: true, data: handleTokenLogin_(body.loginToken) });
+      case 'toggleDienstHelfer':
+        return jsonResponse({ ok: true, data: toggleDienstHelfer_(payload) });
       case 'saveUserSettings':
         return jsonResponse({ ok: true, data: saveUserSettings_(body.idToken, payload, body.loginToken) });
       default:
@@ -152,6 +154,8 @@ function getBootstrapData() {
     datenbank: readSheetObjects(SHEETS.DATENBANK),
     parcours: readSheetObjects(SHEETS.PARCOURS),
     abwesenheiten: readSheetObjects(SHEETS.ABWESENHEITEN),
+    aushaenge: readSheetObjects('Aushang'),
+    dienste: readSheetObjects('Dienste'),
   };
 }
 

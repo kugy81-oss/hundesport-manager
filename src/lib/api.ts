@@ -2,6 +2,8 @@ import { DEMO_DATA } from '../data/mockData';
 import type {
   Abwesenheit,
   AppData,
+  Aushang,
+  Dienst,
   Ergebnis,
   Meldung,
   ParcoursItem,
@@ -288,6 +290,31 @@ function parseNum(val: string | undefined): number | undefined {
     bildUrl: r['Bild-URL'] || '',
   }));
 
+  const aushaenge: Aushang[] = (d.aushaenge || [])
+    .map((r: Record<string, string>, idx: number) => ({
+      id: r.ID || `AUS-${r._row || idx}`,
+      titel: r.Titel || '',
+      text: r.Text || '',
+      typ: (r.Typ === 'warnung' || r.Typ === 'platz' ? r.Typ : 'info') as Aushang['typ'],
+      aktiv: String(r.Aktiv || 'Ja').toLowerCase() !== 'nein',
+      erstelltAm: r.ErstelltAm || '',
+    }))
+    .filter((a: Aushang) => a.aktiv && (a.titel || a.text));
+
+  const dienste: Dienst[] = (d.dienste || []).map((r: Record<string, string>, idx: number) => ({
+    id: r.ID || `DI-${r._row || idx}`,
+    datum: normalizeDate(r.Datum),
+    uhrzeit: r.Uhrzeit || '',
+    typ: (['Hüttendienst', 'Platzdienst', 'Geräteaufbau', 'Turnierhelfer'].includes(r.Typ)
+      ? r.Typ
+      : 'Hüttendienst') as Dienst['typ'],
+    beschreibung: r.Beschreibung || '',
+    helfer: String(r.Helfer || '')
+      .split(',')
+      .map((s) => s.trim())
+      .filter(Boolean),
+  }));
+
   return {
     data: {
       trainings,
@@ -297,6 +324,8 @@ function parseNum(val: string | undefined): number | undefined {
       ergebnisse,
       parcours,
       abwesenheiten,
+      aushaenge,
+      dienste,
     },
     mode: 'api',
   };
@@ -604,6 +633,25 @@ export async function saveAbwesenheit(
         },
       ],
     };
+    saveLocalData(next);
+    return next;
+  });
+}
+
+export async function toggleDienstHelfer(dienstId: string, name: string): Promise<AppData> {
+  return syncOrQueue('toggleDienstHelfer', { dienstId, name }, () => {
+    const data = loadLocalData();
+    const nextDienste = (data.dienste || []).map((d) => {
+      if (d.id !== dienstId) return d;
+      const exists = d.helfer.some((h) => h.toLowerCase() === name.toLowerCase());
+      return {
+        ...d,
+        helfer: exists
+          ? d.helfer.filter((h) => h.toLowerCase() !== name.toLowerCase())
+          : [...d.helfer, name],
+      };
+    });
+    const next: AppData = { ...data, dienste: nextDienste };
     saveLocalData(next);
     return next;
   });

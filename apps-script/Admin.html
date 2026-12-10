@@ -111,7 +111,8 @@
       <button data-tab="turniere">Turniere & Meldungen</button>
       <button data-tab="import">Import</button>
       <button data-tab="freigabe" id="tabBtnFreigabe">📥 Freigabe</button>
-      <button data-tab="users">Mitglieder & QR</button>
+      <button data-tab="verein">📢 Verein &amp; Dienste</button>
+      <button data-tab="users">Mitglieder &amp; QR</button>
     </nav>
     <button class="btn sec sm" data-action="reload">↻ Aktualisieren</button>
   </header>
@@ -338,6 +339,58 @@
       <div class="card">
         <h2>Wartet auf Freigabe</h2>
         <div id="freigabeList"><div class="empty">Keine offenen Vorschläge.</div></div>
+      </div>
+    </section>
+
+    <!-- VEREIN & DIENSTE (Schwarzes Brett, Dienstplan, Meldeschluss-Erinnerung) -->
+    <section class="panel" id="panel-verein">
+      <div class="card" style="margin-bottom:16px;">
+        <div class="toolbar" style="margin-bottom:0;">
+          <div>
+            <h2 style="margin:0">🔔 Automatische Meldeschluss-Erinnerung</h2>
+            <p class="hint" style="margin:4px 0 0;">Sendet täglich um 08:00 Uhr eine E-Mail an alle „Interessiert“-Mitglieder, wenn der Meldeschluss in ≤ 3 Tagen endet.</p>
+          </div>
+          <div class="left">
+            <button class="btn sec sm" data-action="rem-run">↻ Jetzt prüfen &amp; senden</button>
+            <button class="btn sm" id="remTriggerBtn" data-action="rem-trigger">🔔 Tägl. Erinnerung aktivieren</button>
+          </div>
+        </div>
+      </div>
+
+      <div class="grid two">
+        <div class="card">
+          <h2>📢 Schwarzes Brett / Platz-Status</h2>
+          <label>Titel<input type="text" id="auTitel" placeholder="z. B. Platz 1 wegen Regen gesperrt"></label>
+          <label>Nachricht<textarea id="auText" style="min-height:70px" placeholder="Kurze Info für alle Mitglieder..."></textarea></label>
+          <label>Hinweis-Typ
+            <select id="auTyp">
+              <option value="info">Info (Türkis)</option>
+              <option value="platz">Platz-Info (Gelb)</option>
+              <option value="warnung">Wichtig / Sperrung (Rot)</option>
+            </select>
+          </label>
+          <button class="btn full" data-action="au-create">Aushang anpinnen</button>
+          <div id="auList" style="margin-top:14px;"></div>
+        </div>
+
+        <div class="card">
+          <h2>🧹 Hütten- &amp; Platzdienste</h2>
+          <div class="row2">
+            <label>Datum<input type="date" id="diDatum"></label>
+            <label>Uhrzeit<input type="time" id="diZeit" value="09:00"></label>
+          </div>
+          <label>Dienst-Art
+            <select id="diTyp">
+              <option value="Hüttendienst">Hüttendienst</option>
+              <option value="Platzdienst">Platzdienst</option>
+              <option value="Geräteaufbau">Geräteaufbau</option>
+              <option value="Turnierhelfer">Turnierhelfer</option>
+            </select>
+          </label>
+          <label>Beschreibung<input type="text" id="diDesc" placeholder="z. B. Kaffee &amp; Kuchen beim Training"></label>
+          <button class="btn full" data-action="di-create">Dienst anlegen</button>
+          <div id="diList" style="margin-top:14px;"></div>
+        </div>
       </div>
     </section>
 
@@ -674,6 +727,45 @@
       `).join('') || '<div class="empty">Aktuell warten keine Termine auf Freigabe. Wirf einfach ein PDF in <code>Hundesport_Eingang</code> oder leite eine Mail an <code>+turnier</code> weiter!</div>';
     }
 
+    function renderVerein() {
+      const remActive = Boolean(state.data && state.data.reminderTriggerActive);
+      const remBtn = $('#remTriggerBtn');
+      if (remBtn) {
+        remBtn.textContent = remActive ? '✓ Tägl. Erinnerung aktiv (stoppen)' : '🔔 Tägl. Erinnerung aktivieren';
+        remBtn.className = remActive ? 'btn sec sm' : 'btn sm';
+      }
+      const aushaenge = (state.data && state.data.aushaenge) || [];
+      $('#auList').innerHTML = aushaenge.map((a) => `
+        <div class="list-item ${a.aktiv ? '' : 'cancelled'}">
+          <div class="li-head">
+            <div>
+              <div class="li-title">${esc(a.titel)} <span class="badge ${a.aktiv ? 'b-ok' : 'b-grey'}">${a.aktiv ? 'Aktiv' : 'Aus'}</span></div>
+              <div class="li-meta">${esc(a.text)}</div>
+            </div>
+            <div class="li-actions">
+              <button class="btn sec sm" data-action="au-toggle" data-row="${a.row}" data-aktiv="${a.aktiv ? '1' : '0'}">${a.aktiv ? 'Ausblenden' : 'Aktivieren'}</button>
+              <button class="btn danger sm" data-action="au-del" data-row="${a.row}">Löschen</button>
+            </div>
+          </div>
+        </div>
+      `).join('') || '<div class="empty">Noch keine Aushänge.</div>';
+
+      const dienste = (state.data && state.data.dienste) || [];
+      $('#diList').innerHTML = dienste.map((d) => `
+        <div class="list-item">
+          <div class="li-head">
+            <div>
+              <div class="li-title">${fmtDate(d.datum)}${d.uhrzeit ? ' · ' + esc(d.uhrzeit) : ''} · <span class="badge b-ths">${esc(d.typ)}</span></div>
+              <div class="li-meta">${esc(d.beschreibung || '–')} · Helfer: <strong>${esc(d.helfer || 'noch offen')}</strong></div>
+            </div>
+            <div class="li-actions">
+              <button class="btn danger sm" data-action="di-del" data-row="${d.row}">Löschen</button>
+            </div>
+          </div>
+        </div>
+      `).join('') || '<div class="empty">Noch keine Dienste angelegt.</div>';
+    }
+
     function renderUsers() {
       const list = (state.data && state.data.benutzer) || [];
       $('#usList').innerHTML = list.map((u) => {
@@ -715,6 +807,7 @@
       renderTrainings();
       renderTurniere();
       renderFreigabe();
+      renderVerein();
       renderUsers();
     }
 
@@ -1292,6 +1385,39 @@
         const row = Number(el.dataset.row);
         return act('adminRejectVorschlag', [row], 'Vorschlag verworfen.');
       }
+      if (a === 'rem-run') {
+        return act('adminRunMeldeschlussReminders', [], (r) => `${r.sent || 0} Erinnerung(en) versendet.`);
+      }
+      if (a === 'rem-trigger') {
+        const next = !(state.data && state.data.reminderTriggerActive);
+        return act('adminToggleReminderTrigger', [next], next ? 'Tägliche Erinnerung (08:00 Uhr) aktiviert!' : 'Erinnerung gestoppt.');
+      }
+      if (a === 'au-create') {
+        const titel = $('#auTitel').value.trim();
+        const text = $('#auText').value.trim();
+        if (!titel && !text) return toast('Bitte Titel oder Nachricht angeben.', 'error');
+        const res = await act('adminSaveAushang', [{ titel, text, typ: $('#auTyp').value }], 'Aushang angepinnt!');
+        if (res) { $('#auTitel').value = ''; $('#auText').value = ''; }
+        return;
+      }
+      if (a === 'au-toggle') {
+        const next = el.dataset.aktiv !== '1';
+        return act('adminToggleAushang', [Number(el.dataset.row), next], next ? 'Aushang aktiviert.' : 'Aushang ausgeblendet.');
+      }
+      if (a === 'au-del') return act('adminDeleteAushang', [Number(el.dataset.row)], 'Aushang gelöscht.');
+      if (a === 'di-create') {
+        const datum = $('#diDatum').value;
+        if (!datum) return toast('Bitte ein Datum angeben.', 'error');
+        const res = await act('adminSaveDienst', [{
+          datum,
+          uhrzeit: $('#diZeit').value,
+          typ: $('#diTyp').value,
+          beschreibung: $('#diDesc').value.trim(),
+        }], 'Dienst angelegt!');
+        if (res) { $('#diDesc').value = ''; }
+        return;
+      }
+      if (a === 'di-del') return act('adminDeleteDienst', [Number(el.dataset.row)], 'Dienst gelöscht.');
     });
 
     document.addEventListener('change', (e) => {

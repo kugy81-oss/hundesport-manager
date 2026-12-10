@@ -149,6 +149,24 @@ export interface Abwesenheit {
   erstelltAm?: string;
 }
 
+export interface Aushang {
+  id: string;
+  titel: string;
+  text: string;
+  typ: 'info' | 'warnung' | 'platz';
+  aktiv: boolean;
+  erstelltAm: string;
+}
+
+export interface Dienst {
+  id: string;
+  datum: string; // YYYY-MM-DD
+  uhrzeit: string;
+  typ: 'Hüttendienst' | 'Platzdienst' | 'Geräteaufbau' | 'Turnierhelfer';
+  beschreibung: string;
+  helfer: string[];
+}
+
 export interface AppData {
   trainings: Training[];
   zusagen: TrainingZusage[];
@@ -157,4 +175,6 @@ export interface AppData {
   ergebnisse: Ergebnis[];
   parcours: ParcoursItem[];
   abwesenheiten: Abwesenheit[];
+  aushaenge?: Aushang[];
+  dienste?: Dienst[];
 }

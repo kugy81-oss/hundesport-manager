@@ -32,6 +32,7 @@ import {
   syncGoogleLogin,
   syncTokenLogin,
   syncUserSettings,
+  toggleDienstHelfer,
   updateErgebnis,
 } from './lib/api';
 import {
@@ -59,6 +60,8 @@ import { LoginScreen } from './components/LoginScreen';
 import { TermineView } from './components/TermineView';
 import { EingabeView } from './components/EingabeView';
 import { AuswertungView } from './components/AuswertungView';
+import { AushangBanner } from './components/AushangBanner';
+import { DiensteSection } from './components/DiensteSection';
 import { RoHubView } from './components/RoHubView';
 import { SettingsModal } from './components/SettingsModal';
 import { TeamLoginModal } from './components/TeamLoginModal';
@@ -350,7 +353,10 @@ export default function App() {
           </div>
         )}
 
+        <AushangBanner aushaenge={data.aushaenge || []} />
+
         {tab === 'termine' && (
+          <>
           <TermineView
             key={`termine-${activeUser.id}-${activeUser.settings.standardSportart}`}
             data={data}
@@ -391,6 +397,16 @@ export default function App() {
               setTab(tu.sportart === 'RO' ? 'parcours' : 'eingabe');
             }}
           />
+          <DiensteSection
+            dienste={data.dienste || []}
+            userName={profile.hundefuehrer}
+            onToggleHelfer={async (dienstId) => {
+              const next = await toggleDienstHelfer(dienstId, profile.hundefuehrer);
+              setData(next);
+              setOfflineCount(getOfflineQueueCount());
+            }}
+          />
+          </>
         )}
 
         {tab === 'eingabe' && (

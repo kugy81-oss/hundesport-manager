@@ -225,6 +225,9 @@ function adminGetOverview() {
     benutzer: readBenutzer_(),
     vorschlaege: readVorschlaege_(),
     inboxTriggerActive: isInboxTriggerActive_(),
+    aushaenge: readAushaenge_(),
+    dienste: readDienste_(),
+    reminderTriggerActive: isReminderTriggerActive_(),
   };
 }
 
@@ -1002,5 +1005,202 @@ function adminRejectVorschlag(row) {
   assertAdmin_();
   const sheet = getVorschlaegeSheet_();
   sheet.getRange(Number(row), 3).setValue('Verworfen');
+  return adminGetOverview();
+}
+
+
+// ---------- Schwarzes Brett (Aushang), Dienste & Meldeschluss-Erinnerung ----------
+
+const SHEET_AUSHANG = 'Aushang';
+const AUSHANG_HEADERS = ['ID', 'Titel', 'Text', 'Typ', 'Aktiv', 'ErstelltAm'];
+
+const SHEET_DIENSTE = 'Dienste';
+const DIENSTE_HEADERS = ['ID', 'Datum', 'Uhrzeit', 'Typ', 'Beschreibung', 'Helfer'];
+
+function readAushaenge_() {
+  getOrCreateSheet(SHEET_AUSHANG, AUSHANG_HEADERS);
+  return readSheetObjects(SHEET_AUSHANG).map((r) => ({
+    row: r._row,
+    id: r.ID || '',
+    titel: r.Titel || '',
+    text: r.Text || '',
+    typ: r.Typ || 'info',
+    aktiv: String(r.Aktiv || 'Ja').toLowerCase() !== 'nein',
+    erstelltAm: r.ErstelltAm || '',
+  }));
+}
+
+function adminSaveAushang(a) {
+  assertAdmin_();
+  const sheet = getOrCreateSheet(SHEET_AUSHANG, AUSHANG_HEADERS);
+  const id = 'AUS-' + Utilities.getUuid().slice(0, 6).toUpperCase();
+  sheet.appendRow([
+    id,
+    String(a.titel || '').trim(),
+    String(a.text || '').trim(),
+    a.typ || 'info',
+    'Ja',
+    nowStr_(),
+  ]);
+  return adminGetOverview();
+}
+
+function adminToggleAushang(row, aktiv) {
+  assertAdmin_();
+  const sheet = getOrCreateSheet(SHEET_AUSHANG, AUSHANG_HEADERS);
+  sheet.getRange(Number(row), 5).setValue(aktiv ? 'Ja' : 'Nein');
+  return adminGetOverview();
+}
+
+function adminDeleteAushang(row) {
+  assertAdmin_();
+  const sheet = getOrCreateSheet(SHEET_AUSHANG, AUSHANG_HEADERS);
+  sheet.deleteRow(Number(row));
+  return adminGetOverview();
+}
+
+function readDienste_() {
+  getOrCreateSheet(SHEET_DIENSTE, DIENSTE_HEADERS);
+  return readSheetObjects(SHEET_DIENSTE).map((r) => ({
+    row: r._row,
+    id: r.ID || '',
+    datum: normDate_(r.Datum),
+    uhrzeit: normTime_(r.Uhrzeit),
+    typ: r.Typ || 'Hüttendienst',
+    beschreibung: r.Beschreibung || '',
+    helfer: r.Helfer || '',
+  }));
+}
+
+function adminSaveDienst(d) {
+  assertAdmin_();
+  const sheet = getOrCreateSheet(SHEET_DIENSTE, DIENSTE_HEADERS);
+  const id = 'DI-' + Utilities.getUuid().slice(0, 6).toUpperCase();
+  sheet.appendRow([
+    id,
+    normDate_(d.datum || ''),
+    normTime_(d.uhrzeit || ''),
+    d.typ || 'Hüttendienst',
+    String(d.beschreibung || '').trim(),
+    String(d.helfer || '').trim(),
+  ]);
+  return adminGetOverview();
+}
+
+function adminDeleteDienst(row) {
+  assertAdmin_();
+  const sheet = getOrCreateSheet(SHEET_DIENSTE, DIENSTE_HEADERS);
+  sheet.deleteRow(Number(row));
+  return adminGetOverview();
+}
+
+function toggleDienstHelfer_(p) {
+  const sheet = getOrCreateSheet(SHEET_DIENSTE, DIENSTE_HEADERS);
+  const values = sheet.getDataRange().getDisplayValues();
+  const targetId = String(p.dienstId || '').trim();
+  const name = String(p.name || '').trim();
+  if (!targetId || !name) throw new Error('Dienst-ID oder Name fehlt.');
+
+  for (let i = 1; i < values.length; i++) {
+    if (String(values[i][0] || '').trim() === targetId) {
+      const list = String(values[i][5] || '')
+        .split(',')
+        .map((s) => s.trim())
+        .filter(Boolean);
+      const exists = list.some((h) => h.toLowerCase() === name.toLowerCase());
+      const next = exists
+        ? list.filter((h) => h.toLowerCase() !== name.toLowerCase())
+        : list.concat([name]);
+      sheet.getRange(i + 1, 6).setValue(next.join(', '));
+      return { updated: true, helfer: next };
+    }
+  }
+  throw new Error('Dienst nicht gefunden: ' + targetId);
+}
+
+function isReminderTriggerActive_() {
+  try {
+    return ScriptApp.getProjectTriggers().some(
+      (t) => t.getHandlerFunction() === 'sendMeldeschlussReminders'
+    );
+  } catch (e) {
+    return false;
+  }
+}
+
+/**
+ * Prüft Turniere mit Meldeschluss in den nächsten 3 Tagen und schickt
+ * eine freundliche Erinnerung an alle "Interessiert"-Mitglieder (sofern E-Mail im Benutzer-Blatt).
+ */
+function sendMeldeschlussReminders() {
+  const today = new Date();
+  today.setHours(0, 0, 0, 0);
+  const turniere = readTurniere_();
+  const meldungen = readMeldungen_();
+  const benutzer = readBenutzer_();
+
+  const emailByName = {};
+  benutzer.forEach((u) => {
+    if (u.name && u.email && u.email.indexOf('@verein.local') === -1) {
+      emailByName[u.name.trim().toLowerCase()] = u.email;
+    }
+  });
+
+  let sent = 0;
+  turniere.forEach((t) => {
+    if (t.abgesagt || !t.meldeschluss) return;
+    const msDate = isoToDate_(t.meldeschluss);
+    if (!msDate) return;
+    const diffDays = Math.round((msDate.getTime() - today.getTime()) / (1000 * 60 * 60 * 24));
+    if (diffDays < 0 || diffDays > 3) return;
+
+    const interessierte = meldungen.filter(
+      (m) =>
+        m.status === 'Interessiert' &&
+        m.datum === t.datum &&
+        String(m.ort || '').trim().toLowerCase() === String(t.verein || '').trim().toLowerCase()
+    );
+
+    const notified = {};
+    interessierte.forEach((m) => {
+      const email = emailByName[String(m.hundefuehrer || '').trim().toLowerCase()];
+      if (!email || notified[email]) return;
+      notified[email] = true;
+      const subject = '🔔 Meldeschluss-Erinnerung: ' + (t.name || t.verein) + ' (' + t.datum + ')';
+      const body =
+        'Hallo ' + m.hundefuehrer + ',\n\n' +
+        'kurze Erinnerung aus dem Hundesport Manager:\n' +
+        'Für das Turnier „' + (t.name || t.verein) + '“ am ' + t.datum + ' (Ausrichter: ' + t.verein + ') ' +
+        'endet der Meldeschluss am ' + t.meldeschluss + ' (in ' + diffDays + ' Tag(en)).\n\n' +
+        'Du stehst aktuell noch auf „Interessiert“ (' + m.disziplin + ' mit ' + m.hund + ').\n' +
+        'Bitte stelle deinen Status in der App auf „Angemeldet“ oder „Abgesagt“:\n' +
+        'https://kugy81-oss.github.io/hundesport-manager/\n\n' +
+        'Sportliche Grüße\nDein Hundesport Manager';
+      try {
+        MailApp.sendEmail(email, subject, body);
+        sent++;
+      } catch (e) {
+        // ignore mail quota / invalid address
+      }
+    });
+  });
+
+  return { sent: sent };
+}
+
+function adminRunMeldeschlussReminders() {
+  assertAdmin_();
+  const res = sendMeldeschlussReminders();
+  return Object.assign({}, res, { overview: adminGetOverview() });
+}
+
+function adminToggleReminderTrigger(enable) {
+  assertAdmin_();
+  ScriptApp.getProjectTriggers().forEach((t) => {
+    if (t.getHandlerFunction() === 'sendMeldeschlussReminders') ScriptApp.deleteTrigger(t);
+  });
+  if (enable) {
+    ScriptApp.newTrigger('sendMeldeschlussReminders').timeBased().everyDays(1).atHour(8).create();
+  }
   return adminGetOverview();
 }

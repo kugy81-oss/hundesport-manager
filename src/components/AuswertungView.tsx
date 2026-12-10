@@ -3,6 +3,7 @@ import { Award, FileText, Image as ImageIcon, Pencil, Save, Search, Trash2, Tren
 import { RO_KLASSEN, THS_DISZIPLINEN } from '../data/mockData';
 import { parseDecimal } from '../lib/thsScoring';
 import type { Ergebnis, ParcoursItem, Turnier } from '../types';
+import { QualiTracker } from './QualiTracker';
 
 interface AuswertungViewProps {
   ergebnisse: Ergebnis[];
@@ -382,6 +383,9 @@ export function AuswertungView({
           🐾 RO Statistik
         </button>
       </div>
+
+      {/* Quali- & Aufstiegs-Tracker */}
+      <QualiTracker ergebnisse={sportErgebnisse} sportart={sportart} />
 
       {/* KPIs */}
       <div className="grid grid-cols-2 gap-3">
