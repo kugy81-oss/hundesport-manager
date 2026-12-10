@@ -939,7 +939,10 @@ function processAutoInbox() {
   // 2) Gmail-Einwurf (Plus-Alias +turnier oder Label Hundesport-Eingang)
   try {
     const doneLabel = GmailApp.getUserLabelByName('Hundesport-Verarbeitet') || GmailApp.createLabel('Hundesport-Verarbeitet');
-    const threads = GmailApp.search('(to:+turnier OR label:Hundesport-Eingang) -label:Hundesport-Verarbeitet', 0, 15);
+    const ownEmail = Session.getEffectiveUser().getEmail() || 'marco.spuhler@hsv-lichtenfels.de';
+    const plusAlias = ownEmail.indexOf('@') > 0 ? ownEmail.replace('@', '+turnier@') : 'marco.spuhler+turnier@hsv-lichtenfels.de';
+    const query = '(to:"' + plusAlias + '" OR deliveredto:"' + plusAlias + '" OR label:Hundesport-Eingang) -label:Hundesport-Verarbeitet';
+    const threads = GmailApp.search(query, 0, 15);
     threads.forEach((thread) => {
       try {
         const msgs = thread.getMessages();
