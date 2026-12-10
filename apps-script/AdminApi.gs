@@ -555,10 +555,8 @@ function adminAnalyzeAusschreibung(base64Data, mimeType, fileName) {
   assertAdmin_();
   if (!base64Data) throw new Error('Keine Datei übergeben.');
 
-  // 1. In Google Drive speichern
-  const folderName = 'Hundesport_Ausschreibungen';
-  const folders = DriveApp.getFoldersByName(folderName);
-  const folder = folders.hasNext() ? folders.next() : DriveApp.createFolder(folderName);
+  // 1. In Google Drive (Gemeinsame Ablage: Ausschreibungen) speichern
+  const folder = getSharedFolder_(DRIVE_FOLDER_IDS.AUSSCHREIBUNGEN, 'Hundesport_Ausschreibungen');
   const bytes = Utilities.base64Decode(base64Data);
   const blob = Utilities.newBlob(bytes, mimeType || 'application/pdf', fileName || 'Ausschreibung.pdf');
   const file = folder.createFile(blob);
@@ -692,12 +690,10 @@ function adminExtractTermineFromPdf(base64Data, mimeType, fileName) {
     throw new Error('Gemini-PDF-Import fehlgeschlagen (' + res.error + ').');
   }
 
-  // PDF optional auch in Drive speichern, damit der Link direkt am Turnier hängt
+  // PDF optional auch in Drive (Gemeinsame Ablage: Ausschreibungen) speichern
   let ausschreibungUrl = '';
   try {
-    const folderName = 'Hundesport_Ausschreibungen';
-    const folders = DriveApp.getFoldersByName(folderName);
-    const folder = folders.hasNext() ? folders.next() : DriveApp.createFolder(folderName);
+    const folder = getSharedFolder_(DRIVE_FOLDER_IDS.AUSSCHREIBUNGEN, 'Hundesport_Ausschreibungen');
     const bytes = Utilities.base64Decode(base64Data);
     const blob = Utilities.newBlob(bytes, mimeType || 'application/pdf', fileName || 'Ausschreibung.pdf');
     const file = folder.createFile(blob);
@@ -891,14 +887,28 @@ function appendVorschlaege_(quelle, items, fallbackUrl) {
   return added;
 }
 
-function getOrCreateFolderByName_(name) {
-  const it = DriveApp.getFoldersByName(name);
-  return it.hasNext() ? it.next() : DriveApp.createFolder(name);
+const DRIVE_FOLDER_IDS = {
+  AUSSCHREIBUNGEN: '1ZohKwv_ibA5b0cp_VCO_f123LwaWOrKf',
+  EINGANG: '1AxhJeWEuzcjLyBgM3eJ33ypNnVGgbAiC',
+  VERARBEITET: '1dtM4V2iwHaCGBIC3o7F3laCNVxYZfhk4',
+  PARCOURS: '1XUxTxIEj35WWzcv-QzaL6DbHt9dMba3n',
+};
+
+function getSharedFolder_(folderId, fallbackName) {
+  if (folderId) {
+    try {
+      return DriveApp.getFolderById(folderId);
+    } catch (e) {
+      // Fallback auf Ordnername
+    }
+  }
+  const it = DriveApp.getFoldersByName(fallbackName);
+  return it.hasNext() ? it.next() : DriveApp.createFolder(fallbackName);
 }
 
 /**
  * Autonomer Hintergrund-Job (alle 15 Min. per Trigger oder manuell über Admin):
- * 1) Scannt Drive-Ordner "Hundesport_Eingang" nach PDFs/Bildern
+ * 1) Scannt Drive-Ordner "Hundesport Eingang" (Gemeinsame Ablage) nach PDFs/Bildern
  * 2) Scannt Gmail nach "(to:+turnier OR label:Hundesport-Eingang) -label:Hundesport-Verarbeitet"
  * Schreibt alle erkannten Termine als "Offen" in Import_Vorschlaege.
  */
@@ -908,10 +918,10 @@ function processAutoInbox() {
   let proposals = 0;
   const errors = [];
 
-  // 1) Drive-Ordner "Hundesport_Eingang"
+  // 1) Drive-Ordner "Hundesport Eingang" -> nach Verarbeitung in "Hundesport_Verarbeitet"
   try {
-    const inbox = getOrCreateFolderByName_('Hundesport_Eingang');
-    const archive = getOrCreateFolderByName_('Hundesport_Ausschreibungen');
+    const inbox = getSharedFolder_(DRIVE_FOLDER_IDS.EINGANG, 'Hundesport_Eingang');
+    const archive = getSharedFolder_(DRIVE_FOLDER_IDS.VERARBEITET, 'Hundesport_Verarbeitet');
     const files = inbox.getFiles();
     while (files.hasNext()) {
       const file = files.next();

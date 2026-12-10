@@ -235,10 +235,14 @@ function saveErgebnis(p) {
 }
 
 function getOrCreateParcoursFolder_() {
-  const folderName = 'Hundesport_Parcours';
-  const it = DriveApp.getFoldersByName(folderName);
-  if (it.hasNext()) return it.next();
-  return DriveApp.createFolder(folderName);
+  try {
+    return DriveApp.getFolderById('1XUxTxIEj35WWzcv-QzaL6DbHt9dMba3n');
+  } catch (e) {
+    const folderName = 'Hundesport_Parcours';
+    const it = DriveApp.getFoldersByName(folderName);
+    if (it.hasNext()) return it.next();
+    return DriveApp.createFolder(folderName);
+  }
 }
 
 function saveParcours(p) {
@@ -362,10 +366,14 @@ function saveErgebnis(p) {
 }
 
 function getOrCreateParcoursFolder_() {
-  const folderName = 'Hundesport_Parcours';
-  const it = DriveApp.getFoldersByName(folderName);
-  if (it.hasNext()) return it.next();
-  return DriveApp.createFolder(folderName);
+  try {
+    return DriveApp.getFolderById('1XUxTxIEj35WWzcv-QzaL6DbHt9dMba3n');
+  } catch (e) {
+    const folderName = 'Hundesport_Parcours';
+    const it = DriveApp.getFoldersByName(folderName);
+    if (it.hasNext()) return it.next();
+    return DriveApp.createFolder(folderName);
+  }
 }
 
 function saveParcours(p) {
