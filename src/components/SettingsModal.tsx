@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { Cloud, Database, LogOut, PawPrint, Plus, ShieldCheck, X } from 'lucide-react';
 import { RO_KLASSEN, THS_DISZIPLINEN } from '../data/mockData';
+import { getSavedLiveApiUrl } from '../lib/api';
 import type { AppTab, Sportart, UserAccount, UserSettings } from '../types';
 
 interface SettingsModalProps {
@@ -265,14 +266,40 @@ export function SettingsModal({
 
           {/* Admin-only Google Sheets API */}
           {user.role === 'admin' && (
-            <div className="space-y-2 rounded-2xl bg-slate-50 p-3.5">
-              <div className="flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wide text-slate-500">
-                {url.trim() ? (
-                  <Cloud className="h-3.5 w-3.5 text-teal-600" />
-                ) : (
-                  <Database className="h-3.5 w-3.5 text-amber-600" />
-                )}
-                Google Sheets API (Admin)
+            <div className="space-y-2.5 rounded-2xl bg-slate-50 p-3.5">
+              <div className="flex items-center justify-between">
+                <div className="flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wide text-slate-500">
+                  {url.trim() ? (
+                    <Cloud className="h-3.5 w-3.5 text-teal-600" />
+                  ) : (
+                    <Database className="h-3.5 w-3.5 text-amber-600" />
+                  )}
+                  Datenquelle (Admin)
+                </div>
+                <div className="inline-flex rounded-xl bg-slate-200/80 p-0.5">
+                  <button
+                    type="button"
+                    onClick={() => setUrl('')}
+                    className={`rounded-lg px-2.5 py-1 text-[11px] font-bold transition ${
+                      !url.trim()
+                        ? 'bg-amber-500 text-white shadow-sm'
+                        : 'text-slate-600'
+                    }`}
+                  >
+                    Demo
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setUrl(getSavedLiveApiUrl())}
+                    className={`rounded-lg px-2.5 py-1 text-[11px] font-bold transition ${
+                      url.trim()
+                        ? 'bg-emerald-600 text-white shadow-sm'
+                        : 'text-slate-600'
+                    }`}
+                  >
+                    Sheets Live
+                  </button>
+                </div>
               </div>
               <input
                 type="url"

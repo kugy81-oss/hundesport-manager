@@ -263,7 +263,8 @@
             <code>Uhrzeit</code>, <code>Ende</code>, <code>Sportart</code>, <code>Thema</code>/<code>Name</code>,
             <code>Ort</code>/<code>Verein-NR</code>, <code>Trainer</code>/<code>Richter</code>, <code>KG</code>.
             Terminschutzlisten im Format von <code>Turniere_THS</code> funktionieren direkt.<br>
-            <strong>Kalender:</strong> <code>.ics</code>-Datei (z. B. Export aus Google Kalender) hochladen.
+            <strong>Kalender:</strong> <code>.ics</code>-Datei (z. B. Export aus Google Kalender) hochladen.<br>
+            <strong>PDF:</strong> Terminlisten oder Ausschreibungen als <code>.pdf</code> direkt per Gemini auslesen.
           </p>
           <div class="row2">
             <label>Typ, falls nicht angegeben
@@ -280,7 +281,7 @@
               </select>
             </label>
           </div>
-          <label>Datei (.csv, .tsv, .txt, .ics)<input type="file" id="imFile" accept=".csv,.tsv,.txt,.ics,text/calendar,text/csv"></label>
+          <label>Datei (.csv, .tsv, .txt, .ics, .pdf)<input type="file" id="imFile" accept=".csv,.tsv,.txt,.ics,.pdf,application/pdf,text/calendar,text/csv"></label>
           <label>… oder Inhalt einfügen
             <textarea id="imText" placeholder="Typ;Datum;Uhrzeit;Ende;Sportart;Thema;Ort;Trainer&#10;Training;14.01.2027;18:00;19:30;THS;Slalom-Technik;Platz 1;Daniela&#10;Turnier;06.03.2027;;;RO;Frühjahrsturnier;HSV Lichtenfels e.V.;Ulrike Höhn"></textarea>
           </label>
@@ -529,7 +530,7 @@
               <button class="btn danger sm" data-action="tu-delete" data-key="${key}">Löschen</button>
             </div>
           </div>
-          ${open ? `<div class="details">${ms.length ? `<table>
+          ${open ? `<div class="details">${ms.length ? `<div style="display:flex;justify-content:flex-end;margin-bottom:8px"><button class="btn sec sm" data-action="tu-export" data-key="${key}">📥 Meldeliste als CSV exportieren</button></div><table>
               <thead><tr><th>Team</th><th>Disziplin</th><th>Teamname / Zusatz</th><th>Gemeldet</th><th>Status</th></tr></thead>
               <tbody>${ms.map((m) => `<tr>
                 <td>${teamLabel(m)}</td>
@@ -977,6 +978,24 @@
         if (!confirm('Turnier „' + (t.name || t.verein) + '“ am ' + fmtDate(t.datum) + ' endgültig aus ' + t.sheet + ' löschen?\n\nTipp: „Absagen“ behält den Eintrag im Archiv.')) return;
         return act('adminDeleteTurnier', [t.sheet, t.row, t.verein], 'Turnier gelöscht.');
       }
+      if (a === 'tu-export') {
+        const t = findTurnier(el.dataset.key);
+        if (!t) return;
+        const ms = meldungenFor(t);
+        const csvCell = (v) => '"' + String(v == null ? '' : v).replace(/"/g, '""') + '"';
+        const header = ['Datum', 'Turnier', 'Verein', 'Sportart', 'Disziplin', 'Hundeführer', 'Hund', 'Teamname', 'Zusatz', 'Status', 'Gemeldet'].map(csvCell).join(';');
+        const rows = ms.map((m) => [t.datum, t.name || t.verein, t.verein, m.sportart, m.disziplin, m.hundefuehrer, m.hund, m.teamname, m.zusatz, m.status, m.zeitpunkt].map(csvCell).join(';'));
+        const blob = new Blob(['\uFEFF' + [header].concat(rows).join('\r\n')], { type: 'text/csv;charset=utf-8' });
+        const url = URL.createObjectURL(blob);
+        const link = document.createElement('a');
+        link.href = url;
+        link.download = 'meldeliste-' + t.datum + '.csv';
+        document.body.appendChild(link);
+        link.click();
+        link.remove();
+        URL.revokeObjectURL(url);
+        return toast('Meldeliste exportiert (' + ms.length + ' Einträge).');
+      }
       if (a === 'im-preview') return buildPreview();
       if (a === 'im-submit') return submitImport();
     });
@@ -993,9 +1012,41 @@
       if (el.id === 'tuSportart') return renderTurnierDisziplinen([]);
       if (el.id === 'tuFile' && el.files[0]) return handleAusschreibungUpload(el.files[0]);
       if (el.id === 'imFile' && el.files[0]) {
+        const file = el.files[0];
+        const isPdf = file.type === 'application/pdf' || file.name.toLowerCase().endsWith('.pdf');
+        if (isPdf) {
+          const reader = new FileReader();
+          reader.onload = async () => {
+            const dataUrl = String(reader.result || '');
+            const base64 = dataUrl.includes(',') ? dataUrl.split(',')[1] : dataUrl;
+            const res = await act('adminExtractTermineFromPdf', [base64, 'application/pdf', file.name],
+              (r) => (r && r.note) || 'PDF ausgelesen.');
+            if (res && Array.isArray(res.items)) {
+              const defSport = $('#imDefSport').value;
+              state.preview = res.items.map((it) => ({
+                typ: it.typ === 'Training' ? 'Training' : 'Turnier',
+                datum: parseDateAny(it.datum),
+                datumBis: parseDateAny(it.datumBis),
+                uhrzeit: parseTime(it.uhrzeit),
+                ende: parseTime(it.ende),
+                sportart: normSport(it.sportart, defSport),
+                titel: it.titel || '',
+                ort: it.ort || '',
+                person: it.person || '',
+                kg: it.kg || '',
+                sel: !!parseDateAny(it.datum),
+                err: parseDateAny(it.datum) ? '' : 'Datum fehlt/ungültig',
+              }));
+              markDuplicates();
+              renderPreview();
+            }
+          };
+          reader.readAsDataURL(file);
+          return;
+        }
         const reader = new FileReader();
         reader.onload = () => { $('#imText').value = reader.result; buildPreview(); };
-        reader.readAsText(el.files[0], 'utf-8');
+        reader.readAsText(file, 'utf-8');
       }
     });
 
@@ -1058,21 +1109,80 @@
         },
         adminSetTurnierAbgesagt: (sheet, row, v) => { db.turniere.find((x) => x.sheet === sheet && x.row === row).abgesagt = v; return clone(); },
         adminDeleteTurnier: (sheet, row) => { db.turniere = db.turniere.filter((x) => !(x.sheet === sheet && x.row === row)); return clone(); },
-        adminAnalyzeAusschreibung: (_b64, _mime, fileName) => ({
-          ausschreibungUrl: 'https://drive.google.com/file/d/demo-ausschreibung/view',
-          ocrUsed: true,
-          note: 'Demo-OCR: Daten aus „' + (fileName || 'Ausschreibung.pdf') + '“ erkannt!',
-          parsed: {
-            sportart: 'THS',
-            datum: iso(28),
-            datumBis: '',
-            verein: 'VdH Musterstadt e.V.',
-            name: 'Frühjahrsturnier (aus Ausschreibung)',
-            richter: 'Peter Mahr',
-            kg: '2',
-            disziplinen: ['VK 1', 'VK 2', 'VK 3', 'SVK', 'Shorty'],
-          },
-        }),
+        adminAnalyzeAusschreibung: (_b64, _mime, fileName) => {
+          const fn = String(fileName || '').toLowerCase();
+          if (fn.includes('eltmann')) {
+            return {
+              ausschreibungUrl: 'https://drive.google.com/file/d/demo-eltmann/view',
+              ocrUsed: true,
+              note: 'Demo-OCR: Daten aus „' + fileName + '“ erkannt!',
+              parsed: {
+                sportart: 'THS',
+                datum: '2025-03-22',
+                datumBis: '',
+                verein: 'VdH Eltmann und Umgebung e.V.',
+                name: 'Vereinsmeisterschaft THS',
+                richter: '',
+                kg: '',
+                disziplinen: ['VK 1', 'VK 2', 'VK 3', 'DK', 'SVK', 'HL', 'CSC Team', 'GL 1000m', 'GL 2000m'],
+              },
+            };
+          }
+          if (fn.includes('schwaig')) {
+            return {
+              ausschreibungUrl: 'https://drive.google.com/file/d/demo-schwaig/view',
+              ocrUsed: true,
+              note: 'Demo-OCR: Daten aus „' + fileName + '“ erkannt!',
+              parsed: {
+                sportart: 'THS',
+                datum: '2025-03-30',
+                datumBis: '',
+                verein: 'HSV Nürnberg-Schwaig 1966 e.V.',
+                name: 'THS Turnier (Vereinsturnier)',
+                richter: 'Dieter Teichmann',
+                kg: '1',
+                disziplinen: ['VK 1', 'VK 2', 'VK 3', 'HL'],
+              },
+            };
+          }
+          return {
+            ausschreibungUrl: 'https://drive.google.com/file/d/demo-ausschreibung/view',
+            ocrUsed: true,
+            note: 'Demo-OCR: Daten aus „' + (fileName || 'Ausschreibung.pdf') + '“ erkannt!',
+            parsed: {
+              sportart: 'THS',
+              datum: iso(28),
+              datumBis: '',
+              verein: 'VdH Musterstadt e.V.',
+              name: 'Frühjahrsturnier (aus Ausschreibung)',
+              richter: 'Peter Mahr',
+              kg: '2',
+              disziplinen: ['VK 1', 'VK 2', 'VK 3', 'SVK', 'Shorty'],
+            },
+          };
+        },
+        adminExtractTermineFromPdf: (_b64, _mime, fileName) => {
+          const fn = String(fileName || '').toLowerCase();
+          if (fn.includes('eltmann')) {
+            return {
+              note: 'Demo-PDF-Import: 1 Turnier aus „' + fileName + '“ erkannt.',
+              items: [{ typ: 'Turnier', datum: '2025-03-22', datumBis: '', uhrzeit: '08:30', ende: '', sportart: 'THS', titel: 'Vereinsmeisterschaft THS', ort: 'VdH Eltmann und Umgebung e.V.', person: '', kg: '' }],
+            };
+          }
+          if (fn.includes('schwaig')) {
+            return {
+              note: 'Demo-PDF-Import: 1 Turnier aus „' + fileName + '“ erkannt.',
+              items: [{ typ: 'Turnier', datum: '2025-03-30', datumBis: '', uhrzeit: '09:30', ende: '', sportart: 'THS', titel: 'THS Turnier (Vereinsturnier)', ort: 'HSV Nürnberg-Schwaig 1966 e.V.', person: 'Dieter Teichmann', kg: '1' }],
+            };
+          }
+          return {
+            note: 'Demo-PDF-Import: 2 Termine aus „' + (fileName || 'PDF') + '“ erkannt.',
+            items: [
+              { typ: 'Turnier', datum: iso(21), datumBis: '', uhrzeit: '09:00', ende: '', sportart: 'THS', titel: 'Frühjahrsturnier THS', ort: 'VdH Musterstadt e.V.', person: 'Peter Mahr', kg: '2' },
+              { typ: 'Turnier', datum: iso(35), datumBis: '', uhrzeit: '09:00', ende: '', sportart: 'RO', titel: 'RO Sommercup', ort: 'HSV Musterstadt e.V.', person: 'Sabine Böhm', kg: '3' },
+            ],
+          };
+        },
         adminSetMeldungStatus: (row, status) => { db.meldungen.find((x) => x.row === row).status = status; return clone(); },
         adminImportTermine: (items) => {
           let tr = 0, tu = 0;

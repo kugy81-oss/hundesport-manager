@@ -1,5 +1,6 @@
 import { DEMO_DATA } from '../data/mockData';
 import type {
+  Abwesenheit,
   AppData,
   Ergebnis,
   Meldung,
@@ -8,12 +9,52 @@ import type {
   TrainingZusage,
   Turnier,
   UserProfile,
+  UserRole,
+  UserSettings,
 } from '../types';
 
-const STORAGE_DATA_KEY = 'hm_demo_data_v5';
+const STORAGE_DATA_KEY = 'hm_demo_data_v7';
 const STORAGE_API_KEY = 'hm_api_url_v1';
+const STORAGE_LAST_LIVE_URL_KEY = 'hm_last_live_url_v1';
 const STORAGE_PROFILE_KEY = 'hm_profile_v1';
 const STORAGE_TEAMS_KEY = 'hm_custom_teams_v1';
+const STORAGE_QUEUE_KEY = 'hm_offline_queue_v1';
+
+interface QueuedAction {
+  id: string;
+  action: string;
+  payload: unknown;
+  createdAt: string;
+}
+
+function loadQueue(): QueuedAction[] {
+  try {
+    const raw = localStorage.getItem(STORAGE_QUEUE_KEY);
+    if (raw) return JSON.parse(raw) as QueuedAction[];
+  } catch {
+    // ignore
+  }
+  return [];
+}
+
+function saveQueue(q: QueuedAction[]): void {
+  localStorage.setItem(STORAGE_QUEUE_KEY, JSON.stringify(q));
+}
+
+export function getOfflineQueueCount(): number {
+  return loadQueue().length;
+}
+
+function enqueueOffline(action: string, payload: unknown): void {
+  const q = loadQueue();
+  q.push({
+    id: `Q-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`,
+    action,
+    payload,
+    createdAt: new Date().toISOString(),
+  });
+  saveQueue(q);
+}
 
 export const DEFAULT_API_URL =
   'https://script.google.com/macros/s/AKfycbzjPhAIFtsUBCYk-sNbD-WUmBBRnIAvLZfWYxgN_3dmuuPbBIodcp_GIJtOIhqiMIoh/exec';
@@ -23,8 +64,16 @@ export function getApiUrl(): string {
   return stored === null ? DEFAULT_API_URL : stored;
 }
 
+export function getSavedLiveApiUrl(): string {
+  return localStorage.getItem(STORAGE_LAST_LIVE_URL_KEY) || DEFAULT_API_URL;
+}
+
 export function setApiUrl(url: string): void {
-  localStorage.setItem(STORAGE_API_KEY, url.trim());
+  const trimmed = url.trim();
+  if (trimmed) {
+    localStorage.setItem(STORAGE_LAST_LIVE_URL_KEY, trimmed);
+  }
+  localStorage.setItem(STORAGE_API_KEY, trimmed);
 }
 
 export function hasStoredProfile(): boolean {
@@ -131,6 +180,17 @@ export async function fetchAppData(): Promise<{ data: AppData; mode: 'api' | 'de
     zeitpunkt: r.Zeitpunkt || '',
   }));
 
+  const abwesenheiten: Abwesenheit[] = (d.abwesenheiten || []).map(
+    (r: Record<string, string>, idx: number) => ({
+      id: r.ID || `ABW-${r._row || idx}`,
+      hundefuehrer: r['Hundeführer'] || '',
+      von: normalizeDate(r.Von),
+      bis: normalizeDate(r.Bis),
+      notiz: r.Notiz || '',
+      erstelltAm: r.ErstelltAm || '',
+    })
+  );
+
   const parseDisz = (val: string | undefined): string[] | undefined => {
     if (!val) return undefined;
     const list = String(val)
@@ -152,6 +212,7 @@ export async function fetchAppData(): Promise<{ data: AppData; mode: 'api' | 'de
     abgesagt: String(r.abgesagt || '').toLowerCase() === 'ja',
     ausschreibungUrl: r.Ausschreibung_URL || undefined,
     disziplinen: parseDisz(r.Disziplinen),
+    meldeschluss: normalizeDate(r.Meldeschluss) || undefined,
   }));
 
   const turniereRO: Turnier[] = (d.turniereRO || []).map((r: Record<string, string>, idx: number) => ({
@@ -166,6 +227,7 @@ export async function fetchAppData(): Promise<{ data: AppData; mode: 'api' | 'de
     abgesagt: String(r.abgesagt || '').toLowerCase() === 'ja',
     ausschreibungUrl: r.Ausschreibung_URL || undefined,
     disziplinen: parseDisz(r.Disziplinen),
+    meldeschluss: normalizeDate(r.Meldeschluss) || undefined,
   }));
 
   const meldungen: Meldung[] = (d.meldelisten || []).map((r: Record<string, string>, idx: number) => ({
@@ -234,6 +296,7 @@ function parseNum(val: string | undefined): number | undefined {
       meldungen,
       ergebnisse,
       parcours,
+      abwesenheiten,
     },
     mode: 'api',
   };
@@ -253,76 +316,111 @@ async function postToApi(action: string, payload: unknown): Promise<void> {
   }
 }
 
-export async function createTraining(input: Omit<Training, 'id' | 'status'>): Promise<AppData> {
+/** Sendet vorgemerkte Offline-Aktionen ans Google Sheet, sobald wieder Netz da ist. */
+export async function flushOfflineQueue(): Promise<{ sent: number; remaining: number }> {
   const apiUrl = getApiUrl();
-  if (apiUrl) {
-    await postToApi('createTraining', input);
-    const { data } = await fetchAppData();
-    return data;
+  const queue = loadQueue();
+  if (!apiUrl || queue.length === 0 || !navigator.onLine) {
+    return { sent: 0, remaining: queue.length };
   }
-  const data = loadLocalData();
-  const next: AppData = {
-    ...data,
-    trainings: [
-      ...data.trainings,
-      {
-        ...input,
-        id: `TR-${Date.now().toString(36).toUpperCase()}`,
-        status: 'Geplant',
-      },
-    ],
-  };
-  saveLocalData(next);
-  return next;
+  let sent = 0;
+  const remaining: QueuedAction[] = [];
+  for (let i = 0; i < queue.length; i++) {
+    const item = queue[i];
+    try {
+      await postToApi(item.action, item.payload);
+      sent++;
+    } catch {
+      remaining.push(...queue.slice(i));
+      break;
+    }
+  }
+  saveQueue(remaining);
+  return { sent, remaining: remaining.length };
+}
+
+/** Hilfsfunktion: Sendet an API; bei Offline/Netzwerkfehler in Offline-Queue legen und lokal optimistisch speichern. */
+async function syncOrQueue(
+  action: string,
+  payload: unknown,
+  applyLocal: () => AppData
+): Promise<AppData> {
+  const localNext = applyLocal();
+  const apiUrl = getApiUrl();
+  if (!apiUrl) return localNext;
+  if (!navigator.onLine) {
+    enqueueOffline(action, payload);
+    return localNext;
+  }
+  try {
+    await postToApi(action, payload);
+    const { data } = await fetchAppData();
+    saveLocalData(data);
+    return data;
+  } catch {
+    enqueueOffline(action, payload);
+    return localNext;
+  }
+}
+
+export async function createTraining(input: Omit<Training, 'id' | 'status'>): Promise<AppData> {
+  return syncOrQueue('createTraining', input, () => {
+    const data = loadLocalData();
+    const next: AppData = {
+      ...data,
+      trainings: [
+        ...data.trainings,
+        {
+          ...input,
+          id: `TR-${Date.now().toString(36).toUpperCase()}`,
+          status: 'Geplant',
+        },
+      ],
+    };
+    saveLocalData(next);
+    return next;
+  });
 }
 
 export async function setTrainingZusage(
   input: Omit<TrainingZusage, 'zeitpunkt'>
 ): Promise<AppData> {
-  const apiUrl = getApiUrl();
-  if (apiUrl) {
-    await postToApi('setTrainingZusage', input);
-    const { data } = await fetchAppData();
-    return data;
-  }
-  const data = loadLocalData();
-  const now = new Date().toLocaleString('de-DE');
-  const filtered = data.zusagen.filter(
-    (z) =>
-      !(
-        z.trainingId === input.trainingId &&
-        z.hundefuehrer.toLowerCase() === input.hundefuehrer.toLowerCase() &&
-        z.hund.toLowerCase() === input.hund.toLowerCase()
-      )
-  );
-  const next: AppData = {
-    ...data,
-    zusagen: [...filtered, { ...input, zeitpunkt: now }],
-  };
-  saveLocalData(next);
-  return next;
+  return syncOrQueue('setTrainingZusage', input, () => {
+    const data = loadLocalData();
+    const now = new Date().toLocaleString('de-DE');
+    const filtered = data.zusagen.filter(
+      (z) =>
+        !(
+          z.trainingId === input.trainingId &&
+          z.hundefuehrer.toLowerCase() === input.hundefuehrer.toLowerCase() &&
+          z.hund.toLowerCase() === input.hund.toLowerCase()
+        )
+    );
+    const next: AppData = {
+      ...data,
+      zusagen: [...filtered, { ...input, zeitpunkt: now }],
+    };
+    saveLocalData(next);
+    return next;
+  });
 }
 
 export async function createTurnier(input: Omit<Turnier, 'id'>): Promise<AppData> {
-  const apiUrl = getApiUrl();
-  if (apiUrl) {
-    await postToApi('createTurnier', input);
-    const { data } = await fetchAppData();
-    return data;
-  }
-  const data = loadLocalData();
-  const next: AppData = {
-    ...data,
-    turniere: [
-      ...data.turniere,
-      {
-        ...input,
-        id: `${input.sportart}-${Date.now().toString(36).toUpperCase()}`,
-      },
-    ],
-  };
-  saveLocalData(next);
-  return next;
+  return syncOrQueue('createTurnier', input, () => {
+    const data = loadLocalData();
+    const next: AppData = {
+      ...data,
+      turniere: [
+        ...data.turniere,
+        {
+          ...input,
+          id: `${input.sportart}-${Date.now().toString(36).toUpperCase()}`,
+        },
+      ],
+    };
+    saveLocalData(next);
+    return next;
+  });
 }
 
 function sameMeldungKey(
@@ -345,41 +443,54 @@ export async function saveMeldung(input: Omit<Meldung, 'id' | 'zeitpunkt'>): Pro
 export async function saveMeldungenBatch(
   inputs: Array<Omit<Meldung, 'id' | 'zeitpunkt'>>
 ): Promise<AppData> {
+  const applyLocal = (): AppData => {
+    const data = loadLocalData();
+    const now = new Date().toLocaleString('de-DE');
+    const nextMeldungen = [...data.meldungen];
+
+    inputs.forEach((input, idx) => {
+      const existingIdx = nextMeldungen.findIndex((m) => sameMeldungKey(m, input));
+      if (existingIdx >= 0) {
+        nextMeldungen[existingIdx] = {
+          ...nextMeldungen[existingIdx],
+          ...input,
+          zeitpunkt: now,
+        };
+      } else {
+        nextMeldungen.push({
+          ...input,
+          id: `M-${Date.now().toString(36).toUpperCase()}-${idx}`,
+          zeitpunkt: now,
+        });
+      }
+    });
+
+    const next: AppData = {
+      ...data,
+      meldungen: nextMeldungen,
+    };
+    saveLocalData(next);
+    return next;
+  };
+
+  const localNext = applyLocal();
   const apiUrl = getApiUrl();
-  if (apiUrl) {
+  if (!apiUrl) return localNext;
+  if (!navigator.onLine) {
+    inputs.forEach((input) => enqueueOffline('saveMeldung', input));
+    return localNext;
+  }
+  try {
     for (const input of inputs) {
       await postToApi('saveMeldung', input);
     }
     const { data } = await fetchAppData();
+    saveLocalData(data);
     return data;
+  } catch {
+    inputs.forEach((input) => enqueueOffline('saveMeldung', input));
+    return localNext;
   }
-  const data = loadLocalData();
-  const now = new Date().toLocaleString('de-DE');
-  const nextMeldungen = [...data.meldungen];
-
-  inputs.forEach((input, idx) => {
-    const existingIdx = nextMeldungen.findIndex((m) => sameMeldungKey(m, input));
-    if (existingIdx >= 0) {
-      nextMeldungen[existingIdx] = {
-        ...nextMeldungen[existingIdx],
-        ...input,
-        zeitpunkt: now,
-      };
-    } else {
-      nextMeldungen.push({
-        ...input,
-        id: `M-${Date.now().toString(36).toUpperCase()}-${idx}`,
-        zeitpunkt: now,
-      });
-    }
-  });
-
-  const next: AppData = {
-    ...data,
-    meldungen: nextMeldungen,
-  };
-  saveLocalData(next);
-  return next;
 }
 
 export async function saveErgebnis(input: Omit<Ergebnis, 'id'>): Promise<AppData> {
@@ -387,25 +498,62 @@ export async function saveErgebnis(input: Omit<Ergebnis, 'id'>): Promise<AppData
 }
 
 export async function saveErgebnisseBatch(inputs: Array<Omit<Ergebnis, 'id'>>): Promise<AppData> {
+  const applyLocal = (): AppData => {
+    const data = loadLocalData();
+    const created: Ergebnis[] = inputs.map((input, idx) => ({
+      ...input,
+      id: `E-${Date.now().toString(36).toUpperCase()}-${idx}`,
+    }));
+    const next: AppData = {
+      ...data,
+      ergebnisse: [...created, ...data.ergebnisse],
+    };
+    saveLocalData(next);
+    return next;
+  };
+
+  const localNext = applyLocal();
   const apiUrl = getApiUrl();
-  if (apiUrl) {
+  if (!apiUrl) return localNext;
+  if (!navigator.onLine) {
+    inputs.forEach((input) => enqueueOffline('saveErgebnis', input));
+    return localNext;
+  }
+  try {
     for (const input of inputs) {
       await postToApi('saveErgebnis', input);
     }
     const { data } = await fetchAppData();
+    saveLocalData(data);
     return data;
+  } catch {
+    inputs.forEach((input) => enqueueOffline('saveErgebnis', input));
+    return localNext;
   }
-  const data = loadLocalData();
-  const created: Ergebnis[] = inputs.map((input, idx) => ({
-    ...input,
-    id: `E-${Date.now().toString(36).toUpperCase()}-${idx}`,
-  }));
-  const next: AppData = {
-    ...data,
-    ergebnisse: [...created, ...data.ergebnisse],
-  };
-  saveLocalData(next);
-  return next;
+}
+
+export async function updateErgebnis(id: string, input: Omit<Ergebnis, 'id'>): Promise<AppData> {
+  return syncOrQueue('updateErgebnis', { id, ...input }, () => {
+    const data = loadLocalData();
+    const next: AppData = {
+      ...data,
+      ergebnisse: data.ergebnisse.map((e) => (e.id === id ? { ...input, id } : e)),
+    };
+    saveLocalData(next);
+    return next;
+  });
+}
+
+export async function deleteErgebnis(id: string): Promise<AppData> {
+  return syncOrQueue('deleteErgebnis', { id }, () => {
+    const data = loadLocalData();
+    const next: AppData = {
+      ...data,
+      ergebnisse: data.ergebnisse.filter((e) => e.id !== id),
+    };
+    saveLocalData(next);
+    return next;
+  });
 }
 
 export async function saveParcours(input: {
@@ -416,29 +564,101 @@ export async function saveParcours(input: {
   bildBase64?: string;
   dateiname?: string;
 }): Promise<AppData> {
+  return syncOrQueue('saveParcours', input, () => {
+    const data = loadLocalData();
+    const now = new Date().toLocaleString('de-DE');
+    const next: AppData = {
+      ...data,
+      parcours: [
+        {
+          id: `P-${Date.now().toString(36).toUpperCase()}`,
+          zeitstempel: now,
+          turnier: input.turnier,
+          klasse: input.klasse,
+          richter: input.richter,
+          notiz: input.notiz,
+          bildUrl: input.bildBase64 || '',
+        },
+        ...(data.parcours || []),
+      ],
+    };
+    saveLocalData(next);
+    return next;
+  });
+}
+
+export async function saveAbwesenheit(
+  input: Omit<Abwesenheit, 'id' | 'erstelltAm'>
+): Promise<AppData> {
+  return syncOrQueue('saveAbwesenheit', input, () => {
+    const data = loadLocalData();
+    const now = new Date().toLocaleString('de-DE');
+    const next: AppData = {
+      ...data,
+      abwesenheiten: [
+        ...(data.abwesenheiten || []),
+        {
+          ...input,
+          id: `ABW-${Date.now().toString(36).toUpperCase()}`,
+          erstelltAm: now,
+        },
+      ],
+    };
+    saveLocalData(next);
+    return next;
+  });
+}
+
+export async function deleteAbwesenheit(id: string): Promise<AppData> {
+  return syncOrQueue('deleteAbwesenheit', { id }, () => {
+    const data = loadLocalData();
+    const next: AppData = {
+      ...data,
+      abwesenheiten: (data.abwesenheiten || []).filter((a) => a.id !== id),
+    };
+    saveLocalData(next);
+    return next;
+  });
+}
+
+export interface ServerGoogleUser {
+  email: string;
+  name: string;
+  role: UserRole;
+  picture?: string;
+  settings: UserSettings;
+}
+
+export async function syncGoogleLogin(idToken: string): Promise<ServerGoogleUser | null> {
   const apiUrl = getApiUrl();
-  if (apiUrl) {
-    await postToApi('saveParcours', input);
-    const { data } = await fetchAppData();
-    return data;
+  if (!apiUrl || !idToken || !navigator.onLine) return null;
+  try {
+    const res = await fetch(apiUrl, {
+      method: 'POST',
+      headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+      body: JSON.stringify({ action: 'googleLogin', idToken }),
+    });
+    const json = await res.json();
+    if (json.ok && json.data) return json.data as ServerGoogleUser;
+  } catch {
+    // fallback to local user cache
   }
-  const data = loadLocalData();
-  const now = new Date().toLocaleString('de-DE');
-  const next: AppData = {
-    ...data,
-    parcours: [
-      {
-        id: `P-${Date.now().toString(36).toUpperCase()}`,
-        zeitstempel: now,
-        turnier: input.turnier,
-        klasse: input.klasse,
-        richter: input.richter,
-        notiz: input.notiz,
-        bildUrl: input.bildBase64 || '',
-      },
-      ...(data.parcours || []),
-    ],
-  };
-  saveLocalData(next);
-  return next;
+  return null;
+}
+
+export async function syncUserSettings(
+  idToken: string,
+  settings: UserSettings & { name?: string }
+): Promise<void> {
+  const apiUrl = getApiUrl();
+  if (!apiUrl || !idToken || !navigator.onLine) return;
+  try {
+    await fetch(apiUrl, {
+      method: 'POST',
+      headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+      body: JSON.stringify({ action: 'saveUserSettings', idToken, payload: settings }),
+    });
+  } catch {
+    // ignore offline errors; local cache stays updated
+  }
 }

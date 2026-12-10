@@ -13,21 +13,32 @@ import {
   addCustomTeam,
   createTraining,
   createTurnier,
+  deleteAbwesenheit,
+  deleteErgebnis,
   fetchAppData,
+  flushOfflineQueue,
   getApiUrl,
   getCustomTeams,
+  getOfflineQueueCount,
+  getSavedLiveApiUrl,
   resetDemoData,
+  saveAbwesenheit,
   saveErgebnis,
   saveErgebnisseBatch,
   saveMeldungenBatch,
   saveParcours,
   setApiUrl,
   setTrainingZusage,
+  syncGoogleLogin,
+  syncUserSettings,
+  updateErgebnis,
 } from './lib/api';
 import {
   getActiveUserId,
   getGoogleClientId,
+  getGoogleIdToken,
   loadUsers,
+  saveUsers,
   setActiveUserId,
   setGoogleClientId,
   setGoogleIdToken,
@@ -54,7 +65,7 @@ export default function App() {
     [users, activeUserId]
   );
 
-  const [tab, setTab] = useState<AppTab>(() => activeUser?.settings.startTab || 'termine');
+  const [tab, setTab] = useState<AppTab>('termine');
   const [activeHund, setActiveHund] = useState<string>(
     () => activeUser?.settings.standardHund || ''
   );
@@ -66,10 +77,13 @@ export default function App() {
     meldungen: [],
     ergebnisse: [],
     parcours: [],
+    abwesenheiten: [],
   });
   const [mode, setMode] = useState<'api' | 'demo'>('demo');
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  const [offlineCount, setOfflineCount] = useState<number>(() => getOfflineQueueCount());
+  const [liveTurnierId, setLiveTurnierId] = useState<string | undefined>(undefined);
   const [customTeams, setCustomTeams] = useState<UserProfile[]>(() => getCustomTeams());
   const [showTeamModal, setShowTeamModal] = useState(false);
   const [apiUrl, setApiUrlState] = useState<string>(() => getApiUrl());
@@ -110,6 +124,8 @@ export default function App() {
     setLoading(true);
     setError(null);
     try {
+      await flushOfflineQueue();
+      setOfflineCount(getOfflineQueueCount());
       const res = await fetchAppData();
       setData(res.data);
       setMode(res.mode);
@@ -122,13 +138,18 @@ export default function App() {
 
   useEffect(() => {
     void loadData();
+    const onOnline = () => {
+      void loadData();
+    };
+    window.addEventListener('online', onOnline);
+    return () => window.removeEventListener('online', onOnline);
   }, [loadData]);
 
   function handleLogin(user: UserAccount) {
     setActiveUserId(user.id);
     setActiveUserIdState(user.id);
     setActiveHund(user.settings.standardHund);
-    setTab(user.settings.startTab);
+    setTab('termine');
   }
 
   function handleGoogleLogin(token: string, payload: GoogleJwtPayload) {
@@ -136,6 +157,24 @@ export default function App() {
     const { user, users: nextUsers } = upsertGoogleUser(payload);
     setUsers(nextUsers);
     handleLogin(user);
+
+    void syncGoogleLogin(token).then((serverUser) => {
+      if (!serverUser) return;
+      const merged = nextUsers.map((u) =>
+        u.id === user.id
+          ? {
+              ...u,
+              name: serverUser.name || u.name,
+              role: serverUser.role,
+              picture: serverUser.picture || u.picture,
+              settings: serverUser.settings,
+            }
+          : u
+      );
+      saveUsers(merged);
+      setUsers(merged);
+      setActiveHund(serverUser.settings.standardHund);
+    });
   }
 
   function handleLogout() {
@@ -157,14 +196,20 @@ export default function App() {
     );
   }
 
-  async function handleSetZusage(trainingId: string, status: ZusageStatus) {
+  async function handleSetZusage(
+    trainingId: string,
+    status: ZusageStatus,
+    kommentar?: string
+  ) {
     const next = await setTrainingZusage({
       trainingId,
       hundefuehrer: profile.hundefuehrer,
       hund: profile.hund,
       status,
+      kommentar,
     });
     setData(next);
+    setOfflineCount(getOfflineQueueCount());
   }
 
   return (
@@ -177,15 +222,45 @@ export default function App() {
               <h1 className="text-lg font-extrabold tracking-tight text-slate-900">
                 Hundesport Manager
               </h1>
-              <span
-                className={`rounded-full px-2 py-0.5 text-[10px] font-semibold uppercase ${
-                  mode === 'api'
-                    ? 'bg-emerald-100 text-emerald-800'
-                    : 'bg-amber-100 text-amber-800'
-                }`}
-              >
-                {mode === 'api' ? 'Sheets Live' : 'Demo'}
-              </span>
+              {activeUser.role === 'admin' ? (
+                <button
+                  type="button"
+                  onClick={() => {
+                    const nextUrl = mode === 'api' ? '' : getSavedLiveApiUrl();
+                    setApiUrl(nextUrl);
+                    setApiUrlState(nextUrl);
+                    void loadData();
+                  }}
+                  title="Zwischen Demo und Google Sheets Live umschalten"
+                  className={`rounded-full px-2.5 py-0.5 text-[10px] font-bold uppercase transition active:scale-95 ${
+                    mode === 'api'
+                      ? 'bg-emerald-100 text-emerald-800 ring-1 ring-emerald-300'
+                      : 'bg-amber-100 text-amber-800 ring-1 ring-amber-300'
+                  }`}
+                >
+                  {mode === 'api' ? 'Sheets Live ⇄' : 'Demo ⇄'}
+                </button>
+              ) : (
+                <span
+                  className={`rounded-full px-2 py-0.5 text-[10px] font-semibold uppercase ${
+                    mode === 'api'
+                      ? 'bg-emerald-100 text-emerald-800'
+                      : 'bg-amber-100 text-amber-800'
+                  }`}
+                >
+                  {mode === 'api' ? 'Sheets Live' : 'Demo'}
+                </span>
+              )}
+              {offlineCount > 0 && (
+                <button
+                  type="button"
+                  onClick={() => void loadData()}
+                  className="rounded-full bg-rose-100 px-2 py-0.5 text-[10px] font-bold text-rose-800"
+                  title="Offline vorgemerkte Einträge jetzt synchronisieren"
+                >
+                  Sync ({offlineCount})
+                </button>
+              )}
             </div>
             <div className="mt-1 flex items-center gap-1.5">
               <button
@@ -251,15 +326,32 @@ export default function App() {
             onCreateTraining={async (input) => {
               const next = await createTraining(input);
               setData(next);
+              setOfflineCount(getOfflineQueueCount());
             }}
             onSetZusage={handleSetZusage}
             onCreateTurnier={async (input) => {
               const next = await createTurnier(input);
               setData(next);
+              setOfflineCount(getOfflineQueueCount());
             }}
             onSaveMeldungenBatch={async (inputs) => {
               const next = await saveMeldungenBatch(inputs);
               setData(next);
+              setOfflineCount(getOfflineQueueCount());
+            }}
+            onSaveAbwesenheit={async (input) => {
+              const next = await saveAbwesenheit(input);
+              setData(next);
+              setOfflineCount(getOfflineQueueCount());
+            }}
+            onDeleteAbwesenheit={async (id) => {
+              const next = await deleteAbwesenheit(id);
+              setData(next);
+              setOfflineCount(getOfflineQueueCount());
+            }}
+            onStartLive={(tu) => {
+              setLiveTurnierId(tu.id);
+              setTab('eingabe');
             }}
           />
         )}
@@ -274,13 +366,16 @@ export default function App() {
             defaultSportart={activeUser.settings.standardSportart}
             defaultThsDisziplin={activeUser.settings.standardThsDisziplin}
             defaultRoKlasse={activeUser.settings.standardRoKlasse}
+            initialLiveTurnierId={liveTurnierId}
             onSaveErgebnis={async (input) => {
               const next = await saveErgebnis(input);
               setData(next);
+              setOfflineCount(getOfflineQueueCount());
             }}
             onSaveErgebnisseBatch={async (inputs) => {
               const next = await saveErgebnisseBatch(inputs);
               setData(next);
+              setOfflineCount(getOfflineQueueCount());
             }}
           />
         )}
@@ -288,7 +383,21 @@ export default function App() {
           <AuswertungView
             key={`auswertung-${activeUser.id}-${activeUser.settings.standardSportart}`}
             ergebnisse={data.ergebnisse}
+            turniere={data.turniere}
+            parcours={data.parcours}
             defaultSportart={activeUser.settings.standardSportart}
+            isAdmin={activeUser.role === 'admin'}
+            currentUserName={activeUser.name}
+            onUpdateErgebnis={async (id, input) => {
+              const next = await updateErgebnis(id, input);
+              setData(next);
+              setOfflineCount(getOfflineQueueCount());
+            }}
+            onDeleteErgebnis={async (id) => {
+              const next = await deleteErgebnis(id);
+              setData(next);
+              setOfflineCount(getOfflineQueueCount());
+            }}
           />
         )}
         {tab === 'parcours' && (
@@ -347,6 +456,10 @@ export default function App() {
             const nextUsers = updateUserSettings(activeUser.id, nextSettings, nextName);
             setUsers(nextUsers);
             setActiveHund(nextSettings.standardHund);
+            const idToken = getGoogleIdToken();
+            if (activeUser.authProvider === 'google' && idToken) {
+              void syncUserSettings(idToken, { ...nextSettings, name: nextName });
+            }
             if (activeUser.role === 'admin') {
               setApiUrl(nextUrl);
               setApiUrlState(nextUrl);

@@ -370,6 +370,67 @@ function adminSaveTurnier(t) {
   return adminGetOverview();
 }
 
+function callGeminiWithFile_(apiKey, prompt, mimeType, base64Data) {
+  const key = String(apiKey || '').trim();
+  const models = ['gemini-2.5-flash', 'gemini-2.0-flash', 'gemini-flash-latest'];
+  let lastCode = 0;
+  let lastBody = '';
+
+  for (let i = 0; i < models.length; i++) {
+    const url =
+      'https://generativelanguage.googleapis.com/v1beta/models/' +
+      models[i] +
+      ':generateContent?key=' +
+      encodeURIComponent(key);
+
+    const resp = UrlFetchApp.fetch(url, {
+      method: 'post',
+      contentType: 'application/json',
+      muteHttpExceptions: true,
+      payload: JSON.stringify({
+        contents: [
+          {
+            parts: [
+              { text: prompt },
+              { inline_data: { mime_type: mimeType || 'application/pdf', data: base64Data } },
+            ],
+          },
+        ],
+        generationConfig: { responseMimeType: 'application/json' },
+      }),
+    });
+
+    lastCode = resp.getResponseCode();
+    lastBody = resp.getContentText();
+    if (lastCode < 400) {
+      const json = JSON.parse(lastBody);
+      const text =
+        (json.candidates &&
+          json.candidates[0] &&
+          json.candidates[0].content &&
+          json.candidates[0].content.parts &&
+          json.candidates[0].content.parts[0] &&
+          json.candidates[0].content.parts[0].text) ||
+        '';
+      return { ok: true, text: text.replace(/^```json\s*/i, '').replace(/```\s*$/i, '').trim() };
+    }
+    if (lastCode !== 404) break;
+  }
+
+  let detail = '';
+  try {
+    const errJson = JSON.parse(lastBody);
+    detail = (errJson.error && errJson.error.message) || '';
+  } catch (e) {
+    // ignore
+  }
+  return {
+    ok: false,
+    code: lastCode,
+    error: 'HTTP ' + lastCode + (detail ? ': ' + detail : ''),
+  };
+}
+
 /**
  * Lädt eine Ausschreibung (PDF oder Bild, Base64) in Google Drive hoch und liest
  * optional über die Gemini API (Skripteigenschaft GEMINI_API_KEY) alle Turnierdaten
@@ -423,47 +484,17 @@ function adminAnalyzeAusschreibung(base64Data, mimeType, fileName) {
     'Beginner, Klasse 1, Klasse 2, Klasse 3, Senioren.',
   ].join('\n');
 
-  const url =
-    'https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=' +
-    encodeURIComponent(apiKey);
-
-  const resp = UrlFetchApp.fetch(url, {
-    method: 'post',
-    contentType: 'application/json',
-    muteHttpExceptions: true,
-    payload: JSON.stringify({
-      contents: [
-        {
-          parts: [
-            { text: prompt },
-            { inline_data: { mime_type: mimeType || 'application/pdf', data: base64Data } },
-          ],
-        },
-      ],
-      generationConfig: { responseMimeType: 'application/json' },
-    }),
-  });
-
-  if (resp.getResponseCode() >= 400) {
+  const res = callGeminiWithFile_(apiKey, prompt, mimeType, base64Data);
+  if (!res.ok) {
     return {
       ausschreibungUrl: ausschreibungUrl,
       ocrUsed: false,
-      note: 'Datei in Drive gespeichert, aber Gemini-OCR fehlgeschlagen (HTTP ' + resp.getResponseCode() + ').',
+      note: 'Datei in Drive gespeichert, aber Gemini-OCR fehlgeschlagen (' + res.error + ').',
       parsed: null,
     };
   }
 
-  const json = JSON.parse(resp.getContentText());
-  const text =
-    (json.candidates &&
-      json.candidates[0] &&
-      json.candidates[0].content &&
-      json.candidates[0].content.parts &&
-      json.candidates[0].content.parts[0] &&
-      json.candidates[0].content.parts[0].text) ||
-    '{}';
-  const cleaned = text.replace(/^```json\s*/i, '').replace(/```\s*$/i, '').trim();
-  const parsed = JSON.parse(cleaned);
+  const parsed = JSON.parse(res.text || '{}');
 
   return {
     ausschreibungUrl: ausschreibungUrl,
@@ -500,6 +531,52 @@ function adminSetMeldungStatus(row, status) {
   const sheet = getSheetOrThrow_(SHEETS.MELDELISTEN);
   sheet.getRange(row, colIndex_(sheet, 'Status')).setValue(status);
   return adminGetOverview();
+}
+
+/**
+ * Extrahiert aus einer PDF-Datei (z. B. Terminschutzliste oder Turnierausschreibung)
+ * eine Liste von Terminen über die Gemini API für die Import-Vorschau.
+ */
+function adminExtractTermineFromPdf(base64Data, mimeType, fileName) {
+  assertAdmin_();
+  if (!base64Data) throw new Error('Keine PDF-Datei übergeben.');
+  const apiKey = PropertiesService.getScriptProperties().getProperty('GEMINI_API_KEY') || '';
+  if (!apiKey) {
+    throw new Error('Für den PDF-Import bitte GEMINI_API_KEY in den Skripteigenschaften hinterlegen.');
+  }
+
+  const prompt = [
+    'Analysiere dieses deutsche Hundesport-PDF (Terminliste, Terminschutzliste oder Turnierausschreibung).',
+    'Extrahiere ALLE darin enthaltenen Trainings oder Turniere als JSON-Array.',
+    'Gib AUSSCHLIESSLICH gültiges JSON (ohne Markdown-Codeblock) in diesem Format zurück:',
+    '[',
+    '  {',
+    '    "typ": "Turnier" oder "Training",',
+    '    "datum": "YYYY-MM-DD",',
+    '    "datumBis": "YYYY-MM-DD" (oder ""),',
+    '    "uhrzeit": "HH:MM" (oder ""),',
+    '    "ende": "HH:MM" (oder ""),',
+    '    "sportart": "THS", "RO" oder "Alle",',
+    '    "titel": "Turniername oder Trainingsthema",',
+    '    "ort": "Ausrichtender Verein oder Ort",',
+    '    "person": "Leistungsrichter oder Trainer",',
+    '    "kg": "Kreisgruppen-Nr falls vorhanden, sonst \\"\\""',
+    '  }',
+    ']',
+  ].join('\n');
+
+  const res = callGeminiWithFile_(apiKey, prompt, mimeType, base64Data);
+  if (!res.ok) {
+    throw new Error('Gemini-PDF-Import fehlgeschlagen (' + res.error + ').');
+  }
+
+  const parsed = JSON.parse(res.text || '[]');
+  const items = Array.isArray(parsed) ? parsed : [parsed];
+
+  return {
+    items: items,
+    note: items.length + ' Termin(e) aus „' + (fileName || 'PDF') + '“ erkannt.',
+  };
 }
 
 // ---------- Import ----------

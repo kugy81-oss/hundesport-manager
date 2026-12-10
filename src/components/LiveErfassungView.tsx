@@ -16,6 +16,7 @@ interface LiveErfassungViewProps {
   turniere: Turnier[];
   meldungen: Meldung[];
   teams: UserProfile[];
+  initialTurnierId?: string;
   onSaveErgebnisseBatch: (inputs: Array<Omit<Ergebnis, 'id'>>) => Promise<void>;
 }
 
@@ -66,9 +67,13 @@ export function LiveErfassungView({
   turniere,
   meldungen,
   teams,
+  initialTurnierId,
   onSaveErgebnisseBatch,
 }: LiveErfassungViewProps) {
-  const [liveSport, setLiveSport] = useState<'THS' | 'RO'>('THS');
+  const initialTurnier = turniere.find((t) => t.id === initialTurnierId);
+  const [liveSport, setLiveSport] = useState<'THS' | 'RO'>(
+    initialTurnier?.sportart || 'THS'
+  );
 
   const activeTurniere = useMemo(
     () =>
@@ -79,8 +84,18 @@ export function LiveErfassungView({
   );
 
   const [selectedTurnierId, setSelectedTurnierId] = useState<string>(
-    () => activeTurniere[0]?.id || ''
+    () => initialTurnier?.id || activeTurniere[0]?.id || ''
   );
+
+  useEffect(() => {
+    if (initialTurnierId) {
+      const target = turniere.find((t) => t.id === initialTurnierId);
+      if (target) {
+        setLiveSport(target.sportart);
+        setSelectedTurnierId(target.id);
+      }
+    }
+  }, [initialTurnierId, turniere]);
 
   useEffect(() => {
     if (!activeTurniere.some((t) => t.id === selectedTurnierId)) {

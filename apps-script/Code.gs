@@ -15,6 +15,7 @@ const SHEETS = {
   TRAININGS: 'Trainings',
   TRAININGS_ZUSAGEN: 'Trainings_Zusagen',
   BENUTZER: 'Benutzer',
+  ABWESENHEITEN: 'Abwesenheiten',
 };
 
 function doGet(e) {
@@ -61,6 +62,14 @@ function doPost(e) {
         return jsonResponse({ ok: true, data: saveMeldung(payload) });
       case 'saveErgebnis':
         return jsonResponse({ ok: true, data: saveErgebnis(payload) });
+      case 'updateErgebnis':
+        return jsonResponse({ ok: true, data: updateErgebnis_(payload) });
+      case 'deleteErgebnis':
+        return jsonResponse({ ok: true, data: deleteErgebnis_(payload) });
+      case 'saveAbwesenheit':
+        return jsonResponse({ ok: true, data: saveAbwesenheit_(payload) });
+      case 'deleteAbwesenheit':
+        return jsonResponse({ ok: true, data: deleteAbwesenheit_(payload) });
       case 'saveParcours':
         return jsonResponse({ ok: true, data: saveParcours(payload) });
       case 'googleLogin':
@@ -140,6 +149,7 @@ function getBootstrapData() {
     meldelisten: readSheetObjects(SHEETS.MELDELISTEN),
     datenbank: readSheetObjects(SHEETS.DATENBANK),
     parcours: readSheetObjects(SHEETS.PARCOURS),
+    abwesenheiten: readSheetObjects(SHEETS.ABWESENHEITEN),
   };
 }
 
@@ -501,4 +511,86 @@ function saveUserSettings_(idToken, s) {
     }
   }
   return { updated: false };
+}
+
+// ---------- Ergebnisse bearbeiten/löschen & Abwesenheiten ----------
+
+function buildErgebnisRow_(p, timestamp) {
+  const isRO = p.sportart === 'RO';
+  return [
+    timestamp,
+    p.datum || '',
+    p.ort || '',
+    p.hund || '',
+    p.hundefuehrer || '',
+    isRO ? 'RO' : p.disziplin || '',
+    isRO ? '' : p.punkte != null ? String(p.punkte).replace('.', ',') : '',
+    !isRO && (p.disziplin === 'CSC Team' || p.disziplin === 'Shorty') ? p.zeit || '' : '',
+    p.teamname || '',
+    p.uo != null ? String(p.uo).replace('.', ',') : '',
+    p.gl1000m || '',
+    p.disziplin === 'GL 2000m' ? p.zeit || '' : '',
+    p.disziplin === 'GL 5000m' ? p.zeit || '' : '',
+    p.huerden != null ? String(p.huerden).replace('.', ',') : '',
+    '',
+    p.fehlerHuerden != null ? String(p.fehlerHuerden) : '',
+    p.slalom != null ? String(p.slalom).replace('.', ',') : '',
+    p.fehlerSlalom != null ? String(p.fehlerSlalom) : '',
+    p.hindernis != null ? String(p.hindernis).replace('.', ',') : '',
+    p.fehlerHindernis != null ? String(p.fehlerHindernis) : '',
+    isRO ? '' : p.poVersion || 'THS 2025',
+    isRO ? p.disziplin || '' : '',
+    isRO && p.punkte != null ? String(p.punkte) : '',
+    isRO ? p.zeit || '' : '',
+    isRO ? p.roBewertung || '' : '',
+    '',
+    '',
+    '',
+    'abgeschlossen',
+  ];
+}
+
+function updateErgebnis_(p) {
+  const m = String(p.id || '').match(/^E-(\d+)$/);
+  if (!m) throw new Error('Ungültige Ergebnis-ID: ' + p.id);
+  const row = Number(m[1]);
+  const sheet = SpreadsheetApp.getActiveSpreadsheet().getSheetByName(SHEETS.DATENBANK);
+  if (!sheet) throw new Error('Blatt Datenbank nicht gefunden');
+  const existingTs = sheet.getRange(row, 1).getDisplayValue() ||
+    Utilities.formatDate(new Date(), Session.getScriptTimeZone(), 'dd.MM.yyyy HH:mm:ss');
+  const values = buildErgebnisRow_(p, existingTs);
+  sheet.getRange(row, 1, 1, values.length).setValues([values]);
+  return { updated: true };
+}
+
+function deleteErgebnis_(p) {
+  const m = String(p.id || '').match(/^E-(\d+)$/);
+  if (!m) throw new Error('Ungültige Ergebnis-ID: ' + p.id);
+  const row = Number(m[1]);
+  const sheet = SpreadsheetApp.getActiveSpreadsheet().getSheetByName(SHEETS.DATENBANK);
+  if (!sheet) throw new Error('Blatt Datenbank nicht gefunden');
+  sheet.deleteRow(row);
+  return { deleted: true };
+}
+
+const ABWESENHEIT_HEADERS = ['ID', 'Hundeführer', 'Von', 'Bis', 'Notiz', 'ErstelltAm'];
+
+function saveAbwesenheit_(p) {
+  const sheet = getOrCreateSheet(SHEETS.ABWESENHEITEN, ABWESENHEIT_HEADERS);
+  const id = 'ABW-' + Utilities.getUuid().slice(0, 8).toUpperCase();
+  const now = Utilities.formatDate(new Date(), Session.getScriptTimeZone(), 'dd.MM.yyyy HH:mm:ss');
+  sheet.appendRow([id, p.hundefuehrer || '', p.von || '', p.bis || '', p.notiz || '', now]);
+  return { id: id };
+}
+
+function deleteAbwesenheit_(p) {
+  const sheet = getOrCreateSheet(SHEETS.ABWESENHEITEN, ABWESENHEIT_HEADERS);
+  const values = sheet.getDataRange().getDisplayValues();
+  for (let i = 1; i < values.length; i++) {
+    if (String(values[i][0] || '').trim() === String(p.id || '').trim()) {
+      sheet.deleteRow(i + 1);
+      return { deleted: true };
+    }
+  }
+  return { deleted: false };
 }

@@ -1,4 +1,4 @@
-export type Sportart = 'THS' | 'RO' | 'Alle';
+export type Sportart = 'THS' | 'RO' | 'Alle' | 'Sonstiges';
 
 export type AppTab = 'termine' | 'eingabe' | 'auswertung' | 'parcours';
 
@@ -36,6 +36,7 @@ export interface UserProfile {
 export interface LiveStart {
   id: string;
   turnierId: string;
+  sportart?: 'THS' | 'RO';
   hundefuehrer: string;
   hund: string;
   disziplin: string;
@@ -49,6 +50,7 @@ export interface LiveStart {
   fehlerSlalom: string;
   hindernis: string;
   fehlerHindernis: string;
+  roPunkte?: string;
   gespeichert?: boolean;
 }
 
@@ -57,7 +59,7 @@ export interface Training {
   datum: string; // YYYY-MM-DD
   uhrzeit: string; // HH:mm
   ende?: string; // HH:mm
-  sportart: 'THS' | 'RO' | 'Alle';
+  sportart: 'THS' | 'RO' | 'Alle' | 'Sonstiges';
   trainer: string;
   ort: string;
   thema: string;
@@ -77,6 +79,7 @@ export interface Turnier {
   id: string;
   datum: string; // YYYY-MM-DD
   datumBis?: string;
+  meldeschluss?: string; // YYYY-MM-DD
   verein: string;
   name: string;
   richter: string;
@@ -137,6 +140,15 @@ export interface ParcoursItem {
   bildUrl: string;
 }
 
+export interface Abwesenheit {
+  id: string;
+  hundefuehrer: string;
+  von: string; // YYYY-MM-DD
+  bis: string; // YYYY-MM-DD
+  notiz?: string;
+  erstelltAm?: string;
+}
+
 export interface AppData {
   trainings: Training[];
   zusagen: TrainingZusage[];
@@ -144,4 +156,5 @@ export interface AppData {
   meldungen: Meldung[];
   ergebnisse: Ergebnis[];
   parcours: ParcoursItem[];
+  abwesenheiten: Abwesenheit[];
 }

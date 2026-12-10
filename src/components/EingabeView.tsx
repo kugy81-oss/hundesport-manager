@@ -16,9 +16,10 @@ interface EingabeViewProps {
   teams: UserProfile[];
   turniere: Turnier[];
   meldungen: Meldung[];
-  defaultSportart?: 'THS' | 'RO' | 'Alle';
+  defaultSportart?: 'THS' | 'RO' | 'Alle' | 'Sonstiges';
   defaultThsDisziplin?: string;
   defaultRoKlasse?: string;
+  initialLiveTurnierId?: string;
   onSaveErgebnis: (input: Omit<Ergebnis, 'id'>) => Promise<void>;
   onSaveErgebnisseBatch: (inputs: Array<Omit<Ergebnis, 'id'>>) => Promise<void>;
 }
@@ -45,6 +46,7 @@ export function EingabeView({
   defaultSportart = 'Alle',
   defaultThsDisziplin = 'VK 1',
   defaultRoKlasse = 'Klasse 1',
+  initialLiveTurnierId,
   onSaveErgebnis,
   onSaveErgebnisseBatch,
 }: EingabeViewProps) {
@@ -195,6 +197,7 @@ export function EingabeView({
           turniere={turniere}
           meldungen={meldungen}
           teams={teams}
+          initialTurnierId={initialLiveTurnierId}
           onSaveErgebnisseBatch={onSaveErgebnisseBatch}
         />
       </div>

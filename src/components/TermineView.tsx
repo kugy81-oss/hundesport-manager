@@ -1,19 +1,26 @@
 import { useMemo, useState } from 'react';
 import {
   Calendar,
+  CalendarOff,
+  CalendarPlus,
   Check,
   Clock,
   FileText,
   HelpCircle,
   MapPin,
+  MessageSquare,
   Plus,
+  Trash2,
   Trophy,
   User,
   Users,
   X,
+  Zap,
 } from 'lucide-react';
 import { RO_KLASSEN, THS_DISZIPLINEN } from '../data/mockData';
+import { downloadIcsEvent } from '../lib/ics';
 import type {
+  Abwesenheit,
   AppData,
   MeldeStatus,
   Meldung,
@@ -33,12 +40,15 @@ interface TermineViewProps {
   defaultThsDisziplin: string;
   defaultRoKlasse: string;
   onCreateTraining: (input: Omit<Training, 'id' | 'status'>) => Promise<void>;
-  onSetZusage: (trainingId: string, status: ZusageStatus) => Promise<void>;
+  onSetZusage: (trainingId: string, status: ZusageStatus, kommentar?: string) => Promise<void>;
   onCreateTurnier: (input: Omit<Turnier, 'id'>) => Promise<void>;
   onSaveMeldungenBatch: (inputs: Array<Omit<Meldung, 'id' | 'zeitpunkt'>>) => Promise<void>;
+  onSaveAbwesenheit: (input: Omit<Abwesenheit, 'id' | 'erstelltAm'>) => Promise<void>;
+  onDeleteAbwesenheit: (id: string) => Promise<void>;
+  onStartLive: (turnier: Turnier) => void;
 }
 
-type TypFilter = 'Alle' | 'Trainings' | 'Turniere';
+type TypFilter = 'Alle' | 'Trainings' | 'Turniere' | 'Sonstiges';
 
 function formatDatumDE(iso: string): { tag: string; monat: string; wochentag: string } {
   if (!iso) return { tag: '--', monat: '---', wochentag: '' };
@@ -63,24 +73,39 @@ export function TermineView({
   onSetZusage,
   onCreateTurnier,
   onSaveMeldungenBatch,
+  onSaveAbwesenheit,
+  onDeleteAbwesenheit,
+  onStartLive,
 }: TermineViewProps) {
   const [typFilter, setTypFilter] = useState<TypFilter>('Alle');
-  const [sportFilter, setSportFilter] = useState<Sportart>(defaultSportart);
-  const [showCreateModal, setShowCreateModal] = useState<'training' | 'turnier' | null>(null);
+  const [zeitFilter, setZeitFilter] = useState<'aktuell' | 'alle'>('aktuell');
+  const sportFilter: Sportart = defaultSportart;
+  const todayIso = new Date().toISOString().slice(0, 10);
+  const [showCreateModal, setShowCreateModal] = useState<'training' | 'turnier' | 'abwesenheit' | null>(null);
   const [meldeTurnier, setMeldeTurnier] = useState<Turnier | null>(null);
   const [saving, setSaving] = useState(false);
+
+  // Zusage Kommentar State (pro Training aufklappbar)
+  const [commentOpenFor, setCommentOpenFor] = useState<string | null>(null);
+  const [commentDrafts, setCommentDrafts] = useState<Record<string, string>>({});
+
+  // Abwesenheit Form State
+  const [abwVon, setAbwVon] = useState(() => new Date().toISOString().slice(0, 10));
+  const [abwBis, setAbwBis] = useState(() => new Date().toISOString().slice(0, 10));
+  const [abwNotiz, setAbwNotiz] = useState('');
 
   // Training Form State
   const [trDatum, setTrDatum] = useState(() => new Date().toISOString().slice(0, 10));
   const [trUhrzeit, setTrUhrzeit] = useState('18:00');
   const [trEnde, setTrEnde] = useState('19:30');
-  const [trSportart, setTrSportart] = useState<'THS' | 'RO' | 'Alle'>('THS');
+  const [trSportart, setTrSportart] = useState<'THS' | 'RO' | 'Alle' | 'Sonstiges'>('THS');
   const [trTrainer, setTrTrainer] = useState(profile.hundefuehrer);
   const [trOrt, setTrOrt] = useState('Vereinsgelände');
   const [trThema, setTrThema] = useState('');
 
   // Turnier Form State
   const [tuDatum, setTuDatum] = useState(() => new Date().toISOString().slice(0, 10));
+  const [tuMeldeschluss, setTuMeldeschluss] = useState('');
   const [tuSportart, setTuSportart] = useState<'THS' | 'RO'>('THS');
   const [tuVerein, setTuVerein] = useState('');
   const [tuName, setTuName] = useState('');
@@ -101,18 +126,34 @@ export function TermineView({
 
     if (typFilter === 'Alle' || typFilter === 'Trainings') {
       data.trainings
-        .filter((t) => sportFilter === 'Alle' || t.sportart === 'Alle' || t.sportart === sportFilter)
+        .filter(
+          (t) =>
+            (typFilter === 'Alle' || t.sportart !== 'Sonstiges') &&
+            (sportFilter === 'Alle' || t.sportart === 'Alle' || t.sportart === sportFilter)
+        )
+        .forEach((item) => items.push({ kind: 'training', datum: item.datum, item }));
+    }
+
+    if (typFilter === 'Sonstiges') {
+      data.trainings
+        .filter((t) => t.sportart === 'Sonstiges')
         .forEach((item) => items.push({ kind: 'training', datum: item.datum, item }));
     }
 
     if (typFilter === 'Alle' || typFilter === 'Turniere') {
       data.turniere
-        .filter((t) => !t.abgesagt && (sportFilter === 'Alle' || t.sportart === sportFilter))
+        .filter(
+          (t) =>
+            !t.abgesagt &&
+            (sportFilter === 'Alle' || sportFilter === 'Sonstiges' || t.sportart === sportFilter)
+        )
         .forEach((item) => items.push({ kind: 'turnier', datum: item.datum, item }));
     }
 
-    return items.sort((a, b) => a.datum.localeCompare(b.datum));
-  }, [data.trainings, data.turniere, typFilter, sportFilter]);
+    return items
+      .filter((entry) => zeitFilter === 'alle' || entry.datum >= todayIso)
+      .sort((a, b) => a.datum.localeCompare(b.datum));
+  }, [data.trainings, data.turniere, typFilter, sportFilter, zeitFilter, todayIso]);
 
   async function handleTrainingSubmit(e: React.FormEvent) {
     e.preventDefault();
@@ -140,6 +181,7 @@ export function TermineView({
     try {
       await onCreateTurnier({
         datum: tuDatum,
+        meldeschluss: tuMeldeschluss || undefined,
         sportart: tuSportart,
         verein: tuVerein,
         name: tuName || tuVerein,
@@ -148,11 +190,43 @@ export function TermineView({
       setTuVerein('');
       setTuName('');
       setTuRichter('');
+      setTuMeldeschluss('');
       setShowCreateModal(null);
     } finally {
       setSaving(false);
     }
   }
+
+  async function handleAbwesenheitSubmit(e: React.FormEvent) {
+    e.preventDefault();
+    setSaving(true);
+    try {
+      await onSaveAbwesenheit({
+        hundefuehrer: profile.hundefuehrer,
+        von: abwVon,
+        bis: abwBis < abwVon ? abwVon : abwBis,
+        notiz: abwNotiz.trim() || undefined,
+      });
+      setAbwNotiz('');
+      setShowCreateModal(null);
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  function getAbwesendeAmDatum(datumIso: string): Abwesenheit[] {
+    return (data.abwesenheiten || []).filter(
+      (a) => a.von <= datumIso && datumIso <= a.bis
+    );
+  }
+
+  const meineAbwesenheiten = useMemo(
+    () =>
+      (data.abwesenheiten || [])
+        .filter((a) => a.hundefuehrer.toLowerCase() === profile.hundefuehrer.toLowerCase())
+        .sort((a, b) => a.von.localeCompare(b.von)),
+    [data.abwesenheiten, profile.hundefuehrer]
+  );
 
   function toggleDisziplin(d: string) {
     setMDisziplinen((prev) =>
@@ -193,13 +267,13 @@ export function TermineView({
   return (
     <div className="space-y-4">
       {/* Filter Bar */}
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <div className="inline-flex rounded-xl bg-slate-200/70 p-1">
-          {(['Alle', 'Trainings', 'Turniere'] as TypFilter[]).map((t) => (
+      <div className="flex items-center gap-2">
+        <div className="grid flex-1 grid-cols-4 gap-1 rounded-xl bg-slate-200/70 p-1">
+          {(['Alle', 'Trainings', 'Turniere', 'Sonstiges'] as TypFilter[]).map((t) => (
             <button
               key={t}
               onClick={() => setTypFilter(t)}
-              className={`rounded-lg px-3 py-1.5 text-xs font-semibold transition ${
+              className={`rounded-lg py-1.5 text-[11px] font-semibold transition ${
                 typFilter === t
                   ? 'bg-white text-teal-800 shadow-sm'
                   : 'text-slate-600 hover:text-slate-900'
@@ -209,43 +283,72 @@ export function TermineView({
             </button>
           ))}
         </div>
-
-        <div className="flex items-center gap-1.5">
-          {(['Alle', 'THS', 'RO'] as Sportart[]).map((s) => (
-            <button
-              key={s}
-              onClick={() => setSportFilter(s)}
-              className={`rounded-full px-2.5 py-1 text-xs font-medium transition ${
-                sportFilter === s
-                  ? 'bg-teal-700 text-white'
-                  : 'bg-white text-slate-600 ring-1 ring-slate-200'
-              }`}
-            >
-              {s}
-            </button>
-          ))}
-        </div>
+        <select
+          aria-label="Zeitraum filtern"
+          value={zeitFilter}
+          onChange={(e) => setZeitFilter(e.target.value as 'aktuell' | 'alle')}
+          className="shrink-0 rounded-xl border border-slate-200 bg-white px-2.5 py-1.5 text-[11px] font-semibold text-slate-700 shadow-sm"
+        >
+          <option value="aktuell">Aktuell</option>
+          <option value="alle">+ Alte</option>
+        </select>
       </div>
 
-      {/* Quick Actions (Trainer / Admin) */}
-      {isAdmin && (
-        <div className="grid grid-cols-2 gap-2.5">
-          <button
-            onClick={() => setShowCreateModal('training')}
-            className="flex items-center justify-center gap-2 rounded-2xl bg-teal-700 px-4 py-3 text-sm font-semibold text-white shadow-sm active:scale-[0.98]"
-          >
-            <Plus className="h-4 w-4" />
-            Training anlegen
-          </button>
-          <button
-            onClick={() => setShowCreateModal('turnier')}
-            className="flex items-center justify-center gap-2 rounded-2xl bg-white px-4 py-3 text-sm font-semibold text-teal-800 shadow-sm ring-1 ring-teal-200 active:scale-[0.98]"
-          >
-            <Trophy className="h-4 w-4" />
-            Turnier anlegen
-          </button>
-        </div>
-      )}
+      {/* Quick Actions */}
+      <div className="space-y-2">
+        {isAdmin && (
+          <div className="grid grid-cols-2 gap-2.5">
+            <button
+              onClick={() => setShowCreateModal('training')}
+              className="flex items-center justify-center gap-2 rounded-2xl bg-teal-700 px-4 py-3 text-sm font-semibold text-white shadow-sm active:scale-[0.98]"
+            >
+              <Plus className="h-4 w-4" />
+              Training anlegen
+            </button>
+            <button
+              onClick={() => setShowCreateModal('turnier')}
+              className="flex items-center justify-center gap-2 rounded-2xl bg-white px-4 py-3 text-sm font-semibold text-teal-800 shadow-sm ring-1 ring-teal-200 active:scale-[0.98]"
+            >
+              <Trophy className="h-4 w-4" />
+              Turnier anlegen
+            </button>
+          </div>
+        )}
+
+        <button
+          type="button"
+          onClick={() => setShowCreateModal('abwesenheit')}
+          className="flex w-full items-center justify-center gap-2 rounded-2xl bg-white px-4 py-2.5 text-xs font-semibold text-slate-700 shadow-sm ring-1 ring-slate-200 hover:bg-slate-50 active:scale-[0.99]"
+        >
+          <CalendarOff className="h-4 w-4 text-rose-600" />
+          Abwesenheit eintragen („Bin in dem Zeitraum nicht da“)
+        </button>
+
+        {meineAbwesenheiten.length > 0 && (
+          <div className="flex flex-wrap gap-1.5 rounded-2xl bg-rose-50/70 p-2.5 ring-1 ring-rose-200/70">
+            <span className="w-full text-[11px] font-bold text-rose-800">
+              Meine Abwesenheiten:
+            </span>
+            {meineAbwesenheiten.map((a) => (
+              <span
+                key={a.id}
+                className="inline-flex items-center gap-1.5 rounded-full bg-white px-2.5 py-1 text-[11px] font-medium text-rose-800 ring-1 ring-rose-200"
+              >
+                {a.von === a.bis ? a.von : `${a.von} – ${a.bis}`}
+                {a.notiz ? ` (${a.notiz})` : ''}
+                <button
+                  type="button"
+                  onClick={() => void onDeleteAbwesenheit(a.id)}
+                  className="text-rose-500 hover:text-rose-800"
+                  aria-label="Abwesenheit löschen"
+                >
+                  <Trash2 className="h-3 w-3" />
+                </button>
+              </span>
+            ))}
+          </div>
+        )}
+      </div>
 
       {/* Timeline List */}
       {timelineItems.length === 0 ? (
@@ -267,11 +370,17 @@ export function TermineView({
                   z.hund.toLowerCase() === profile.hund.toLowerCase()
               );
 
+              const isPast = tr.datum < todayIso;
+
               return (
                 <div
                   key={tr.id}
-                  className={`overflow-hidden rounded-2xl bg-white p-4 shadow-sm ring-1 ring-slate-200/80 ${
-                    tr.status === 'Abgesagt' ? 'opacity-65' : ''
+                  className={`overflow-hidden rounded-2xl p-4 shadow-sm ring-1 ring-slate-200/80 ${
+                    isPast
+                      ? 'bg-slate-100/80 opacity-60 grayscale'
+                      : tr.status === 'Abgesagt'
+                        ? 'bg-white opacity-65'
+                        : 'bg-white'
                   }`}
                 >
                   <div className="flex gap-3.5">
@@ -285,8 +394,14 @@ export function TermineView({
 
                     <div className="min-w-0 flex-1">
                       <div className="flex items-center gap-2">
-                        <span className="rounded-md bg-teal-100 px-2 py-0.5 text-[11px] font-semibold text-teal-800">
-                          Training · {tr.sportart}
+                        <span
+                          className={`rounded-md px-2 py-0.5 text-[11px] font-semibold ${
+                            tr.sportart === 'Sonstiges'
+                              ? 'bg-slate-200 text-slate-700'
+                              : 'bg-teal-100 text-teal-800'
+                          }`}
+                        >
+                          {tr.sportart === 'Sonstiges' ? 'Sonstiges' : `Training · ${tr.sportart}`}
                         </span>
                         {tr.status === 'Abgesagt' && (
                           <span className="rounded-md bg-rose-100 px-2 py-0.5 text-[11px] font-bold text-rose-700">
@@ -330,48 +445,146 @@ export function TermineView({
                           className="rounded-full bg-slate-100 px-2.5 py-0.5 text-xs text-slate-700"
                         >
                           {z.hundefuehrer} & {z.hund}
+                          {z.kommentar ? ` · „${z.kommentar}“` : ''}
                         </span>
                       ))}
                     </div>
                   )}
 
-                  {/* 1-Tap Zu-/Absage */}
+                  {/* Abwesenheits-Hinweis für dieses Datum */}
+                  {(() => {
+                    const abwesende = getAbwesendeAmDatum(tr.datum);
+                    if (abwesende.length === 0) return null;
+                    return (
+                      <div className="mt-2 flex flex-wrap items-center gap-1.5 text-[11px] text-rose-700">
+                        <CalendarOff className="h-3.5 w-3.5 shrink-0" />
+                        <span className="font-semibold">Nicht da:</span>
+                        {abwesende.map((a) => (
+                          <span key={a.id} className="rounded-full bg-rose-50 px-2 py-0.5 ring-1 ring-rose-200">
+                            {a.hundefuehrer}
+                            {a.notiz ? ` (${a.notiz})` : ''}
+                          </span>
+                        ))}
+                      </div>
+                    );
+                  })()}
+
+                  {/* 1-Tap Zu-/Absage + Kommentar + Kalender */}
                   {tr.status !== 'Abgesagt' && (
-                  <div className="mt-3 grid grid-cols-3 gap-2 border-t border-slate-100 pt-3">
-                    <button
-                      onClick={() => onSetZusage(tr.id, 'Zugesagt')}
-                      className={`flex items-center justify-center gap-1 rounded-xl py-2 text-xs font-semibold transition ${
-                        meine?.status === 'Zugesagt'
-                          ? 'bg-emerald-600 text-white shadow-sm'
-                          : 'bg-slate-100 text-slate-700 hover:bg-emerald-50 hover:text-emerald-700'
-                      }`}
-                    >
-                      <Check className="h-3.5 w-3.5" />
-                      Bin dabei
-                    </button>
-                    <button
-                      onClick={() => onSetZusage(tr.id, 'Unsicher')}
-                      className={`flex items-center justify-center gap-1 rounded-xl py-2 text-xs font-semibold transition ${
-                        meine?.status === 'Unsicher'
-                          ? 'bg-amber-500 text-white shadow-sm'
-                          : 'bg-slate-100 text-slate-700 hover:bg-amber-50 hover:text-amber-700'
-                      }`}
-                    >
-                      <HelpCircle className="h-3.5 w-3.5" />
-                      Unsicher
-                    </button>
-                    <button
-                      onClick={() => onSetZusage(tr.id, 'Abgesagt')}
-                      className={`flex items-center justify-center gap-1 rounded-xl py-2 text-xs font-semibold transition ${
-                        meine?.status === 'Abgesagt'
-                          ? 'bg-rose-600 text-white shadow-sm'
-                          : 'bg-slate-100 text-slate-700 hover:bg-rose-50 hover:text-rose-700'
-                      }`}
-                    >
-                      <X className="h-3.5 w-3.5" />
-                      Absagen
-                    </button>
-                  </div>
+                    <div className="mt-3 space-y-2 border-t border-slate-100 pt-3">
+                      <div className="grid grid-cols-3 gap-2">
+                        <button
+                          onClick={() =>
+                            void onSetZusage(
+                              tr.id,
+                              'Zugesagt',
+                              commentDrafts[tr.id] ?? meine?.kommentar
+                            )
+                          }
+                          className={`flex items-center justify-center gap-1 rounded-xl py-2 text-xs font-semibold transition ${
+                            meine?.status === 'Zugesagt'
+                              ? 'bg-emerald-600 text-white shadow-sm'
+                              : 'bg-slate-100 text-slate-700 hover:bg-emerald-50 hover:text-emerald-700'
+                          }`}
+                        >
+                          <Check className="h-3.5 w-3.5" />
+                          Bin dabei
+                        </button>
+                        <button
+                          onClick={() =>
+                            void onSetZusage(
+                              tr.id,
+                              'Unsicher',
+                              commentDrafts[tr.id] ?? meine?.kommentar
+                            )
+                          }
+                          className={`flex items-center justify-center gap-1 rounded-xl py-2 text-xs font-semibold transition ${
+                            meine?.status === 'Unsicher'
+                              ? 'bg-amber-500 text-white shadow-sm'
+                              : 'bg-slate-100 text-slate-700 hover:bg-amber-50 hover:text-amber-700'
+                          }`}
+                        >
+                          <HelpCircle className="h-3.5 w-3.5" />
+                          Unsicher
+                        </button>
+                        <button
+                          onClick={() =>
+                            void onSetZusage(
+                              tr.id,
+                              'Abgesagt',
+                              commentDrafts[tr.id] ?? meine?.kommentar
+                            )
+                          }
+                          className={`flex items-center justify-center gap-1 rounded-xl py-2 text-xs font-semibold transition ${
+                            meine?.status === 'Abgesagt'
+                              ? 'bg-rose-600 text-white shadow-sm'
+                              : 'bg-slate-100 text-slate-700 hover:bg-rose-50 hover:text-rose-700'
+                          }`}
+                        >
+                          <X className="h-3.5 w-3.5" />
+                          Absagen
+                        </button>
+                      </div>
+
+                      <div className="flex items-center justify-between gap-2">
+                        <button
+                          type="button"
+                          onClick={() =>
+                            setCommentOpenFor(commentOpenFor === tr.id ? null : tr.id)
+                          }
+                          className="inline-flex items-center gap-1 text-[11px] font-semibold text-slate-500 hover:text-teal-700"
+                        >
+                          <MessageSquare className="h-3.5 w-3.5" />
+                          {meine?.kommentar ? `Notiz: „${meine.kommentar}“` : 'Notiz hinzufügen'}
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() =>
+                            downloadIcsEvent({
+                              title: `${tr.sportart === 'Sonstiges' ? '' : `Training ${tr.sportart}: `}${tr.thema}`,
+                              datum: tr.datum,
+                              uhrzeit: tr.uhrzeit,
+                              ende: tr.ende,
+                              ort: tr.ort,
+                              beschreibung: tr.trainer ? `Trainer: ${tr.trainer}` : undefined,
+                              filename: `training-${tr.datum}`,
+                            })
+                          }
+                          className="inline-flex items-center gap-1 text-[11px] font-semibold text-slate-500 hover:text-teal-700"
+                        >
+                          <CalendarPlus className="h-3.5 w-3.5" />
+                          Kalender
+                        </button>
+                      </div>
+
+                      {commentOpenFor === tr.id && (
+                        <div className="flex gap-2">
+                          <input
+                            type="text"
+                            placeholder="z. B. komme 15 Min. später..."
+                            value={commentDrafts[tr.id] ?? meine?.kommentar ?? ''}
+                            onChange={(e) =>
+                              setCommentDrafts((prev) => ({ ...prev, [tr.id]: e.target.value }))
+                            }
+                            className="flex-1 rounded-xl border border-slate-200 px-3 py-1.5 text-xs text-slate-900"
+                          />
+                          <button
+                            type="button"
+                            onClick={() => {
+                              void onSetZusage(
+                                tr.id,
+                                meine?.status || 'Zugesagt',
+                                commentDrafts[tr.id] ?? ''
+                              );
+                              setCommentOpenFor(null);
+                            }}
+                            className="rounded-xl bg-teal-700 px-3 py-1.5 text-xs font-semibold text-white"
+                          >
+                            OK
+                          </button>
+                        </div>
+                      )}
+                    </div>
                   )}
                 </div>
               );
@@ -379,6 +592,7 @@ export function TermineView({
 
             // Turnier Card
             const tu = entry.item;
+            const isPast = tu.datum < todayIso;
             const meldungen = data.meldungen.filter(
               (m) =>
                 m.turnierId === tu.id ||
@@ -388,7 +602,9 @@ export function TermineView({
             return (
               <div
                 key={tu.id}
-                className="overflow-hidden rounded-2xl bg-white p-4 shadow-sm ring-1 ring-slate-200/80"
+                className={`overflow-hidden rounded-2xl p-4 shadow-sm ring-1 ring-slate-200/80 ${
+                  isPast ? 'bg-slate-100/80 opacity-60 grayscale' : 'bg-white'
+                }`}
               >
                 <div className="flex gap-3.5">
                   <div
@@ -417,6 +633,16 @@ export function TermineView({
                         Turnier · {tu.sportart}
                       </span>
                       {tu.kg && <span className="text-xs text-slate-400">KG {tu.kg}</span>}
+                      {isPast && (
+                        <span className="rounded-md bg-slate-200 px-2 py-0.5 text-[11px] font-semibold text-slate-600">
+                          Abgeschlossen
+                        </span>
+                      )}
+                      {!isPast && tu.meldeschluss && (
+                        <span className="rounded-md bg-rose-50 px-2 py-0.5 text-[11px] font-semibold text-rose-700">
+                          Meldeschluss: {tu.meldeschluss}
+                        </span>
+                      )}
                     </div>
 
                     <h3 className="mt-1 font-semibold text-slate-900">{tu.name}</h3>
@@ -463,7 +689,7 @@ export function TermineView({
                 )}
 
                 <div className="mt-3 flex flex-wrap items-center justify-between gap-2 border-t border-slate-100 pt-3">
-                  <div className="flex items-center gap-2">
+                  <div className="flex flex-wrap items-center gap-1.5">
                     <span className="text-xs text-slate-500">
                       {meldungen.filter((m) => m.status !== 'Abgesagt').length} Meldungen
                     </span>
@@ -478,6 +704,31 @@ export function TermineView({
                         Ausschreibung
                       </a>
                     )}
+                    <button
+                      type="button"
+                      onClick={() =>
+                        downloadIcsEvent({
+                          title: `${tu.sportart}-Turnier: ${tu.name}`,
+                          datum: tu.datum,
+                          datumBis: tu.datumBis,
+                          ort: tu.verein,
+                          beschreibung: tu.richter ? `Leistungsrichter: ${tu.richter}` : undefined,
+                          filename: `turnier-${tu.datum}`,
+                        })
+                      }
+                      className="inline-flex items-center gap-1 rounded-xl bg-slate-100 px-2.5 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-200"
+                    >
+                      <CalendarPlus className="h-3.5 w-3.5 text-teal-700" />
+                      Kalender
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => onStartLive(tu)}
+                      className="inline-flex items-center gap-1 rounded-xl bg-amber-50 px-2.5 py-1.5 text-xs font-semibold text-amber-800 hover:bg-amber-100"
+                    >
+                      <Zap className="h-3.5 w-3.5 text-amber-600" />
+                      Live
+                    </button>
                   </div>
                   <button
                     onClick={() => {
@@ -542,15 +793,18 @@ export function TermineView({
                   />
                 </label>
                 <label className="block text-xs font-medium text-slate-600">
-                  Sportart
+                  Kategorie / Sportart
                   <select
                     value={trSportart}
-                    onChange={(e) => setTrSportart(e.target.value as 'THS' | 'RO' | 'Alle')}
+                    onChange={(e) =>
+                      setTrSportart(e.target.value as 'THS' | 'RO' | 'Alle' | 'Sonstiges')
+                    }
                     className="mt-1 w-full rounded-xl border border-slate-200 px-3 py-2 text-sm text-slate-900"
                   >
-                    <option value="THS">THS</option>
-                    <option value="RO">Rally Obedience (RO)</option>
-                    <option value="Alle">Alle / Gemischt</option>
+                    <option value="THS">Training · THS</option>
+                    <option value="RO">Training · Rally Obedience</option>
+                    <option value="Alle">Training · Alle / Gemischt</option>
+                    <option value="Sonstiges">Sonstiges (Vereinstermin)</option>
                   </select>
                 </label>
               </div>
@@ -688,15 +942,26 @@ export function TermineView({
                 />
               </label>
 
-              <label className="block text-xs font-medium text-slate-600">
-                Leistungsrichter (optional)
-                <input
-                  type="text"
-                  value={tuRichter}
-                  onChange={(e) => setTuRichter(e.target.value)}
-                  className="mt-1 w-full rounded-xl border border-slate-200 px-3 py-2 text-sm text-slate-900"
-                />
-              </label>
+              <div className="grid grid-cols-2 gap-3">
+                <label className="block text-xs font-medium text-slate-600">
+                  Leistungsrichter (optional)
+                  <input
+                    type="text"
+                    value={tuRichter}
+                    onChange={(e) => setTuRichter(e.target.value)}
+                    className="mt-1 w-full rounded-xl border border-slate-200 px-3 py-2 text-sm text-slate-900"
+                  />
+                </label>
+                <label className="block text-xs font-medium text-slate-600">
+                  Meldeschluss (optional)
+                  <input
+                    type="date"
+                    value={tuMeldeschluss}
+                    onChange={(e) => setTuMeldeschluss(e.target.value)}
+                    className="mt-1 w-full rounded-xl border border-slate-200 px-3 py-2 text-sm text-slate-900"
+                  />
+                </label>
+              </div>
             </div>
 
             <button
@@ -705,6 +970,76 @@ export function TermineView({
               className="mt-5 w-full rounded-2xl bg-teal-700 py-3 text-sm font-semibold text-white shadow-sm disabled:opacity-50"
             >
               {saving ? 'Speichere...' : 'Turnier speichern'}
+            </button>
+          </form>
+        </div>
+      )}
+
+      {/* Create Abwesenheit Modal */}
+      {showCreateModal === 'abwesenheit' && (
+        <div className="fixed inset-0 z-50 flex items-end justify-center bg-slate-900/50 p-0 sm:items-center sm:p-4">
+          <form
+            onSubmit={handleAbwesenheitSubmit}
+            className="w-full max-w-md rounded-t-3xl bg-white p-5 shadow-xl sm:rounded-3xl"
+          >
+            <div className="flex items-center justify-between">
+              <div>
+                <h2 className="text-lg font-bold text-slate-900">Abwesenheit eintragen</h2>
+                <p className="text-xs text-slate-500">
+                  Bin in diesem Zeitraum nicht da ({profile.hundefuehrer})
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setShowCreateModal(null)}
+                className="rounded-full p-1.5 text-slate-400 hover:bg-slate-100"
+              >
+                <X className="h-5 w-5" />
+              </button>
+            </div>
+
+            <div className="mt-4 space-y-3">
+              <div className="grid grid-cols-2 gap-3">
+                <label className="block text-xs font-medium text-slate-600">
+                  Von
+                  <input
+                    type="date"
+                    required
+                    value={abwVon}
+                    onChange={(e) => setAbwVon(e.target.value)}
+                    className="mt-1 w-full rounded-xl border border-slate-200 px-3 py-2 text-sm text-slate-900"
+                  />
+                </label>
+                <label className="block text-xs font-medium text-slate-600">
+                  Bis
+                  <input
+                    type="date"
+                    required
+                    value={abwBis}
+                    onChange={(e) => setAbwBis(e.target.value)}
+                    className="mt-1 w-full rounded-xl border border-slate-200 px-3 py-2 text-sm text-slate-900"
+                  />
+                </label>
+              </div>
+
+              <label className="block text-xs font-medium text-slate-600">
+                Notiz / Grund (optional – egal, kann auch leer bleiben)
+                <input
+                  type="text"
+                  placeholder="z. B. Urlaub, Arbeit..."
+                  value={abwNotiz}
+                  onChange={(e) => setAbwNotiz(e.target.value)}
+                  className="mt-1 w-full rounded-xl border border-slate-200 px-3 py-2 text-sm text-slate-900"
+                />
+              </label>
+            </div>
+
+            <button
+              type="submit"
+              disabled={saving}
+              className="mt-5 w-full rounded-2xl bg-rose-600 py-3 text-sm font-semibold text-white shadow-sm disabled:opacity-50"
+            >
+              {saving ? 'Speichere...' : 'Abwesenheit speichern'}
             </button>
           </form>
         </div>
