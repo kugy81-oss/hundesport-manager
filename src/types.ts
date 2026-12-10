@@ -2,7 +2,7 @@ export type Sportart = 'THS' | 'RO' | 'Alle' | 'Sonstiges';
 
 export type AppTab = 'termine' | 'eingabe' | 'auswertung' | 'parcours';
 
-export type UserRole = 'admin' | 'member';
+export type UserRole = 'admin' | 'trainer' | 'member' | 'member_own';
 
 export interface UserSettings {
   hunde: string[];

@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { ChevronRight, KeyRound, PawPrint, QrCode, ShieldCheck, User } from 'lucide-react';
-import { decodeGoogleJwt, setGoogleClientId } from '../lib/auth';
+import { decodeGoogleJwt, getRoleLabel, setGoogleClientId } from '../lib/auth';
 import type { GoogleJwtPayload } from '../lib/auth';
 import type { UserAccount } from '../types';
 
@@ -289,20 +289,17 @@ export function LoginScreen({
                       className={`inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[10px] font-bold ${
                         u.role === 'admin'
                           ? 'bg-teal-100 text-teal-800'
-                          : 'bg-slate-200 text-slate-700'
+                          : u.role === 'trainer'
+                            ? 'bg-amber-100 text-amber-800'
+                            : 'bg-slate-200 text-slate-700'
                       }`}
                     >
-                      {u.role === 'admin' ? (
-                        <>
-                          <ShieldCheck className="h-3 w-3" />
-                          Trainer / Admin
-                        </>
+                      {u.role === 'admin' || u.role === 'trainer' ? (
+                        <ShieldCheck className="h-3 w-3" />
                       ) : (
-                        <>
-                          <User className="h-3 w-3" />
-                          Mitglied
-                        </>
+                        <User className="h-3 w-3" />
                       )}
+                      {getRoleLabel(u.role)}
                     </span>
                   </div>
                   <div className="mt-0.5 text-xs text-slate-500">

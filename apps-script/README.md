@@ -1,74 +1,56 @@
-# Google Apps Script API & Google-Sites-Admin einrichten
+# Google Apps Script API, Google-Sites-Admin & Autonomer Posteingang
 
-Mit diesen drei Dateien (`Code.gs`, `Admin.gs`, `Admin.html`) laufen **PWA-API** und **Admin-Oberfläche für Google Sites** gemeinsam direkt auf eurem Google Sheet (`THS_Archiv` – jetzt privat oder später im Vereins-Workspace).
+Mit diesen vier Dateien läuft das gesamte Backend (PWA-API + Google-Sites-Admin + Drive-/Gmail-Posteingang) direkt auf eurem Vereins-Sheet (`Hundesport Manager`):
 
----
-
-## 1. Skript im Google Sheet anlegen
-
-1. Öffne dein Google Sheet (`THS_Archiv`).
-2. Klicke oben auf **Erweiterungen → Apps Script**.
-3. Lege links folgende drei Dateien an und kopiere den jeweiligen Inhalt hinein:
-   - **`Code.gs`** (Skript) → Inhalt aus `apps-script/Code.gs`
-   - **`Admin.gs`** (Skript) → Inhalt aus `apps-script/Admin.gs`
-   - **`Admin.html`** (HTML – über `+ → HTML`) → Inhalt aus `apps-script/Admin.html`
-4. Speichern (`⌘S` / `Strg+S`).
+- `apps-script/Code.gs` – JSON-API für die PWA, Google Sign-In, QR-Token-Login, Parcours-Drive-Upload & Auslieferung von `Admin.html`
+- `apps-script/AdminApi.gs` – Admin-Funktionen (Trainings & Serien, Turniere, Meldungen, Mitglieder & QR-Codes, Gemini-PDF-Import, autonomer Drive- & Gmail-Posteingang)
+- `apps-script/Admin.html` – Desktop-Admin-Oberfläche für Google Sites
+- `apps-script/appsscript.json` – Manifest (Zeitzone `Europe/Berlin`, V8-Runtime, Web-App-Zugriff)
 
 ---
 
-## 2. Optional: Admin-Berechtigungen absichern
+## 1. Skripteigenschaften (Projekteinstellungen → Skripteigenschaften)
 
-Solange nichts eingetragen ist, darf jeder mit Zugriff auf die Web-App administrieren (ideal zum Testen).  
-Für den Vereinsbetrieb kannst du den Zugriff zusätzlich per E-Mail einschränken:
-
-1. In Apps Script links auf **Projekteinstellungen** (Zahnrad) → **Skripteigenschaften**.
-2. Eigenschaft hinzufügen:
-   - Schlüssel: `ADMIN_EMAILS`
-   - Wert: kommagetrennte Liste der berechtigten E-Mails, z. B. `vorstand@verein.de,trainer@verein.de`
-
-### Optional: Gemini-OCR für Turnierausschreibungen aktivieren
-1. Kostenlosen API-Key unter [Google AI Studio](https://aistudio.google.com/apikey) erstellen.
-2. In Apps Script unter **Projekteinstellungen → Skripteigenschaften** hinzufügen:
-   - Schlüssel: `GEMINI_API_KEY`
-   - Wert: dein API-Key
-3. Danach werden hochgeladene Ausschreibungen (PDF oder Foto) im Tab **Turniere** automatisch in Google Drive (`Hundesport_Ausschreibungen`) gespeichert **und** Datum, Verein, Turniername, Richter sowie die angebotenen Disziplinen direkt ins Formular übernommen.
+| Schlüssel | Zweck |
+|---|---|
+| `GEMINI_API_KEY` | Für den automatischen PDF- & E-Mail-Termin-Import per Gemini KI |
+| `GOOGLE_CLIENT_ID` | OAuth 2.0 Client-ID zur serverseitigen Prüfung von Google Sign-In Tokens |
+| `ADMIN_EMAILS` | *(Optional)* Kommagetrennte Liste erlaubter Admin-E-Mails, z. B. `marco.spuhler@hsv-lichtenfels.de` |
 
 ---
 
-## 3. Als Web-App bereitstellen
+## 2. Deployment per `clasp` (empfohlen)
 
-1. Oben rechts auf **Bereitstellen → Neue Bereitstellung** klicken.
-2. Typ: **Web-App** wählen:
-   - **Ausführen als:** *Ich*
-   - **Zugriff:**
-     - Zum Testen / mit PWA: *Jeder*
-     - Im Vereins-Workspace (wenn nur interne Site): *Alle Nutzer in [eure Organisation]*
-3. Auf **Bereitstellen** klicken und die erzeugte **Web-App-URL** (`https://script.google.com/macros/s/.../exec`) kopieren.
+Das Projekt ist über `.clasp.json` mit eurem Vereins-Apps-Script verknüpft:
 
-> **Wichtig:**  
-> - Rufst du die URL **ohne Parameter** auf → öffnet sich die **Admin-Oberfläche** (`Admin.html`).  
-> - Die **PWA** hängt automatisch `?action=bootstrap` bzw. `POST` an dieselbe URL an – du brauchst also nur **eine einzige URL** für beides!
+```bash
+npx clasp push --force
+npx clasp deploy --deploymentId AKfycbzjPhAIFtsUBCYk-sNbD-WUmBBRnIAvLZfWYxgN_3dmuuPbBIodcp_GIJtOIhqiMIoh --description "Update"
+```
 
----
-
-## 4. Admin-Oberfläche in Google Sites einbetten
-
-1. Öffne [Google Sites](https://sites.google.com) im Vereins-Workspace und erstelle eine interne Seite (z. B. **„Hundesport Admin“**).
-2. Rechts unter **Einfügen → Einbetten → Per URL** die Web-App-URL einfügen und **Gesamte Seite** wählen.
-3. Den Block auf volle Breite und ca. 900–1200 px Höhe ziehen.
-4. Oben über **Teilen** die Google Site nur für Vorstand & Trainer freigeben (z. B. Gruppe `trainer@verein.de`) und auf **Veröffentlichen** klicken.
+> **Hinweis:** Die erzeugte `/exec`-URL bedient beides gleichzeitig:
+> - Ohne Parameter (`.../exec`) → öffnet **🐕 Hundesport Admin** (`Admin.html`) für Google Sites.
+> - Mit `?action=bootstrap` oder `POST` → JSON-API für die PWA.
 
 ---
 
-## 5. Termin-Import nutzen
+## 3. In Google Sites einbetten
 
-Im Admin-Tab **Import** kannst du:
-- **CSV / Excel** einfügen oder hochladen (Beispiel siehe `apps-script/import_vorlage.csv`) – auch Terminschutzlisten im Format von `Turniere_THS` / `Turniere_RO` werden automatisch erkannt.
-- **`.ics`-Kalenderdateien** (z. B. Export aus Google Kalender) direkt hochladen.
-- Doppelte Termine werden in der Vorschau automatisch erkannt und übersprungen.
+1. Auf [sites.google.com](https://sites.google.com) im Vereins-Konto eine interne Seite (z. B. **„Hundesport Admin“**) anlegen.
+2. **Einfügen → Einbetten → Per URL** → Web-App-URL einfügen → **Gesamte Seite** wählen und großziehen.
+3. Über **Teilen** nur für Vorstand & Trainer freigeben und **Veröffentlichen**.
 
 ---
 
-## 6. Lokal testen (ohne Apps Script)
+## 4. Autonomer Drive- & E-Mail-Posteingang (`📥 Freigabe`)
 
-Du kannst `apps-script/Admin.html` auch einfach direkt per Doppelklick im Browser öffnen – sie erkennt automatisch, dass sie außerhalb von Google Apps Script läuft, und startet mit realistischen Demo-Daten.
+1. Im Admin-Tab **`📥 Freigabe`** einmal auf **„⏰ 15-Min-Automatik aktivieren“** klicken (richtet den 15-Minuten-Trigger für `processAutoInbox` ein).
+2. **Drive-Einwurf:** PDFs/Bilder in den Vereins-Drive-Ordner **`Hundesport_Eingang`** legen (werden nach Auswertung automatisch nach `Hundesport_Ausschreibungen` verschoben).
+3. **E-Mail-Einwurf:** Ausschreibungen (PDF, Bild oder Mail-Text) an **`marco.spuhler+turnier@hsv-lichtenfels.de`** weiterleiten oder in Gmail mit dem Label **`Hundesport-Eingang`** versehen (verarbeitete Mails erhalten das Label `Hundesport-Verarbeitet`).
+4. Alle erkannten Termine landen im Blatt `Import_Vorschlaege` und können im Tab **`📥 Freigabe`** geprüft, angepasst und per 1 Klick freigegeben werden.
+
+---
+
+## 5. Lokal testen (ohne Apps Script)
+
+`apps-script/Admin.html` lässt sich auch direkt per Doppelklick im Browser öffnen und startet außerhalb von Google Apps Script automatisch im Demo-Modus.

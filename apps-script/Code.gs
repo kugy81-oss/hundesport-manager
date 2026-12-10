@@ -447,10 +447,15 @@ function handleGoogleLogin_(idToken) {
         .split(',')
         .map((s) => s.trim())
         .filter(Boolean);
+      const rawRole = String(row[2] || '').trim().toLowerCase();
+      const validRole =
+        rawRole === 'admin' || rawRole === 'trainer' || rawRole === 'member_own'
+          ? rawRole
+          : 'member';
       return {
         email: gUser.email,
         name: row[1] || gUser.name,
-        role: String(row[2] || '').toLowerCase() === 'admin' ? 'admin' : 'member',
+        role: validRole,
         picture: gUser.picture,
         settings: {
           hunde: hunde.length ? hunde : ['Mein Hund'],

@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { Cloud, Database, LogOut, PawPrint, Plus, ShieldCheck, X } from 'lucide-react';
 import { RO_KLASSEN, THS_DISZIPLINEN } from '../data/mockData';
 import { getSavedLiveApiUrl } from '../lib/api';
+import { getRoleLabel } from '../lib/auth';
 import type { AppTab, Sportart, UserAccount, UserSettings } from '../types';
 
 interface SettingsModalProps {
@@ -99,14 +100,10 @@ export function SettingsModal({
                 Einstellungen · {user.name}
               </h2>
               <div className="flex items-center gap-1 text-[11px] text-slate-500">
-                {user.role === 'admin' ? (
-                  <>
-                    <ShieldCheck className="h-3 w-3 text-teal-700" />
-                    Trainer / Admin
-                  </>
-                ) : (
-                  'Vereinsmitglied'
+                {(user.role === 'admin' || user.role === 'trainer') && (
+                  <ShieldCheck className="h-3 w-3 text-teal-700" />
                 )}
+                {getRoleLabel(user.role)}
               </div>
             </div>
           </div>

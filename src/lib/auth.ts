@@ -1,6 +1,31 @@
-import type { UserAccount, UserSettings } from '../types';
+import type { UserAccount, UserRole, UserSettings } from '../types';
 
-const STORAGE_USERS_KEY = 'hm_dev_users_v1';
+const STORAGE_USERS_KEY = 'hm_dev_users_v4';
+
+export function isSystemAdmin(role: UserRole): boolean {
+  return role === 'admin';
+}
+
+export function canManageTermine(role: UserRole): boolean {
+  return role === 'admin' || role === 'trainer';
+}
+
+export function canViewAllStats(role: UserRole): boolean {
+  return role !== 'member_own';
+}
+
+export function getRoleLabel(role: UserRole): string {
+  switch (role) {
+    case 'admin':
+      return 'Admin';
+    case 'trainer':
+      return 'Trainer';
+    case 'member_own':
+      return 'Mitglied (Eigene)';
+    default:
+      return 'Mitglied';
+  }
+}
 const STORAGE_ACTIVE_USER_ID = 'hm_active_user_id_v1';
 const STORAGE_GOOGLE_CLIENT_ID = 'hm_google_client_id_v1';
 const STORAGE_GOOGLE_TOKEN = 'hm_google_id_token_v1';
@@ -12,32 +37,62 @@ export const DEFAULT_GOOGLE_CLIENT_ID =
 
 export const DEFAULT_DEV_USERS: UserAccount[] = [
   {
-    id: 'user-daniela',
-    name: 'Daniela',
-    email: 'daniela@verein.example',
-    role: 'admin',
-    avatarColor: 'bg-teal-700',
-    settings: {
-      hunde: ['Bambam'],
-      standardHund: 'Bambam',
-      standardSportart: 'Alle',
-      standardThsDisziplin: 'VK 2',
-      standardRoKlasse: 'Beginner',
-      startTab: 'termine',
-    },
-  },
-  {
     id: 'user-marco',
     name: 'Marco',
     email: 'marco@verein.example',
-    role: 'member',
-    avatarColor: 'bg-amber-600',
+    role: 'admin',
+    avatarColor: 'bg-teal-700',
     settings: {
       hunde: ['Ella', 'Aslan', 'Bambam'],
       standardHund: 'Ella',
       standardSportart: 'THS',
       standardThsDisziplin: 'SVK',
       standardRoKlasse: 'Klasse 1',
+      startTab: 'termine',
+    },
+  },
+  {
+    id: 'user-kevin',
+    name: 'Kevin',
+    email: 'kevin@verein.example',
+    role: 'trainer',
+    avatarColor: 'bg-amber-600',
+    settings: {
+      hunde: ['Amy', 'Fae'],
+      standardHund: 'Amy',
+      standardSportart: 'THS',
+      standardThsDisziplin: 'VK 3',
+      standardRoKlasse: 'Klasse 1',
+      startTab: 'termine',
+    },
+  },
+  {
+    id: 'user-daniela',
+    name: 'Daniela',
+    email: 'daniela@verein.example',
+    role: 'member',
+    avatarColor: 'bg-sky-600',
+    settings: {
+      hunde: ['Bambam'],
+      standardHund: 'Bambam',
+      standardSportart: 'THS',
+      standardThsDisziplin: 'VK 2',
+      standardRoKlasse: 'Beginner',
+      startTab: 'termine',
+    },
+  },
+  {
+    id: 'user-verena',
+    name: 'Verena',
+    email: 'verena@verein.example',
+    role: 'member_own',
+    avatarColor: 'bg-violet-600',
+    settings: {
+      hunde: ['Laya', 'Max'],
+      standardHund: 'Laya',
+      standardSportart: 'THS',
+      standardThsDisziplin: 'DK',
+      standardRoKlasse: 'Beginner',
       startTab: 'termine',
     },
   },
@@ -199,7 +254,7 @@ export function upsertQrUser(
   serverUser: {
     email: string;
     name: string;
-    role: 'admin' | 'member';
+    role: UserRole;
     settings: UserSettings;
   },
   token: string

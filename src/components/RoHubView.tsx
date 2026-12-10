@@ -1,21 +1,26 @@
 import { useMemo, useState } from 'react';
-import { Camera, CheckCircle2, Save } from 'lucide-react';
+import { Camera, CheckCircle2, Save, Zap } from 'lucide-react';
 import {
   HUNDEFUEHRER_VORSCHLAEGE,
   HUNDE_VORSCHLAEGE,
   RO_KLASSEN,
 } from '../data/mockData';
 import { parseDecimal } from '../lib/thsScoring';
+import { LiveErfassungView } from './LiveErfassungView';
 import { ParcoursView } from './ParcoursView';
 import { RoIcon } from './SportIcons';
-import type { Ergebnis, ParcoursItem, Turnier, UserProfile } from '../types';
+import type { Ergebnis, Meldung, ParcoursItem, Turnier, UserProfile } from '../types';
 
 interface RoHubViewProps {
   profile: UserProfile;
+  teams: UserProfile[];
   parcours: ParcoursItem[];
   turniere: Turnier[];
+  meldungen: Meldung[];
   defaultRoKlasse?: string;
+  initialLiveTurnierId?: string;
   onSaveErgebnis: (input: Omit<Ergebnis, 'id'>) => Promise<void>;
+  onSaveErgebnisseBatch: (inputs: Array<Omit<Ergebnis, 'id'>>) => Promise<void>;
   onSaveParcours: (input: {
     turnier: string;
     klasse: string;
@@ -37,13 +42,27 @@ function berechneRoBewertung(punkte: number | undefined): string {
 
 export function RoHubView({
   profile,
+  teams,
   parcours,
   turniere,
+  meldungen,
   defaultRoKlasse = 'Klasse 1',
+  initialLiveTurnierId,
   onSaveErgebnis,
+  onSaveErgebnisseBatch,
   onSaveParcours,
 }: RoHubViewProps) {
-  const [subTab, setSubTab] = useState<'eingabe' | 'parcours'>('eingabe');
+  const [subTab, setSubTab] = useState<'live' | 'eingabe' | 'parcours'>(
+    initialLiveTurnierId ? 'live' : 'eingabe'
+  );
+
+  const roTurniere = useMemo(
+    () =>
+      turniere
+        .filter((t) => t.sportart === 'RO' && !t.abgesagt)
+        .sort((a, b) => b.datum.localeCompare(a.datum)),
+    [turniere]
+  );
 
   const [datum, setDatum] = useState(() => new Date().toISOString().slice(0, 10));
   const [ort, setOrt] = useState('');
@@ -87,31 +106,50 @@ export function RoHubView({
 
   return (
     <div className="space-y-4">
-      {/* Sub-Navigation: RO Eingabe vs. RO Parcours */}
-      <div className="grid grid-cols-2 gap-1.5 rounded-2xl bg-slate-200/70 p-1">
+      {/* Sub-Navigation: Live RO vs. RO Einzel vs. RO Parcours */}
+      <div className="grid grid-cols-3 gap-1.5 rounded-2xl bg-slate-200/70 p-1">
+        <button
+          type="button"
+          onClick={() => setSubTab('live')}
+          className={`flex items-center justify-center gap-1 rounded-xl py-2 text-xs font-bold transition ${
+            subTab === 'live' ? 'bg-white text-violet-800 shadow-sm' : 'text-slate-600'
+          }`}
+        >
+          <Zap className="h-3.5 w-3.5 text-amber-500" />
+          Live RO
+        </button>
         <button
           type="button"
           onClick={() => setSubTab('eingabe')}
-          className={`flex items-center justify-center gap-1.5 rounded-xl py-2 text-xs font-bold transition ${
+          className={`flex items-center justify-center gap-1 rounded-xl py-2 text-xs font-bold transition ${
             subTab === 'eingabe' ? 'bg-white text-violet-800 shadow-sm' : 'text-slate-600'
           }`}
         >
-          <RoIcon className="h-4 w-4" />
-          RO Ergebnis
+          <RoIcon className="h-3.5 w-3.5" />
+          RO Einzel
         </button>
         <button
           type="button"
           onClick={() => setSubTab('parcours')}
-          className={`flex items-center justify-center gap-1.5 rounded-xl py-2 text-xs font-bold transition ${
+          className={`flex items-center justify-center gap-1 rounded-xl py-2 text-xs font-bold transition ${
             subTab === 'parcours' ? 'bg-white text-violet-800 shadow-sm' : 'text-slate-600'
           }`}
         >
-          <Camera className="h-4 w-4" />
-          Parcours-Pläne
+          <Camera className="h-3.5 w-3.5" />
+          Parcours
         </button>
       </div>
 
-      {subTab === 'parcours' ? (
+      {subTab === 'live' ? (
+        <LiveErfassungView
+          turniere={turniere}
+          meldungen={meldungen}
+          teams={teams}
+          defaultSport="RO"
+          initialTurnierId={initialLiveTurnierId}
+          onSaveErgebnisseBatch={onSaveErgebnisseBatch}
+        />
+      ) : subTab === 'parcours' ? (
         <ParcoursView
           parcours={parcours}
           turniere={turniere}
@@ -129,6 +167,29 @@ export function RoHubView({
 
           {/* Stammdaten */}
           <div className="space-y-3 rounded-2xl bg-white p-4 shadow-sm ring-1 ring-slate-200/80">
+            {roTurniere.length > 0 && (
+              <label className="block text-xs font-medium text-slate-600">
+                Aus RO-Turnier übernehmen (optional)
+                <select
+                  defaultValue=""
+                  onChange={(e) => {
+                    const t = roTurniere.find((x) => x.id === e.target.value);
+                    if (t) {
+                      setDatum(t.datum);
+                      setOrt(t.verein || t.name);
+                    }
+                  }}
+                  className="mt-1 w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-xs font-semibold text-slate-900"
+                >
+                  <option value="">– Manuell eingeben –</option>
+                  {roTurniere.map((t) => (
+                    <option key={t.id} value={t.id}>
+                      {t.datum} · {t.name || t.verein}
+                    </option>
+                  ))}
+                </select>
+              </label>
+            )}
             <div className="grid grid-cols-2 gap-3">
               <label className="block text-xs font-medium text-slate-600">
                 Turnierdatum

@@ -10,6 +10,7 @@ interface AuswertungViewProps {
   parcours?: ParcoursItem[];
   defaultSportart?: 'THS' | 'RO' | 'Alle' | 'Sonstiges';
   isAdmin?: boolean;
+  canViewAllStats?: boolean;
   currentUserName?: string;
   onUpdateErgebnis?: (id: string, input: Omit<Ergebnis, 'id'>) => Promise<void>;
   onDeleteErgebnis?: (id: string) => Promise<void>;
@@ -21,6 +22,7 @@ export function AuswertungView({
   parcours = [],
   defaultSportart = 'Alle',
   isAdmin = false,
+  canViewAllStats = true,
   currentUserName = '',
   onUpdateErgebnis,
   onDeleteErgebnis,
@@ -29,7 +31,10 @@ export function AuswertungView({
     defaultSportart === 'RO' ? 'RO' : 'THS'
   );
   const [query, setQuery] = useState('');
+  const [hfFilter, setHfFilter] = useState('Alle');
+  const [hundFilter, setHundFilter] = useState('Alle');
   const [disziplinFilter, setDisziplinFilter] = useState('Alle');
+  const [jahrFilter, setJahrFilter] = useState('Alle');
   const [selected, setSelected] = useState<Ergebnis | null>(null);
   const [editing, setEditing] = useState(false);
   const [saving, setSaving] = useState(false);
@@ -131,107 +136,66 @@ export function AuswertungView({
   }
 
   const sportErgebnisse = useMemo(
-    () => ergebnisse.filter((e) => e.sportart === sportart),
-    [ergebnisse, sportart]
+    () =>
+      ergebnisse.filter((e) => {
+        if (e.sportart !== sportart) return false;
+        if (!canViewAllStats && currentUserName) {
+          return e.hundefuehrer.trim().toLowerCase() === currentUserName.trim().toLowerCase();
+        }
+        return true;
+      }),
+    [ergebnisse, sportart, canViewAllStats, currentUserName]
   );
 
   const disziplinen = useMemo(() => {
     const set = new Set(sportErgebnisse.map((e) => e.disziplin).filter(Boolean));
-    return ['Alle', ...Array.from(set)];
+    return ['Alle', ...Array.from(set).sort()];
   }, [sportErgebnisse]);
+
+  const hundefuehrerList = useMemo(() => {
+    const set = new Set(sportErgebnisse.map((e) => e.hundefuehrer).filter(Boolean));
+    return ['Alle', ...Array.from(set).sort()];
+  }, [sportErgebnisse]);
+
+  const hundeList = useMemo(() => {
+    const base =
+      hfFilter === 'Alle'
+        ? sportErgebnisse
+        : sportErgebnisse.filter((e) => e.hundefuehrer === hfFilter);
+    const set = new Set(base.map((e) => e.hund).filter(Boolean));
+    return ['Alle', ...Array.from(set).sort()];
+  }, [sportErgebnisse, hfFilter]);
+
+  const jahreList = useMemo(() => {
+    const set = new Set(
+      sportErgebnisse.map((e) => (e.datum ? e.datum.slice(0, 4) : '')).filter((y) => y.length === 4)
+    );
+    return ['Alle', ...Array.from(set).sort().reverse()];
+  }, [sportErgebnisse]);
+
+  const hasActiveFilters =
+    hfFilter !== 'Alle' ||
+    hundFilter !== 'Alle' ||
+    disziplinFilter !== 'Alle' ||
+    jahrFilter !== 'Alle' ||
+    query.trim() !== '';
 
   const filtered = useMemo(() => {
     const q = query.trim().toLowerCase();
     return sportErgebnisse.filter((e) => {
+      if (hfFilter !== 'Alle' && e.hundefuehrer !== hfFilter) return false;
+      if (hundFilter !== 'Alle' && e.hund !== hundFilter) return false;
       if (disziplinFilter !== 'Alle' && e.disziplin !== disziplinFilter) return false;
+      if (jahrFilter !== 'Alle' && !e.datum.startsWith(jahrFilter)) return false;
       if (!q) return true;
-      const personalBestIds = useMemo(() => {
-    const bestByTeamDisz = new Map<string, { id: string; pts: number }>();
-    sportErgebnisse.forEach((e) => {
-      if (e.punkte == null) return;
-      const key = `${e.hundefuehrer.toLowerCase()}|${e.hund.toLowerCase()}|${e.disziplin}`;
-      const cur = bestByTeamDisz.get(key);
-      if (!cur || e.punkte > cur.pts) {
-        bestByTeamDisz.set(key, { id: e.id, pts: e.punkte });
-      }
-    });
-    return new Set(Array.from(bestByTeamDisz.values()).map((v) => v.id));
-  }, [sportErgebnisse]);
-
-  const chartPoints = useMemo(() => {
-    return filtered
-      .filter((e) => e.punkte != null)
-      .slice()
-      .sort((a, b) => a.datum.localeCompare(b.datum))
-      .slice(-10);
-  }, [filtered]);
-
-  const matchedTurnier = useMemo(() => {
-    if (!selected) return null;
-    return (
-      turniere.find(
-        (t) =>
-          t.sportart === selected.sportart &&
-          (t.datum === selected.datum ||
-            t.verein.toLowerCase() === selected.ort.toLowerCase() ||
-            t.name.toLowerCase() === selected.ort.toLowerCase())
-      ) || null
-    );
-  }, [selected, turniere]);
-
-  const matchedParcours = useMemo(() => {
-    if (!selected || selected.sportart !== 'RO') return null;
-    const ortLower = selected.ort.toLowerCase();
-    return (
-      parcours.find(
-        (p) =>
-          (p.turnier.toLowerCase().includes(ortLower) || ortLower.includes(p.turnier.toLowerCase())) &&
-          (!p.klasse || p.klasse.toLowerCase() === selected.disziplin.toLowerCase())
-      ) ||
-      parcours.find(
-        (p) =>
-          p.turnier.toLowerCase().includes(ortLower) || ortLower.includes(p.turnier.toLowerCase())
-      ) ||
-      null
-    );
-  }, [selected, parcours]);
-
-  return (
+      return (
         e.hundefuehrer.toLowerCase().includes(q) ||
         e.hund.toLowerCase().includes(q) ||
-        e.ort.toLowerCase().includes(q)
+        e.ort.toLowerCase().includes(q) ||
+        (e.teamname || '').toLowerCase().includes(q)
       );
     });
-  }, [sportErgebnisse, query, disziplinFilter]);
-
-  const bestleistungen = useMemo(() => {
-    const map = new Map<string, Ergebnis>();
-    sportErgebnisse.forEach((e) => {
-      if (e.punkte == null) return;
-      const cur = map.get(e.disziplin);
-      if (!cur || (cur.punkte ?? 0) < e.punkte) {
-        map.set(e.disziplin, e);
-      }
-    });
-    return Array.from(map.entries());
-  }, [sportErgebnisse]);
-
-  const topTeam = useMemo(() => {
-    const counts = new Map<string, number>();
-    sportErgebnisse.forEach((e) => {
-      const key = `${e.hundefuehrer} & ${e.hund}`;
-      counts.set(key, (counts.get(key) || 0) + 1);
-    });
-    let best = '–';
-    let max = 0;
-    counts.forEach((c, k) => {
-      if (c > max) {
-        max = c;
-        best = `${k} (${c}x)`;
-      }
-    });
-    return best;
-  }, [sportErgebnisse]);
+  }, [sportErgebnisse, query, hfFilter, hundFilter, disziplinFilter, jahrFilter]);
 
   const personalBestIds = useMemo(() => {
     const bestByTeamDisz = new Map<string, { id: string; pts: number }>();
@@ -284,6 +248,109 @@ export function AuswertungView({
     );
   }, [selected, parcours]);
 
+  const bestleistungen = useMemo(() => {
+    const map = new Map<string, Ergebnis>();
+    const base = jahrFilter === 'Alle' ? sportErgebnisse : sportErgebnisse.filter((e) => e.datum.startsWith(jahrFilter));
+    base.forEach((e) => {
+      if (e.punkte != null) {
+        const cur = map.get(e.disziplin);
+        if (!cur || (cur.punkte ?? -Infinity) < e.punkte) {
+          map.set(e.disziplin, e);
+        }
+      } else if (e.zeit) {
+        const cur = map.get(e.disziplin);
+        const val = parseDecimal(e.zeit);
+        const curVal = cur?.zeit ? parseDecimal(cur.zeit) : Infinity;
+        if (!cur || (val > 0 && val < curVal)) {
+          map.set(e.disziplin, e);
+        }
+      }
+    });
+    return Array.from(map.entries()).sort((a, b) => a[0].localeCompare(b[0]));
+  }, [sportErgebnisse, jahrFilter]);
+
+  const teamBestleistungen = useMemo(() => {
+    const map = new Map<string, Ergebnis>();
+    filtered.forEach((e) => {
+      if (e.punkte != null) {
+        const cur = map.get(e.disziplin);
+        if (!cur || (cur.punkte ?? -Infinity) < e.punkte) {
+          map.set(e.disziplin, e);
+        }
+      } else if (e.zeit) {
+        const cur = map.get(e.disziplin);
+        const val = parseDecimal(e.zeit);
+        const curVal = cur?.zeit ? parseDecimal(cur.zeit) : Infinity;
+        if (!cur || (val > 0 && val < curVal)) {
+          map.set(e.disziplin, e);
+        }
+      }
+    });
+    return map;
+  }, [filtered]);
+
+  const isTeamFiltered = hfFilter !== 'Alle' || hundFilter !== 'Alle';
+
+  const GERAETE_DISZ = ['VK 1', 'VK 2', 'VK 3', 'SVK'];
+
+  const calcGeraeteBest = (list: Ergebnis[]) => {
+    const map = new Map<
+      string,
+      {
+        huerden?: { val: number; who: string };
+        slalom?: { val: number; who: string };
+        hindernis?: { val: number; who: string };
+      }
+    >();
+    list.forEach((e) => {
+      if (!GERAETE_DISZ.includes(e.disziplin)) return;
+      const cur = map.get(e.disziplin) || {};
+      const who = `${e.hundefuehrer} & ${e.hund}`;
+      if (e.huerden != null && e.huerden > 0 && (!cur.huerden || e.huerden < cur.huerden.val)) {
+        cur.huerden = { val: e.huerden, who };
+      }
+      if (e.slalom != null && e.slalom > 0 && (!cur.slalom || e.slalom < cur.slalom.val)) {
+        cur.slalom = { val: e.slalom, who };
+      }
+      if (
+        e.hindernis != null &&
+        e.hindernis > 0 &&
+        (!cur.hindernis || e.hindernis < cur.hindernis.val)
+      ) {
+        cur.hindernis = { val: e.hindernis, who };
+      }
+      map.set(e.disziplin, cur);
+    });
+    return map;
+  };
+
+  const overallGeraeteBest = useMemo(() => {
+    const base =
+      jahrFilter === 'Alle'
+        ? sportErgebnisse
+        : sportErgebnisse.filter((e) => e.datum.startsWith(jahrFilter));
+    return calcGeraeteBest(base);
+  }, [sportErgebnisse, jahrFilter]);
+
+  const teamGeraeteBest = useMemo(() => calcGeraeteBest(filtered), [filtered]);
+
+  const topTeam = useMemo(() => {
+    const counts = new Map<string, number>();
+    sportErgebnisse.forEach((e) => {
+      const key = `${e.hundefuehrer} & ${e.hund}`;
+      counts.set(key, (counts.get(key) || 0) + 1);
+    });
+    let best = '–';
+    let max = 0;
+    counts.forEach((c, k) => {
+      if (c > max) {
+        max = c;
+        best = `${k} (${c}x)`;
+      }
+    });
+    return best;
+  }, [sportErgebnisse]);
+
   return (
     <div className="space-y-4">
       {/* Sportart Switcher */}
@@ -292,6 +359,8 @@ export function AuswertungView({
           onClick={() => {
             setSportart('THS');
             setDisziplinFilter('Alle');
+            setHfFilter('Alle');
+            setHundFilter('Alle');
           }}
           className={`rounded-xl py-2 text-sm font-bold transition ${
             sportart === 'THS' ? 'bg-white text-teal-800 shadow-sm' : 'text-slate-600'
@@ -303,6 +372,8 @@ export function AuswertungView({
           onClick={() => {
             setSportart('RO');
             setDisziplinFilter('Alle');
+            setHfFilter('Alle');
+            setHundFilter('Alle');
           }}
           className={`rounded-xl py-2 text-sm font-bold transition ${
             sportart === 'RO' ? 'bg-white text-violet-800 shadow-sm' : 'text-slate-600'
@@ -324,27 +395,116 @@ export function AuswertungView({
           <div className="text-[11px] font-medium uppercase text-slate-400">Aktivstes Team</div>
           <div className="mt-1 truncate text-sm font-bold text-slate-900">{topTeam}</div>
         </div>
-      </div>
-
-      {/* Bestleistungen */}
-      {bestleistungen.length > 0 && (
-        <div className="rounded-2xl bg-white p-4 shadow-sm ring-1 ring-slate-200/80">
-          <div className="flex items-center gap-1.5 text-xs font-bold uppercase tracking-wide text-amber-700">
-            <Trophy className="h-4 w-4" />
-            Bestleistungen nach {sportart === 'RO' ? 'Klasse' : 'Disziplin'}
-          </div>
-          <div className="mt-2.5 grid grid-cols-2 gap-2">
-            {bestleistungen.map(([disz, e]) => (
-              <div key={disz} className="rounded-xl bg-slate-50 p-2.5">
-                <div className="text-[11px] font-semibold text-slate-500">{disz}</div>
-                <div className="text-base font-extrabold text-slate-900">
-                  {e.punkte?.toFixed(sportart === 'RO' ? 0 : 2).replace('.', ',')} P.
-                </div>
-                <div className="truncate text-[11px] text-slate-600">
-                  {e.hundefuehrer} & {e.hund}
+        {sportart === 'RO' && sportErgebnisse.length > 0 && (() => {
+          const withPts = sportErgebnisse.filter((e) => e.punkte != null);
+          const avg = withPts.length
+            ? withPts.reduce((s, e) => s + (e.punkte || 0), 0) / withPts.length
+            : 0;
+          const vCount = withPts.filter((e) => (e.punkte || 0) >= 90).length;
+          const vPct = withPts.length ? Math.round((vCount / withPts.length) * 100) : 0;
+          return (
+            <>
+              <div className="rounded-2xl bg-white p-3.5 shadow-sm ring-1 ring-slate-200/80">
+                <div className="text-[11px] font-medium uppercase text-slate-400">Ø RO-Punkte</div>
+                <div className="mt-1 text-xl font-extrabold text-violet-800">
+                  {avg.toFixed(1).replace('.', ',')} P.
                 </div>
               </div>
-            ))}
+              <div className="rounded-2xl bg-white p-3.5 shadow-sm ring-1 ring-slate-200/80">
+                <div className="text-[11px] font-medium uppercase text-slate-400">Vorzüglich (≥90)</div>
+                <div className="mt-1 text-xl font-extrabold text-emerald-700">
+                  {vCount}× ({vPct}%)
+                </div>
+              </div>
+            </>
+          );
+        })()}
+      </div>
+
+      {/* Bestleistungen (Overall & Team) */}
+      {bestleistungen.length > 0 && (
+        <div className="rounded-2xl bg-white p-4 shadow-sm ring-1 ring-slate-200/80">
+          <div className="flex items-center justify-between gap-2">
+            <div className="flex items-center gap-1.5 text-xs font-bold uppercase tracking-wide text-amber-700">
+              <Trophy className="h-4 w-4" />
+              Bestwerte nach {sportart === 'RO' ? 'Klasse' : 'Disziplin'}
+            </div>
+            <span className="text-[10px] font-semibold text-slate-400">
+              {isTeamFiltered ? 'Team vs. Verein' : 'Overall (Verein)'}
+            </span>
+          </div>
+          <div className="mt-2.5 grid grid-cols-2 gap-2">
+            {bestleistungen.map(([disz, overall]) => {
+              const teamBest = isTeamFiltered ? teamBestleistungen.get(disz) : undefined;
+              const gOverall = sportart === 'THS' ? overallGeraeteBest.get(disz) : undefined;
+              const gTeam = sportart === 'THS' && isTeamFiltered ? teamGeraeteBest.get(disz) : undefined;
+              const fmtVal = (item: Ergebnis) =>
+                item.punkte != null
+                  ? `${item.punkte.toFixed(sportart === 'RO' ? 0 : 2).replace('.', ',')} P.`
+                  : `${item.zeit || '–'} s`;
+              const fmtSec = (v?: number) =>
+                v != null ? `${v.toFixed(2).replace('.', ',')}s` : '–';
+              return (
+                <div key={disz} className="rounded-xl bg-slate-50 p-2.5 ring-1 ring-slate-100">
+                  <div className="text-[11px] font-bold text-slate-500">{disz}</div>
+                  {isTeamFiltered ? (
+                    <div className="mt-1 space-y-1">
+                      <div>
+                        <div className="text-[10px] font-semibold text-teal-700">Auswahl / Team</div>
+                        <div className="text-sm font-extrabold text-teal-900">
+                          {teamBest ? fmtVal(teamBest) : '–'}
+                        </div>
+                      </div>
+                      <div className="border-t border-slate-200/70 pt-1">
+                        <div className="text-[10px] text-slate-400">
+                          Overall: <strong className="text-slate-700">{fmtVal(overall)}</strong>
+                        </div>
+                        <div className="truncate text-[10px] text-slate-400">
+                          {overall.hundefuehrer} & {overall.hund}
+                        </div>
+                      </div>
+                    </div>
+                  ) : (
+                    <>
+                      <div className="mt-0.5 text-base font-extrabold text-slate-900">
+                        {fmtVal(overall)}
+                      </div>
+                      <div className="truncate text-[11px] text-slate-600">
+                        {overall.hundefuehrer} & {overall.hund}
+                      </div>
+                    </>
+                  )}
+                  {gOverall && (gOverall.huerden || gOverall.slalom || gOverall.hindernis) && (
+                    <div className="mt-2 space-y-0.5 border-t border-slate-200/70 pt-1.5 text-[10px] text-slate-500">
+                      <div className="flex justify-between">
+                        <span>Hürden</span>
+                        <span className="font-semibold text-slate-700">
+                          {isTeamFiltered
+                            ? `${fmtSec(gTeam?.huerden?.val)} / ${fmtSec(gOverall.huerden?.val)}`
+                            : fmtSec(gOverall.huerden?.val)}
+                        </span>
+                      </div>
+                      <div className="flex justify-between">
+                        <span>Slalom</span>
+                        <span className="font-semibold text-slate-700">
+                          {isTeamFiltered
+                            ? `${fmtSec(gTeam?.slalom?.val)} / ${fmtSec(gOverall.slalom?.val)}`
+                            : fmtSec(gOverall.slalom?.val)}
+                        </span>
+                      </div>
+                      <div className="flex justify-between">
+                        <span>Hindernis</span>
+                        <span className="font-semibold text-slate-700">
+                          {isTeamFiltered
+                            ? `${fmtSec(gTeam?.hindernis?.val)} / ${fmtSec(gOverall.hindernis?.val)}`
+                            : fmtSec(gOverall.hindernis?.val)}
+                        </span>
+                      </div>
+                    </div>
+                  )}
+                </div>
+              );
+            })}
           </div>
         </div>
       )}
@@ -403,29 +563,100 @@ export function AuswertungView({
         </div>
       )}
 
-      {/* Search & Filter */}
-      <div className="flex gap-2">
-        <div className="relative flex-1">
-          <Search className="pointer-events-none absolute left-3 top-2.5 h-4 w-4 text-slate-400" />
-          <input
-            type="text"
-            placeholder="Hundeführer, Hund oder Ort..."
-            value={query}
-            onChange={(e) => setQuery(e.target.value)}
-            className="w-full rounded-xl border border-slate-200 bg-white py-2 pl-9 pr-3 text-sm text-slate-900"
-          />
+      {/* Multi-Filter */}
+      <div className="space-y-2 rounded-2xl bg-white p-3 shadow-sm ring-1 ring-slate-200/80">
+        {!canViewAllStats && (
+          <div className="rounded-xl bg-slate-100 px-3 py-1.5 text-[11px] font-semibold text-slate-600">
+            🔒 Ansicht eingeschränkt: Du siehst nur deine eigenen Ergebnisse ({currentUserName}).
+          </div>
+        )}
+        <div className="grid grid-cols-2 gap-2">
+          {canViewAllStats && (
+            <select
+              aria-label="Hundeführer filtern"
+              value={hfFilter}
+              onChange={(e) => {
+                setHfFilter(e.target.value);
+                setHundFilter('Alle');
+              }}
+              className="rounded-xl border border-slate-200 bg-slate-50 px-2.5 py-2 text-xs font-semibold text-slate-700"
+            >
+              {hundefuehrerList.map((hf) => (
+                <option key={hf} value={hf}>
+                  {hf === 'Alle' ? 'Alle Hundeführer' : hf}
+                </option>
+              ))}
+            </select>
+          )}
+          <select
+            aria-label="Hund filtern"
+            value={hundFilter}
+            onChange={(e) => setHundFilter(e.target.value)}
+            className="rounded-xl border border-slate-200 bg-slate-50 px-2.5 py-2 text-xs font-semibold text-slate-700"
+          >
+            {hundeList.map((h) => (
+              <option key={h} value={h}>
+                {h === 'Alle' ? 'Alle Hunde' : h}
+              </option>
+            ))}
+          </select>
+          <select
+            aria-label="Disziplin filtern"
+            value={disziplinFilter}
+            onChange={(e) => setDisziplinFilter(e.target.value)}
+            className="rounded-xl border border-slate-200 bg-slate-50 px-2.5 py-2 text-xs font-semibold text-slate-700"
+          >
+            {disziplinen.map((d) => (
+              <option key={d} value={d}>
+                {d === 'Alle'
+                  ? sportart === 'RO'
+                    ? 'Alle Klassen'
+                    : 'Alle Disziplinen'
+                  : d}
+              </option>
+            ))}
+          </select>
+          <select
+            aria-label="Jahr filtern"
+            value={jahrFilter}
+            onChange={(e) => setJahrFilter(e.target.value)}
+            className="rounded-xl border border-slate-200 bg-slate-50 px-2.5 py-2 text-xs font-semibold text-slate-700"
+          >
+            {jahreList.map((j) => (
+              <option key={j} value={j}>
+                {j === 'Alle' ? 'Alle Jahre' : j}
+              </option>
+            ))}
+          </select>
         </div>
-        <select
-          value={disziplinFilter}
-          onChange={(e) => setDisziplinFilter(e.target.value)}
-          className="rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs font-semibold text-slate-700"
-        >
-          {disziplinen.map((d) => (
-            <option key={d} value={d}>
-              {d}
-            </option>
-          ))}
-        </select>
+
+        <div className="flex gap-2">
+          <div className="relative flex-1">
+            <Search className="pointer-events-none absolute left-3 top-2.5 h-4 w-4 text-slate-400" />
+            <input
+              type="text"
+              placeholder="Turnierort oder Teamname..."
+              value={query}
+              onChange={(e) => setQuery(e.target.value)}
+              className="w-full rounded-xl border border-slate-200 bg-slate-50 py-2 pl-9 pr-3 text-xs text-slate-900"
+            />
+          </div>
+          {hasActiveFilters && (
+            <button
+              type="button"
+              onClick={() => {
+                setHfFilter('Alle');
+                setHundFilter('Alle');
+                setDisziplinFilter('Alle');
+                setJahrFilter('Alle');
+                setQuery('');
+              }}
+              className="rounded-xl bg-slate-100 px-3 py-2 text-xs font-bold text-slate-600 hover:bg-slate-200"
+            >
+              Reset
+            </button>
+          )}
+        </div>
       </div>
 
       {/* Results List */}

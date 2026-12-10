@@ -35,10 +35,14 @@ import {
   updateErgebnis,
 } from './lib/api';
 import {
+  canManageTermine,
+  canViewAllStats,
   getActiveUserId,
   getGoogleClientId,
   getGoogleIdToken,
   getQrLoginToken,
+  getRoleLabel,
+  isSystemAdmin,
   loadUsers,
   saveUsers,
   setActiveUserId,
@@ -255,7 +259,7 @@ export default function App() {
               <h1 className="text-lg font-extrabold tracking-tight text-slate-900">
                 Hundesport Manager
               </h1>
-              {activeUser.role === 'admin' ? (
+              {isSystemAdmin(activeUser.role) ? (
                 <button
                   type="button"
                   onClick={() => {
@@ -306,7 +310,7 @@ export default function App() {
                 <ChevronDown className="h-3 w-3 text-teal-600" />
               </button>
               <span className="rounded-full bg-slate-100 px-2 py-0.5 text-[10px] font-semibold text-slate-500">
-                {activeUser.role === 'admin' ? 'Admin' : 'Mitglied'}
+                {getRoleLabel(activeUser.role)}
               </span>
             </div>
           </div>
@@ -352,7 +356,7 @@ export default function App() {
             data={data}
             profile={profile}
             teams={userOwnTeams}
-            isAdmin={activeUser.role === 'admin'}
+            isAdmin={canManageTermine(activeUser.role)}
             defaultSportart={activeUser.settings.standardSportart}
             defaultThsDisziplin={activeUser.settings.standardThsDisziplin}
             defaultRoKlasse={activeUser.settings.standardRoKlasse}
@@ -384,7 +388,7 @@ export default function App() {
             }}
             onStartLive={(tu) => {
               setLiveTurnierId(tu.id);
-              setTab('eingabe');
+              setTab(tu.sportart === 'RO' ? 'parcours' : 'eingabe');
             }}
           />
         )}
@@ -419,7 +423,8 @@ export default function App() {
             turniere={data.turniere}
             parcours={data.parcours}
             defaultSportart={activeUser.settings.standardSportart}
-            isAdmin={activeUser.role === 'admin'}
+            isAdmin={canManageTermine(activeUser.role)}
+            canViewAllStats={canViewAllStats(activeUser.role)}
             currentUserName={activeUser.name}
             onUpdateErgebnis={async (id, input) => {
               const next = await updateErgebnis(id, input);
@@ -435,18 +440,28 @@ export default function App() {
         )}
         {tab === 'parcours' && (
           <RoHubView
-            key={`ro-${activeUser.id}-${profile.hund}`}
+            key={`ro-${activeUser.id}-${profile.hund}-${liveTurnierId || ''}`}
             profile={profile}
+            teams={allTeams}
             parcours={data.parcours || []}
             turniere={data.turniere}
+            meldungen={data.meldungen}
             defaultRoKlasse={activeUser.settings.standardRoKlasse}
+            initialLiveTurnierId={liveTurnierId}
             onSaveErgebnis={async (input) => {
               const next = await saveErgebnis(input);
               setData(next);
+              setOfflineCount(getOfflineQueueCount());
+            }}
+            onSaveErgebnisseBatch={async (inputs) => {
+              const next = await saveErgebnisseBatch(inputs);
+              setData(next);
+              setOfflineCount(getOfflineQueueCount());
             }}
             onSaveParcours={async (input) => {
               const next = await saveParcours(input);
               setData(next);
+              setOfflineCount(getOfflineQueueCount());
             }}
           />
         )}
