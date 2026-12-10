@@ -1354,8 +1354,12 @@
       }
       if (a === 'qr-close') { $('#qrBox').style.display = 'none'; return; }
       if (a === 'inbox-run') {
-        return act('adminRunAutoInbox', [], (r) =>
-          `Geprüft: ${r.driveFiles || 0} Drive-Datei(en), ${r.mailThreads || 0} E-Mail(s) → ${r.proposals || 0} Vorschlag/Vorschläge.`);
+        const r = await act('adminRunAutoInbox', []);
+        if (!r) return;
+        const msg = `Geprüft: ${r.driveFiles || 0} Drive-Datei(en), ${r.mailThreads || 0} E-Mail(s) → ${r.proposals || 0} Vorschlag/Vorschläge.`;
+        if (r.errors && r.errors.length) toast(msg + ' Fehler: ' + r.errors.join(' | '), 'error');
+        else toast(msg);
+        return;
       }
       if (a === 'inbox-trigger') {
         const next = !(state.data && state.data.inboxTriggerActive);
