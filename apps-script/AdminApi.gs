@@ -610,6 +610,20 @@ function adminAnalyzeAusschreibung(base64Data, mimeType, fileName) {
 
   const parsed = JSON.parse(res.text || '{}');
 
+  // Datei sinnvoll umbenennen & in Jahres-Unterordner (z. B. 2027/) verschieben
+  try {
+    const datum = normDate_(parsed.datum || '');
+    const jahr = datum ? datum.slice(0, 4) : String(new Date().getFullYear());
+    const sport = parsed.sportart === 'RO' ? 'RO' : 'THS';
+    const ort = String(parsed.verein || parsed.name || 'Turnier').trim();
+    const cleanName = buildCleanFileName_([sport, datum || jahr, ort], fileName, 'pdf');
+    file.setName(cleanName);
+    const yearFolder = getOrCreateSubfolder_(folder, jahr);
+    file.moveTo(yearFolder);
+  } catch (e) {
+    // Umbenennen/Verschieben optional
+  }
+
   return {
     ausschreibungUrl: ausschreibungUrl,
     ocrUsed: true,
@@ -906,6 +920,29 @@ function getSharedFolder_(folderId, fallbackName) {
   return it.hasNext() ? it.next() : DriveApp.createFolder(fallbackName);
 }
 
+function getOrCreateSubfolder_(parentFolder, subName) {
+  const name = String(subName || '').trim();
+  if (!name) return parentFolder;
+  const it = parentFolder.getFoldersByName(name);
+  return it.hasNext() ? it.next() : parentFolder.createFolder(name);
+}
+
+function buildCleanFileName_(parts, origName, fallbackExt) {
+  const extMatch = String(origName || '').match(/\.([a-zA-Z0-9]{2,5})$/);
+  const ext = (extMatch ? extMatch[1] : (fallbackExt || 'pdf')).toLowerCase();
+  const base = parts
+    .map((p) => String(p || '').trim())
+    .filter(Boolean)
+    .join('_')
+    .replace(/ä/g, 'ae').replace(/ö/g, 'oe').replace(/ü/g, 'ue')
+    .replace(/Ä/g, 'Ae').replace(/Ö/g, 'Oe').replace(/Ü/g, 'Ue').replace(/ß/g, 'ss')
+    .replace(/[^a-zA-Z0-9._-]+/g, '_')
+    .replace(/_+/g, '_')
+    .replace(/^_|_$/g, '')
+    .slice(0, 90);
+  return (base || 'Dokument') + '.' + ext;
+}
+
 /**
  * Autonomer Hintergrund-Job (alle 15 Min. per Trigger oder manuell über Admin):
  * 1) Scannt Drive-Ordner "Hundesport Eingang" (Gemeinsame Ablage) nach PDFs/Bildern
@@ -918,10 +955,11 @@ function processAutoInbox() {
   let proposals = 0;
   const errors = [];
 
-  // 1) Drive-Ordner "Hundesport Eingang" -> nach Verarbeitung in "Hundesport_Verarbeitet"
+  // 1) Drive-Ordner "Hundesport Eingang" -> nach Verarbeitung in "Hundesport_Verarbeitet/<Jahr>"
   try {
     const inbox = getSharedFolder_(DRIVE_FOLDER_IDS.EINGANG, 'Hundesport_Eingang');
-    const archive = getSharedFolder_(DRIVE_FOLDER_IDS.VERARBEITET, 'Hundesport_Verarbeitet');
+    const archiveRoot = getSharedFolder_(DRIVE_FOLDER_IDS.VERARBEITET, 'Hundesport_Verarbeitet');
+    const archive = getOrCreateSubfolder_(archiveRoot, String(new Date().getFullYear()));
     const files = inbox.getFiles();
     while (files.hasNext()) {
       const file = files.next();

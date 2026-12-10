@@ -257,9 +257,17 @@ function saveParcours(p) {
     const mimeType = match ? match[1] : 'image/jpeg';
     const b64 = match ? match[2] : String(p.bildBase64);
     const bytes = Utilities.base64Decode(b64);
-    const safeName = (p.dateiname || 'parcours_' + Date.now() + '.jpg').replace(/[^\w.-]+/g, '_');
+    const todayIso = Utilities.formatDate(new Date(), Session.getScriptTimeZone(), 'yyyy-MM-dd');
+    const ext = mimeType.indexOf('png') >= 0 ? 'png' : 'jpg';
+    const rawLabel = ['RO', todayIso, p.turnier || 'Parcours', p.klasse || ''].filter(Boolean).join('_');
+    const safeName = rawLabel
+      .replace(/ä/g, 'ae').replace(/ö/g, 'oe').replace(/ü/g, 'ue')
+      .replace(/Ä/g, 'Ae').replace(/Ö/g, 'Oe').replace(/Ü/g, 'Ue').replace(/ß/g, 'ss')
+      .replace(/[^a-zA-Z0-9._-]+/g, '_').replace(/_+/g, '_').replace(/^_|_$/g, '').slice(0, 90) + '.' + ext;
     const blob = Utilities.newBlob(bytes, mimeType, safeName);
-    const folder = getOrCreateParcoursFolder_();
+    const rootFolder = getOrCreateParcoursFolder_();
+    const yearIt = rootFolder.getFoldersByName(todayIso.slice(0, 4));
+    const folder = yearIt.hasNext() ? yearIt.next() : rootFolder.createFolder(todayIso.slice(0, 4));
     const file = folder.createFile(blob);
     file.setSharing(DriveApp.Access.ANYONE_WITH_LINK, DriveApp.Permission.VIEW);
     bildUrl = 'https://drive.google.com/thumbnail?id=' + file.getId() + '&sz=w1600';
@@ -388,9 +396,17 @@ function saveParcours(p) {
     const mimeType = match ? match[1] : 'image/jpeg';
     const b64 = match ? match[2] : String(p.bildBase64);
     const bytes = Utilities.base64Decode(b64);
-    const safeName = (p.dateiname || 'parcours_' + Date.now() + '.jpg').replace(/[^\w.-]+/g, '_');
+    const todayIso = Utilities.formatDate(new Date(), Session.getScriptTimeZone(), 'yyyy-MM-dd');
+    const ext = mimeType.indexOf('png') >= 0 ? 'png' : 'jpg';
+    const rawLabel = ['RO', todayIso, p.turnier || 'Parcours', p.klasse || ''].filter(Boolean).join('_');
+    const safeName = rawLabel
+      .replace(/ä/g, 'ae').replace(/ö/g, 'oe').replace(/ü/g, 'ue')
+      .replace(/Ä/g, 'Ae').replace(/Ö/g, 'Oe').replace(/Ü/g, 'Ue').replace(/ß/g, 'ss')
+      .replace(/[^a-zA-Z0-9._-]+/g, '_').replace(/_+/g, '_').replace(/^_|_$/g, '').slice(0, 90) + '.' + ext;
     const blob = Utilities.newBlob(bytes, mimeType, safeName);
-    const folder = getOrCreateParcoursFolder_();
+    const rootFolder = getOrCreateParcoursFolder_();
+    const yearIt = rootFolder.getFoldersByName(todayIso.slice(0, 4));
+    const folder = yearIt.hasNext() ? yearIt.next() : rootFolder.createFolder(todayIso.slice(0, 4));
     const file = folder.createFile(blob);
     file.setSharing(DriveApp.Access.ANYONE_WITH_LINK, DriveApp.Permission.VIEW);
     bildUrl = 'https://drive.google.com/thumbnail?id=' + file.getId() + '&sz=w1600';
