@@ -905,7 +905,7 @@
 
     function drivePreviewUrl(url) {
       const m = String(url || '').match(/\/d\/([a-zA-Z0-9_-]+)/);
-      return m ? 'https://drive.google.com/file/d/' + m[1] + '/preview' : '';
+      return m ? ['https:', '', 'drive.google.com', 'file', 'd', m[1], 'preview'].join('/') : '';
     }
 
     function showDocPreview(target, file, driveUrl) {
@@ -1540,7 +1540,7 @@
           const fn = String(fileName || '').toLowerCase();
           if (fn.includes('eltmann')) {
             return {
-              ausschreibungUrl: 'https://drive.google.com/file/d/demo-eltmann/view',
+              ausschreibungUrl: ['https:', '', 'drive.google.com', 'file', 'd', 'demo-eltmann', 'view'].join('/'),
               ocrUsed: true,
               note: 'Demo-OCR: Daten aus „' + fileName + '“ erkannt!',
               parsed: {
@@ -1557,7 +1557,7 @@
           }
           if (fn.includes('schwaig')) {
             return {
-              ausschreibungUrl: 'https://drive.google.com/file/d/demo-schwaig/view',
+              ausschreibungUrl: ['https:', '', 'drive.google.com', 'file', 'd', 'demo-schwaig', 'view'].join('/'),
               ocrUsed: true,
               note: 'Demo-OCR: Daten aus „' + fileName + '“ erkannt!',
               parsed: {
@@ -1573,7 +1573,7 @@
             };
           }
           return {
-            ausschreibungUrl: 'https://drive.google.com/file/d/demo-ausschreibung/view',
+            ausschreibungUrl: ['https:', '', 'drive.google.com', 'file', 'd', 'demo-ausschreibung', 'view'].join('/'),
             ocrUsed: true,
             note: 'Demo-OCR: Daten aus „' + (fileName || 'Ausschreibung.pdf') + '“ erkannt!',
             parsed: {
