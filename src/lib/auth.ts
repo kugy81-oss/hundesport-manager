@@ -4,6 +4,7 @@ const STORAGE_USERS_KEY = 'hm_dev_users_v1';
 const STORAGE_ACTIVE_USER_ID = 'hm_active_user_id_v1';
 const STORAGE_GOOGLE_CLIENT_ID = 'hm_google_client_id_v1';
 const STORAGE_GOOGLE_TOKEN = 'hm_google_id_token_v1';
+const STORAGE_QR_TOKEN = 'hm_qr_login_token_v1';
 
 // Für den späteren Live-Betrieb hier (oder in den Admin-Einstellungen) die OAuth-Client-ID eintragen:
 export const DEFAULT_GOOGLE_CLIENT_ID =
@@ -110,6 +111,18 @@ export function setGoogleIdToken(token: string | null): void {
   }
 }
 
+export function getQrLoginToken(): string {
+  return localStorage.getItem(STORAGE_QR_TOKEN) || '';
+}
+
+export function setQrLoginToken(token: string | null): void {
+  if (token) {
+    localStorage.setItem(STORAGE_QR_TOKEN, token);
+  } else {
+    localStorage.removeItem(STORAGE_QR_TOKEN);
+  }
+}
+
 export interface GoogleJwtPayload {
   sub: string;
   email: string;
@@ -179,4 +192,38 @@ export function upsertGoogleUser(payload: GoogleJwtPayload): {
   const next = [...users, created];
   saveUsers(next);
   return { user: created, users: next };
+}
+
+/** Legt einen QR-/Token-Benutzer lokal an oder aktualisiert ihn und gibt das Konto zurück. */
+export function upsertQrUser(
+  serverUser: {
+    email: string;
+    name: string;
+    role: 'admin' | 'member';
+    settings: UserSettings;
+  },
+  token: string
+): { user: UserAccount; users: UserAccount[] } {
+  const users = loadUsers();
+  const id = `qr-${token.slice(0, 12)}`;
+  const existingIdx = users.findIndex(
+    (u) => u.id === id || u.email.toLowerCase() === serverUser.email.toLowerCase()
+  );
+
+  const account: UserAccount = {
+    id,
+    name: serverUser.name,
+    email: serverUser.email,
+    role: serverUser.role,
+    avatarColor: serverUser.role === 'admin' ? 'bg-teal-700' : 'bg-indigo-600',
+    authProvider: 'google',
+    settings: serverUser.settings,
+  };
+
+  const next =
+    existingIdx >= 0
+      ? users.map((u, idx) => (idx === existingIdx ? account : u))
+      : [...users, account];
+  saveUsers(next);
+  return { user: account, users: next };
 }

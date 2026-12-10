@@ -30,6 +30,7 @@ import {
   setApiUrl,
   setTrainingZusage,
   syncGoogleLogin,
+  syncTokenLogin,
   syncUserSettings,
   updateErgebnis,
 } from './lib/api';
@@ -37,13 +38,16 @@ import {
   getActiveUserId,
   getGoogleClientId,
   getGoogleIdToken,
+  getQrLoginToken,
   loadUsers,
   saveUsers,
   setActiveUserId,
   setGoogleClientId,
   setGoogleIdToken,
+  setQrLoginToken,
   updateUserSettings,
   upsertGoogleUser,
+  upsertQrUser,
 } from './lib/auth';
 import type { GoogleJwtPayload } from './lib/auth';
 import { TEAM_PRESETS } from './data/mockData';
@@ -177,10 +181,38 @@ export default function App() {
     });
   }
 
+  const handleTokenLogin = useCallback(async (rawToken: string) => {
+    const serverUser = await syncTokenLogin(rawToken);
+    setQrLoginToken(rawToken.trim());
+    const { user, users: nextUsers } = upsertQrUser(serverUser, rawToken.trim());
+    setUsers(nextUsers);
+    setActiveUserId(user.id);
+    setActiveUserIdState(user.id);
+    setActiveHund(user.settings.standardHund);
+    setTab('termine');
+  }, []);
+
+  useEffect(() => {
+    const params = new URLSearchParams(window.location.search);
+    const loginToken = params.get('login');
+    if (loginToken) {
+      params.delete('login');
+      const clean =
+        window.location.pathname +
+        (params.toString() ? `?${params.toString()}` : '') +
+        window.location.hash;
+      window.history.replaceState({}, '', clean);
+      void handleTokenLogin(loginToken).catch((err) => {
+        setError(err instanceof Error ? err.message : 'QR-Login fehlgeschlagen');
+      });
+    }
+  }, [handleTokenLogin]);
+
   function handleLogout() {
     setActiveUserId(null);
     setActiveUserIdState(null);
     setGoogleIdToken(null);
+    setQrLoginToken(null);
     setShowSettings(false);
   }
 
@@ -192,6 +224,7 @@ export default function App() {
         onGoogleClientIdChange={(id) => setGoogleClientIdState(id)}
         onLogin={handleLogin}
         onGoogleLogin={handleGoogleLogin}
+        onTokenLogin={handleTokenLogin}
       />
     );
   }
@@ -457,8 +490,9 @@ export default function App() {
             setUsers(nextUsers);
             setActiveHund(nextSettings.standardHund);
             const idToken = getGoogleIdToken();
-            if (activeUser.authProvider === 'google' && idToken) {
-              void syncUserSettings(idToken, { ...nextSettings, name: nextName });
+            const qrToken = getQrLoginToken();
+            if (activeUser.authProvider === 'google' && (idToken || qrToken)) {
+              void syncUserSettings(idToken, { ...nextSettings, name: nextName }, qrToken);
             }
             if (activeUser.role === 'admin') {
               setApiUrl(nextUrl);

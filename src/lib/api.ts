@@ -646,17 +646,73 @@ export async function syncGoogleLogin(idToken: string): Promise<ServerGoogleUser
   return null;
 }
 
+export async function syncTokenLogin(loginToken: string): Promise<ServerGoogleUser> {
+  const token = loginToken.trim();
+  if (!token) throw new Error('Bitte einen gültigen Code eingeben.');
+
+  // Lokale Test-Codes für die DEV-Umgebung (z. B. ?login=DEMO-MARCO oder ?login=DEMO-DANIELA)
+  if (token.toUpperCase() === 'DEMO-MARCO') {
+    return {
+      email: 'marco@verein.example',
+      name: 'Marco',
+      role: 'member',
+      settings: {
+        hunde: ['Ella', 'Aslan', 'Bambam'],
+        standardHund: 'Ella',
+        standardSportart: 'THS',
+        standardThsDisziplin: 'SVK',
+        standardRoKlasse: 'Klasse 1',
+        startTab: 'termine',
+      },
+    };
+  }
+  if (token.toUpperCase() === 'DEMO-DANIELA') {
+    return {
+      email: 'daniela@verein.example',
+      name: 'Daniela',
+      role: 'admin',
+      settings: {
+        hunde: ['Bambam'],
+        standardHund: 'Bambam',
+        standardSportart: 'Alle',
+        standardThsDisziplin: 'VK 2',
+        standardRoKlasse: 'Beginner',
+        startTab: 'termine',
+      },
+    };
+  }
+
+  const apiUrl = getApiUrl();
+  if (!apiUrl) throw new Error('Keine Google-Sheets-API-URL konfiguriert.');
+  const res = await fetch(apiUrl, {
+    method: 'POST',
+    headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+    body: JSON.stringify({ action: 'tokenLogin', loginToken: token }),
+  });
+  const json = await res.json();
+  if (!json.ok || !json.data) {
+    throw new Error(json.error || 'Ungültiger QR- / Einladungs-Code.');
+  }
+  return json.data as ServerGoogleUser;
+}
+
 export async function syncUserSettings(
   idToken: string,
-  settings: UserSettings & { name?: string }
+  settings: UserSettings & { name?: string },
+  loginToken?: string
 ): Promise<void> {
   const apiUrl = getApiUrl();
-  if (!apiUrl || !idToken || !navigator.onLine) return;
+  if (!apiUrl || (!idToken && !loginToken) || !navigator.onLine) return;
   try {
     await fetch(apiUrl, {
       method: 'POST',
       headers: { 'Content-Type': 'text/plain;charset=utf-8' },
-      body: JSON.stringify({ action: 'saveUserSettings', idToken, payload: settings }),
+      body: JSON.stringify({
+        action: 'saveUserSettings',
+        idToken: idToken || undefined,
+        loginToken: loginToken || undefined,
+        payload: settings,
+      }),
     });
   } catch {
     // ignore offline errors; local cache stays updated

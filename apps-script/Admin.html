@@ -110,6 +110,7 @@
       <button data-tab="trainings">Trainings</button>
       <button data-tab="turniere">Turniere & Meldungen</button>
       <button data-tab="import">Import</button>
+      <button data-tab="users">Mitglieder & QR</button>
     </nav>
     <button class="btn sec sm" data-action="reload">↻ Aktualisieren</button>
   </header>
@@ -222,6 +223,7 @@
             <label>Leistungsrichter<input type="text" id="tuRichter"></label>
             <label>KG<input type="text" id="tuKg" placeholder="z. B. 1"></label>
           </div>
+          <label>Meldeschluss (optional)<input type="date" id="tuMeldeschluss"></label>
           <label>Ausschreibung-Link (wird automatisch befüllt)
             <input type="url" id="tuUrl" placeholder="https://drive.google.com/...">
           </label>
@@ -294,6 +296,45 @@
             <button class="btn" id="imSubmit" data-action="im-submit" disabled>Importieren</button>
           </div>
           <div id="imPreview"><div class="empty">Noch keine Daten eingelesen.</div></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- MITGLIEDER & QR -->
+    <section class="panel" id="panel-users">
+      <div class="grid two">
+        <div class="card">
+          <h2>Mitglied anlegen (QR-Login)</h2>
+          <p class="hint">Für Mitglieder ohne Google-Konto: Einfach anlegen – ein persönlicher QR-Code &amp; Einladungslink wird automatisch erzeugt.</p>
+          <label>Name<input type="text" id="usName" placeholder="z. B. Sabine"></label>
+          <label>Hund(e) (kommagetrennt)<input type="text" id="usHunde" placeholder="z. B. Bello, Luna"></label>
+          <div class="row2">
+            <label>Rolle
+              <select id="usRole">
+                <option value="member">Mitglied</option>
+                <option value="admin">Trainer / Admin</option>
+              </select>
+            </label>
+            <label>E-Mail (optional)<input type="email" id="usEmail" placeholder="optional"></label>
+          </div>
+          <button class="btn full" data-action="us-create">Mitglied + QR-Code anlegen</button>
+        </div>
+
+        <div class="card">
+          <div class="toolbar">
+            <h2 style="margin:0">Mitglieder &amp; Zugangs-Codes</h2>
+            <span class="hint">PWA-Basis: <code>kugy81-oss.github.io/hundesport-manager/</code></span>
+          </div>
+          <div id="usList"></div>
+          <div id="qrBox" class="card" style="display:none; margin-top:14px; text-align:center; background:var(--teal-50); border-color:var(--teal-100);">
+            <h3 id="qrTitle" style="color:var(--teal-800); margin-bottom:10px;">QR-Code</h3>
+            <img id="qrImg" alt="QR-Code" style="width:220px; height:220px; border-radius:12px; background:#fff; padding:8px; border:1px solid var(--slate-200);">
+            <div id="qrLink" class="hint" style="margin-top:8px; word-break:break-all;"></div>
+            <div style="margin-top:10px; display:flex; gap:8px; justify-content:center;">
+              <button class="btn sm" data-action="qr-copy">Link kopieren</button>
+              <button class="btn sec sm" data-action="qr-close">Schließen</button>
+            </div>
+          </div>
         </div>
       </div>
     </section>
@@ -545,6 +586,38 @@
       }).join('') || '<div class="empty">Keine Turniere gefunden.</div>';
     }
 
+    function renderUsers() {
+      const list = (state.data && state.data.benutzer) || [];
+      $('#usList').innerHTML = list.map((u) => {
+        const hasToken = Boolean(u.loginToken);
+        return `<div class="list-item">
+          <div class="li-head">
+            <div>
+              <div class="li-title">${esc(u.name || u.email)}
+                <span class="badge ${u.role === 'admin' ? 'b-alle' : 'b-grey'}">${u.role === 'admin' ? 'Admin' : 'Mitglied'}</span>
+              </div>
+              <div class="li-meta">Hunde: ${esc(u.hunde || '–')}${u.email ? ' · ' + esc(u.email) : ''}${u.letzterLogin ? ' · Letzter Login: ' + esc(u.letzterLogin) : ''}</div>
+            </div>
+            <div class="li-actions">
+              ${hasToken ? `<button class="btn sm" data-action="us-qr" data-name="${esc(u.name)}" data-token="${esc(u.loginToken)}">📱 QR-Code</button>` : ''}
+              <button class="btn sec sm" data-action="us-regen" data-row="${u.row}">${hasToken ? '↻ Neuer Code' : '+ Code erzeugen'}</button>
+            </div>
+          </div>
+        </div>`;
+      }).join('') || '<div class="empty">Noch keine Mitglieder im Blatt „Benutzer“.</div>';
+    }
+
+    const PWA_BASE_URL = 'https://kugy81-oss.github.io/hundesport-manager/';
+    let currentQrLink = '';
+
+    function showQrCode(name, token) {
+      currentQrLink = PWA_BASE_URL + '?login=' + encodeURIComponent(token);
+      $('#qrTitle').textContent = 'Persönlicher QR-Login für ' + name;
+      $('#qrImg').src = 'https://api.qrserver.com/v1/create-qr-code/?size=240x240&data=' + encodeURIComponent(currentQrLink);
+      $('#qrLink').textContent = currentQrLink;
+      $('#qrBox').style.display = 'block';
+    }
+
     function renderAll() {
       if (!state.data) return;
       $('#userInfo').textContent = (state.data.user ? 'Angemeldet: ' + state.data.user + ' · ' : '') +
@@ -553,6 +626,7 @@
       renderOverview();
       renderTrainings();
       renderTurniere();
+      renderUsers();
     }
 
     // ================= Formulare =================
@@ -633,7 +707,7 @@
       return state.data.turniere.find((t) => 'tu-' + t.sheet + '-' + t.row === key);
     }
 
-    const THS_DISZ = ['VK 1', 'VK 2', 'VK 3', 'DK', 'SVK', 'HL', 'CSC Einzel', 'CSC Team', 'Shorty', 'GL 1000m', 'GL 2000m', 'GL 5000m'];
+    const THS_DISZ = ['BH', 'Sachkunde', 'Vorprüfung', 'VK 1', 'VK 2', 'VK 3', 'DK', 'SVK', 'HL', 'CSC Einzel', 'CSC Team', 'Shorty', 'GL 1000m', 'GL 2000m', 'GL 5000m', 'Bikejöring', 'Dogscooter'];
     const RO_KLASSEN = ['Beginner', 'Klasse 1', 'Klasse 2', 'Klasse 3', 'Senioren'];
 
     function renderTurnierDisziplinen(selected = []) {
@@ -649,7 +723,7 @@
       $('#tuEditBanner').style.display = 'none';
       $('#tuCancel').style.display = 'none';
       $('#tuSportart').disabled = false;
-      ['#tuDatum', '#tuDatumBis', '#tuVerein', '#tuName', '#tuRichter', '#tuKg', '#tuUrl', '#tuFile'].forEach((s) => ($(s).value = ''));
+      ['#tuDatum', '#tuDatumBis', '#tuMeldeschluss', '#tuVerein', '#tuName', '#tuRichter', '#tuKg', '#tuUrl', '#tuFile'].forEach((s) => ($(s).value = ''));
       $('#tuOcrStatus').textContent = 'Erkennt Datum, Verein, Richter und angebotene Disziplinen automatisch.';
       renderTurnierDisziplinen([]);
     }
@@ -660,6 +734,7 @@
         sportart: $('#tuSportart').value,
         datum: $('#tuDatum').value,
         datumBis: $('#tuDatumBis').value,
+        meldeschluss: $('#tuMeldeschluss').value,
         verein: $('#tuVerein').value.trim(),
         name: $('#tuName').value.trim(),
         richter: $('#tuRichter').value.trim(),
@@ -688,6 +763,7 @@
       $('#tuSportart').disabled = true;
       $('#tuDatum').value = t.datum;
       $('#tuDatumBis').value = t.datumBis || '';
+      $('#tuMeldeschluss').value = t.meldeschluss || '';
       $('#tuVerein').value = t.verein;
       $('#tuName').value = t.name;
       $('#tuRichter').value = t.richter;
@@ -717,6 +793,7 @@
           if (p.sportart && !state.editTurnier) $('#tuSportart').value = p.sportart === 'RO' ? 'RO' : 'THS';
           if (p.datum) $('#tuDatum').value = p.datum;
           if (p.datumBis) $('#tuDatumBis').value = p.datumBis;
+          if (p.meldeschluss) $('#tuMeldeschluss').value = p.meldeschluss;
           if (p.verein) $('#tuVerein').value = p.verein;
           if (p.name) $('#tuName').value = p.name;
           if (p.richter) $('#tuRichter').value = p.richter;
@@ -896,7 +973,7 @@
       }
       $('#imPreview').innerHTML = `<div style="overflow-x:auto"><table>
         <thead><tr><th><input type="checkbox" data-action="im-all" ${state.preview.every((p) => p.sel || p.err) ? 'checked' : ''}></th>
-          <th>Typ</th><th>Datum</th><th>Zeit</th><th>Sportart</th><th>Thema / Name</th><th>Ort / Verein</th><th>Trainer / LR</th><th>Hinweis</th></tr></thead>
+          <th>Typ</th><th>Datum</th><th>Zeit</th><th>Sportart</th><th>Thema / Name</th><th>Ort / Verein</th><th>Trainer / LR</th><th>Disziplinen</th><th>Hinweis</th></tr></thead>
         <tbody>${state.preview.map((p, i) => `<tr class="${p.err && p.err !== 'bereits vorhanden' && p.err !== 'abgesagt' ? 'err' : ''}">
           <td><input type="checkbox" data-action="im-sel" data-i="${i}" ${p.sel ? 'checked' : ''} ${!p.datum ? 'disabled' : ''}></td>
           <td><select data-action="im-typ" data-i="${i}"><option ${p.typ === 'Training' ? 'selected' : ''}>Training</option><option ${p.typ === 'Turnier' ? 'selected' : ''}>Turnier</option></select></td>
@@ -906,6 +983,7 @@
           <td>${esc(p.titel)}</td>
           <td>${esc(p.ort)}</td>
           <td>${esc(p.person)}</td>
+          <td>${Array.isArray(p.disziplinen) && p.disziplinen.length ? esc(p.disziplinen.join(', ')) : '–'}</td>
           <td>${p.err ? `<span class="badge ${p.err === 'bereits vorhanden' || p.err === 'abgesagt' ? 'b-grey' : 'b-no'}">${esc(p.err)}</span>` : '<span class="badge b-ok">neu</span>'}</td>
         </tr>`).join('')}</tbody></table></div>`;
       updateImportButton();
@@ -922,6 +1000,7 @@
       const items = state.preview.filter((p) => p.sel).map((p) => ({
         typ: p.typ, datum: p.datum, datumBis: p.datumBis, uhrzeit: p.uhrzeit, ende: p.ende,
         sportart: p.sportart, titel: p.titel, ort: p.ort, person: p.person, kg: p.kg,
+        meldeschluss: p.meldeschluss, disziplinen: p.disziplinen, ausschreibungUrl: p.ausschreibungUrl,
       }));
       if (!items.length) return;
       if (!confirm(items.length + ' Termine in das Google Sheet importieren?')) return;
@@ -998,6 +1077,41 @@
       }
       if (a === 'im-preview') return buildPreview();
       if (a === 'im-submit') return submitImport();
+      if (a === 'us-create') {
+        const name = $('#usName').value.trim();
+        if (!name) return toast('Bitte einen Namen angeben.', 'error');
+        const res = await act('adminSaveBenutzer', [{
+          name,
+          hunde: $('#usHunde').value.trim() || 'Mein Hund',
+          role: $('#usRole').value,
+          email: $('#usEmail').value.trim(),
+        }], 'Mitglied angelegt & QR-Code erzeugt.');
+        if (res && res.token) {
+          showQrCode(name, res.token);
+          $('#usName').value = '';
+          $('#usHunde').value = '';
+          $('#usEmail').value = '';
+        }
+        return;
+      }
+      if (a === 'us-qr') return showQrCode(el.dataset.name, el.dataset.token);
+      if (a === 'us-regen') {
+        if (!confirm('Neuen QR-Code erzeugen? Der bisherige QR-Code dieses Mitglieds wird dadurch sofort ungültig.')) return;
+        const row = Number(el.dataset.row);
+        const res = await act('adminRegenerateToken', [row], 'Neuer QR-Code erzeugt.');
+        if (res && res.token) {
+          const u = (state.data.benutzer || []).find((x) => x.row === row);
+          showQrCode(u ? u.name : 'Mitglied', res.token);
+        }
+        return;
+      }
+      if (a === 'qr-copy') {
+        if (navigator.clipboard && currentQrLink) {
+          navigator.clipboard.writeText(currentQrLink).then(() => toast('Login-Link kopiert!'));
+        }
+        return;
+      }
+      if (a === 'qr-close') { $('#qrBox').style.display = 'none'; return; }
     });
 
     document.addEventListener('change', (e) => {
@@ -1027,6 +1141,7 @@
                 typ: it.typ === 'Training' ? 'Training' : 'Turnier',
                 datum: parseDateAny(it.datum),
                 datumBis: parseDateAny(it.datumBis),
+                meldeschluss: parseDateAny(it.meldeschluss),
                 uhrzeit: parseTime(it.uhrzeit),
                 ende: parseTime(it.ende),
                 sportart: normSport(it.sportart, defSport),
@@ -1034,6 +1149,8 @@
                 ort: it.ort || '',
                 person: it.person || '',
                 kg: it.kg || '',
+                disziplinen: Array.isArray(it.disziplinen) ? it.disziplinen : [],
+                ausschreibungUrl: it.ausschreibungUrl || '',
                 sel: !!parseDateAny(it.datum),
                 err: parseDateAny(it.datum) ? '' : 'Datum fehlt/ungültig',
               }));

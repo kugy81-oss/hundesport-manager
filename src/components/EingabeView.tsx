@@ -85,7 +85,8 @@ export function EingabeView({
   const isDK = disziplin === 'DK';
   const isSVK = disziplin === 'SVK';
   const isTeam = disziplin === 'CSC Team' || disziplin === 'Shorty';
-  const isGL = disziplin.startsWith('GL');
+  const isGL =
+    disziplin.startsWith('GL') || disziplin === 'Bikejöring' || disziplin === 'Dogscooter';
   const hasGeraete = isVK || isDK || isSVK;
 
   // Live THS Punkte nach PO 2025

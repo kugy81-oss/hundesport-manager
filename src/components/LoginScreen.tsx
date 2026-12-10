@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { ChevronRight, KeyRound, PawPrint, ShieldCheck, User } from 'lucide-react';
+import { ChevronRight, KeyRound, PawPrint, QrCode, ShieldCheck, User } from 'lucide-react';
 import { decodeGoogleJwt, setGoogleClientId } from '../lib/auth';
 import type { GoogleJwtPayload } from '../lib/auth';
 import type { UserAccount } from '../types';
@@ -29,6 +29,7 @@ interface LoginScreenProps {
   onGoogleClientIdChange: (clientId: string) => void;
   onLogin: (user: UserAccount) => void;
   onGoogleLogin: (token: string, payload: GoogleJwtPayload) => void;
+  onTokenLogin: (loginToken: string) => Promise<void>;
 }
 
 export function LoginScreen({
@@ -37,11 +38,16 @@ export function LoginScreen({
   onGoogleClientIdChange,
   onLogin,
   onGoogleLogin,
+  onTokenLogin,
 }: LoginScreenProps) {
   const googleBtnRef = useRef<HTMLDivElement | null>(null);
   const [gsiError, setGsiError] = useState<string | null>(null);
   const [showClientConfig, setShowClientConfig] = useState(false);
   const [clientIdInput, setClientIdInput] = useState(googleClientId);
+  const [showQrInput, setShowQrInput] = useState(false);
+  const [qrTokenInput, setQrTokenInput] = useState('');
+  const [qrError, setQrError] = useState<string | null>(null);
+  const [qrLoading, setQrLoading] = useState(false);
 
   const devUsers = users.filter((u) => u.authProvider !== 'google');
 
@@ -180,6 +186,72 @@ export function LoginScreen({
                   className="flex-1 rounded-xl bg-teal-700 py-1.5 text-xs font-semibold text-white"
                 >
                   Aktivieren
+                </button>
+              </div>
+            </form>
+          )}
+        </div>
+
+        {/* QR / Einladungs-Code Login */}
+        <div className="mt-3">
+          {!showQrInput ? (
+            <button
+              type="button"
+              onClick={() => setShowQrInput(true)}
+              className="flex w-full items-center justify-center gap-2 rounded-2xl bg-slate-100 py-2.5 text-xs font-bold text-slate-700 hover:bg-slate-200"
+            >
+              <QrCode className="h-4 w-4 text-teal-700" />
+              Mit Vereins-Code / QR-Link anmelden
+            </button>
+          ) : (
+            <form
+              onSubmit={async (e) => {
+                e.preventDefault();
+                setQrError(null);
+                setQrLoading(true);
+                try {
+                  await onTokenLogin(qrTokenInput);
+                } catch (err) {
+                  setQrError(err instanceof Error ? err.message : 'Code ungültig');
+                } finally {
+                  setQrLoading(false);
+                }
+              }}
+              className="space-y-2 rounded-2xl bg-slate-50 p-3 ring-1 ring-slate-200"
+            >
+              <label className="block text-[11px] font-semibold text-slate-600">
+                Persönlicher Vereins-Code (oder QR-Code mit Kamera scannen)
+                <input
+                  type="text"
+                  required
+                  placeholder="Code eingeben (DEV: DEMO-MARCO)"
+                  value={qrTokenInput}
+                  onChange={(e) => setQrTokenInput(e.target.value)}
+                  className="mt-1 w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs text-slate-900"
+                />
+              </label>
+              {qrError && (
+                <div className="rounded-lg bg-rose-50 px-2.5 py-1.5 text-[11px] font-medium text-rose-700">
+                  {qrError}
+                </div>
+              )}
+              <div className="flex gap-2">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setShowQrInput(false);
+                    setQrError(null);
+                  }}
+                  className="flex-1 rounded-xl bg-slate-200 py-1.5 text-xs font-semibold text-slate-700"
+                >
+                  Abbrechen
+                </button>
+                <button
+                  type="submit"
+                  disabled={qrLoading}
+                  className="flex-1 rounded-xl bg-teal-700 py-1.5 text-xs font-semibold text-white disabled:opacity-50"
+                >
+                  {qrLoading ? 'Prüfe...' : 'Anmelden'}
                 </button>
               </div>
             </form>

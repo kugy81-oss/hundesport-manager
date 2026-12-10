@@ -503,6 +503,9 @@ export const HUNDE_VORSCHLAEGE = [
 ];
 
 export const THS_DISZIPLINEN = [
+  'BH',
+  'Sachkunde',
+  'Vorprüfung',
   'VK 1',
   'VK 2',
   'VK 3',
@@ -515,6 +518,8 @@ export const THS_DISZIPLINEN = [
   'GL 1000m',
   'GL 2000m',
   'GL 5000m',
+  'Bikejöring',
+  'Dogscooter',
 ];
 
 export const RO_KLASSEN = ['Beginner', 'Klasse 1', 'Klasse 2', 'Klasse 3', 'Senioren'];

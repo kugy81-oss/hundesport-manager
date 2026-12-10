@@ -168,6 +168,7 @@ function readTurniere_() {
         richter: r.Richter || '',
         abgesagt: String(r.abgesagt || '').toLowerCase() === 'ja',
         ausschreibungUrl: r.Ausschreibung_URL || '',
+        meldeschluss: normDate_(r.Meldeschluss),
         disziplinen: r.Disziplinen
           ? String(r.Disziplinen)
               .split(',')
@@ -197,6 +198,20 @@ function readMeldungen_() {
   }));
 }
 
+function readBenutzer_() {
+  const sheet = getOrCreateSheet(SHEETS.BENUTZER, BENUTZER_HEADERS);
+  ensureBenutzerTokenHeader_(sheet);
+  return readSheetObjects(SHEETS.BENUTZER).map((r) => ({
+    row: r._row,
+    email: r.Email || '',
+    name: r.Name || '',
+    role: String(r.Rolle || '').toLowerCase() === 'admin' ? 'admin' : 'member',
+    hunde: r.Hunde || 'Mein Hund',
+    letzterLogin: r.LetzterLogin || '',
+    loginToken: r.LoginToken || '',
+  }));
+}
+
 /** Komplette Übersicht für die Admin-Oberfläche. */
 function adminGetOverview() {
   assertAdmin_();
@@ -207,7 +222,45 @@ function adminGetOverview() {
     zusagen: readZusagen_(),
     turniere: readTurniere_(),
     meldungen: readMeldungen_(),
+    benutzer: readBenutzer_(),
   };
+}
+
+function adminSaveBenutzer(u) {
+  assertAdmin_();
+  const name = String(u.name || '').trim();
+  if (!name) throw new Error('Bitte einen Namen angeben.');
+  const sheet = getOrCreateSheet(SHEETS.BENUTZER, BENUTZER_HEADERS);
+  ensureBenutzerTokenHeader_(sheet);
+  const hunde = String(u.hunde || 'Mein Hund').trim() || 'Mein Hund';
+  const firstHund = hunde.split(',')[0].trim() || 'Mein Hund';
+  const role = u.role === 'admin' ? 'admin' : 'member';
+  const token = generateLoginToken_();
+  const email = String(u.email || '').trim().toLowerCase() || ('qr-' + token.slice(0, 8) + '@verein.local');
+
+  sheet.appendRow([
+    email,
+    name,
+    role,
+    hunde,
+    firstHund,
+    'Alle',
+    'VK 1',
+    'Klasse 1',
+    'termine',
+    '',
+    token,
+  ]);
+  return { token: token, overview: adminGetOverview() };
+}
+
+function adminRegenerateToken(row) {
+  assertAdmin_();
+  const sheet = getOrCreateSheet(SHEETS.BENUTZER, BENUTZER_HEADERS);
+  ensureBenutzerTokenHeader_(sheet);
+  const token = generateLoginToken_();
+  sheet.getRange(Number(row), 11).setValue(token);
+  return { token: token, overview: adminGetOverview() };
 }
 
 // ---------- Trainings ----------
@@ -333,6 +386,10 @@ function writeTurnierExtras_(sheet, row, t) {
     const colUrl = ensureColumn_(sheet, 'Ausschreibung_URL');
     sheet.getRange(row, colUrl).setValue(t.ausschreibungUrl || '');
   }
+  if (t.meldeschluss !== undefined) {
+    const colMs = ensureColumn_(sheet, 'Meldeschluss');
+    sheet.getRange(row, colMs).setValue(normDate_(t.meldeschluss) || '');
+  }
   if (t.disziplinen !== undefined) {
     const colDisz = ensureColumn_(sheet, 'Disziplinen');
     const val = Array.isArray(t.disziplinen) ? t.disziplinen.join(', ') : String(t.disziplinen || '');
@@ -370,16 +427,64 @@ function adminSaveTurnier(t) {
   return adminGetOverview();
 }
 
+function getAvailableGeminiModels_(key) {
+  const cache = CacheService.getScriptCache();
+  const cached = cache.get('gemini_flash_models_v1');
+  if (cached) {
+    try {
+      const parsed = JSON.parse(cached);
+      if (Array.isArray(parsed) && parsed.length > 0) return parsed;
+    } catch (e) {
+      // ignore
+    }
+  }
+
+  const listUrl =
+    'https://generativelanguage.googleapis.com/v1beta/models?key=' + encodeURIComponent(key);
+  const resp = UrlFetchApp.fetch(listUrl, { muteHttpExceptions: true });
+  if (resp.getResponseCode() < 400) {
+    const json = JSON.parse(resp.getContentText());
+    const models = (json.models || [])
+      .filter(function (m) {
+        const methods = m.supportedGenerationMethods || [];
+        const name = String(m.name || '').toLowerCase();
+        return (
+          methods.indexOf('generateContent') !== -1 &&
+          name.indexOf('gemini') !== -1 &&
+          name.indexOf('flash') !== -1 &&
+          name.indexOf('tts') === -1 &&
+          name.indexOf('image') === -1 &&
+          name.indexOf('audio') === -1 &&
+          name.indexOf('live') === -1 &&
+          name.indexOf('embedding') === -1
+        );
+      })
+      .map(function (m) {
+        return String(m.name).replace(/^models\//, '');
+      })
+      .sort()
+      .reverse();
+
+    if (models.length > 0) {
+      cache.put('gemini_flash_models_v1', JSON.stringify(models), 3600);
+      return models;
+    }
+  }
+  return ['gemini-2.5-flash', 'gemini-flash-latest'];
+}
+
 function callGeminiWithFile_(apiKey, prompt, mimeType, base64Data) {
   const key = String(apiKey || '').trim();
-  const models = ['gemini-2.5-flash', 'gemini-2.0-flash', 'gemini-flash-latest'];
+  const models = getAvailableGeminiModels_(key);
   let lastCode = 0;
   let lastBody = '';
+  let lastModel = '';
 
   for (let i = 0; i < models.length; i++) {
+    lastModel = models[i];
     const url =
       'https://generativelanguage.googleapis.com/v1beta/models/' +
-      models[i] +
+      lastModel +
       ':generateContent?key=' +
       encodeURIComponent(key);
 
@@ -412,9 +517,14 @@ function callGeminiWithFile_(apiKey, prompt, mimeType, base64Data) {
           json.candidates[0].content.parts[0] &&
           json.candidates[0].content.parts[0].text) ||
         '';
-      return { ok: true, text: text.replace(/^```json\s*/i, '').replace(/```\s*$/i, '').trim() };
+      return {
+        ok: true,
+        model: lastModel,
+        text: text.replace(/^```json\s*/i, '').replace(/```\s*$/i, '').trim(),
+      };
     }
-    if (lastCode !== 404) break;
+    if (lastCode !== 404 && lastCode !== 503 && lastCode !== 429) break;
+    if (lastCode === 503 || lastCode === 429) Utilities.sleep(1000);
   }
 
   let detail = '';
@@ -427,7 +537,7 @@ function callGeminiWithFile_(apiKey, prompt, mimeType, base64Data) {
   return {
     ok: false,
     code: lastCode,
-    error: 'HTTP ' + lastCode + (detail ? ': ' + detail : ''),
+    error: lastModel + ' HTTP ' + lastCode + (detail ? ': ' + detail : ''),
   };
 }
 
@@ -472,14 +582,15 @@ function adminAnalyzeAusschreibung(base64Data, mimeType, fileName) {
     '  "sportart": "THS" oder "RO",',
     '  "datum": "YYYY-MM-DD" (Startdatum),',
     '  "datumBis": "YYYY-MM-DD" (oder "" falls eintägig),',
+    '  "meldeschluss": "YYYY-MM-DD" (Meldeschluss falls angegeben, sonst ""),',
     '  "verein": "Ausrichtender Verein",',
     '  "name": "Turniername",',
     '  "richter": "Leistungsrichter (kommagetrennt falls mehrere)",',
     '  "kg": "Kreisgruppen-Nummer falls angegeben, sonst \\"\\"",',
     '  "disziplinen": ["Liste der angebotenen Disziplinen/Klassen"]',
     '}',
-    'Verwende bei THS exakt diese Bezeichnungen (nur die wirklich angebotenen):',
-    'VK 1, VK 2, VK 3, DK, SVK, HL, CSC Einzel, CSC Team, Shorty, GL 1000m, GL 2000m, GL 5000m.',
+    'Verwende bei THS exakt diese Bezeichnungen (nur die wirklich angebotenen; Begleithundeprüfung/BH/VT als "BH"):',
+    'BH, Sachkunde, Vorprüfung, VK 1, VK 2, VK 3, DK, SVK, HL, CSC Einzel, CSC Team, Shorty, GL 1000m, GL 2000m, GL 5000m, Bikejöring, Dogscooter.',
     'Verwende bei RO exakt diese Bezeichnungen (nur die wirklich angebotenen):',
     'Beginner, Klasse 1, Klasse 2, Klasse 3, Senioren.',
   ].join('\n');
@@ -554,15 +665,21 @@ function adminExtractTermineFromPdf(base64Data, mimeType, fileName) {
     '    "typ": "Turnier" oder "Training",',
     '    "datum": "YYYY-MM-DD",',
     '    "datumBis": "YYYY-MM-DD" (oder ""),',
+    '    "meldeschluss": "YYYY-MM-DD" (Meldeschluss falls angegeben, sonst ""),',
     '    "uhrzeit": "HH:MM" (oder ""),',
     '    "ende": "HH:MM" (oder ""),',
     '    "sportart": "THS", "RO" oder "Alle",',
     '    "titel": "Turniername oder Trainingsthema",',
     '    "ort": "Ausrichtender Verein oder Ort",',
     '    "person": "Leistungsrichter oder Trainer",',
-    '    "kg": "Kreisgruppen-Nr falls vorhanden, sonst \\"\\""',
+    '    "kg": "Kreisgruppen-Nr falls vorhanden, sonst \\"\\"",',
+    '    "disziplinen": ["Liste der angebotenen Disziplinen/Klassen (leer bei Training)"]',
     '  }',
     ']',
+    'Verwende bei THS exakt diese Bezeichnungen (nur die wirklich angebotenen):',
+    'BH, Sachkunde, Vorprüfung, VK 1, VK 2, VK 3, DK, SVK, HL, CSC Einzel, CSC Team, Shorty, GL 1000m, GL 2000m, GL 5000m, Bikejöring, Dogscooter.',
+    'Verwende bei RO exakt diese Bezeichnungen (nur die wirklich angebotenen):',
+    'Beginner, Klasse 1, Klasse 2, Klasse 3, Senioren.',
   ].join('\n');
 
   const res = callGeminiWithFile_(apiKey, prompt, mimeType, base64Data);
@@ -570,8 +687,33 @@ function adminExtractTermineFromPdf(base64Data, mimeType, fileName) {
     throw new Error('Gemini-PDF-Import fehlgeschlagen (' + res.error + ').');
   }
 
+  // PDF optional auch in Drive speichern, damit der Link direkt am Turnier hängt
+  let ausschreibungUrl = '';
+  try {
+    const folderName = 'Hundesport_Ausschreibungen';
+    const folders = DriveApp.getFoldersByName(folderName);
+    const folder = folders.hasNext() ? folders.next() : DriveApp.createFolder(folderName);
+    const bytes = Utilities.base64Decode(base64Data);
+    const blob = Utilities.newBlob(bytes, mimeType || 'application/pdf', fileName || 'Ausschreibung.pdf');
+    const file = folder.createFile(blob);
+    try {
+      file.setSharing(DriveApp.Access.ANYONE_WITH_LINK, DriveApp.Permission.VIEW);
+    } catch (e) {
+      // ignore
+    }
+    ausschreibungUrl = file.getUrl();
+  } catch (e) {
+    // Drive optional
+  }
+
   const parsed = JSON.parse(res.text || '[]');
-  const items = Array.isArray(parsed) ? parsed : [parsed];
+  const rawItems = Array.isArray(parsed) ? parsed : [parsed];
+  const items = rawItems.map(function (it) {
+    if (String(it.typ || '').toLowerCase() !== 'training' && ausschreibungUrl && !it.ausschreibungUrl) {
+      it.ausschreibungUrl = ausschreibungUrl;
+    }
+    return it;
+  });
 
   return {
     items: items,
@@ -626,6 +768,9 @@ function adminImportTermine(items) {
         kg: it.kg || '',
         name: it.titel || '',
         richter: it.person || '',
+        meldeschluss: it.meldeschluss || undefined,
+        disziplinen: Array.isArray(it.disziplinen) ? it.disziplinen : it.disziplinen ? String(it.disziplinen).split(',').map((s) => s.trim()).filter(Boolean) : undefined,
+        ausschreibungUrl: it.ausschreibungUrl || undefined,
       });
       createdTurniere++;
     } else {

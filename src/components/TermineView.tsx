@@ -105,6 +105,7 @@ export function TermineView({
 
   // Turnier Form State
   const [tuDatum, setTuDatum] = useState(() => new Date().toISOString().slice(0, 10));
+  const [tuDatumBis, setTuDatumBis] = useState('');
   const [tuMeldeschluss, setTuMeldeschluss] = useState('');
   const [tuSportart, setTuSportart] = useState<'THS' | 'RO'>('THS');
   const [tuVerein, setTuVerein] = useState('');
@@ -151,7 +152,12 @@ export function TermineView({
     }
 
     return items
-      .filter((entry) => zeitFilter === 'alle' || entry.datum >= todayIso)
+      .filter((entry) => {
+        if (zeitFilter === 'alle') return true;
+        const endDatum =
+          entry.kind === 'turnier' && entry.item.datumBis ? entry.item.datumBis : entry.datum;
+        return endDatum >= todayIso;
+      })
       .sort((a, b) => a.datum.localeCompare(b.datum));
   }, [data.trainings, data.turniere, typFilter, sportFilter, zeitFilter, todayIso]);
 
@@ -181,6 +187,7 @@ export function TermineView({
     try {
       await onCreateTurnier({
         datum: tuDatum,
+        datumBis: tuDatumBis && tuDatumBis > tuDatum ? tuDatumBis : undefined,
         meldeschluss: tuMeldeschluss || undefined,
         sportart: tuSportart,
         verein: tuVerein,
@@ -190,6 +197,7 @@ export function TermineView({
       setTuVerein('');
       setTuName('');
       setTuRichter('');
+      setTuDatumBis('');
       setTuMeldeschluss('');
       setShowCreateModal(null);
     } finally {
@@ -592,7 +600,10 @@ export function TermineView({
 
             // Turnier Card
             const tu = entry.item;
-            const isPast = tu.datum < todayIso;
+            const endDatum = tu.datumBis && tu.datumBis > tu.datum ? tu.datumBis : tu.datum;
+            const isPast = endDatum < todayIso;
+            const isMultiDay = Boolean(tu.datumBis && tu.datumBis > tu.datum);
+            const dBis = isMultiDay ? formatDatumDE(tu.datumBis!) : null;
             const meldungen = data.meldungen.filter(
               (m) =>
                 m.turnierId === tu.id ||
@@ -633,6 +644,11 @@ export function TermineView({
                         Turnier · {tu.sportart}
                       </span>
                       {tu.kg && <span className="text-xs text-slate-400">KG {tu.kg}</span>}
+                      {isMultiDay && dBis && (
+                        <span className="rounded-md bg-teal-50 px-2 py-0.5 text-[11px] font-semibold text-teal-800">
+                          bis {dBis.wochentag} {dBis.tag}. {dBis.monat}
+                        </span>
+                      )}
                       {isPast && (
                         <span className="rounded-md bg-slate-200 px-2 py-0.5 text-[11px] font-semibold text-slate-600">
                           Abgeschlossen
@@ -897,7 +913,7 @@ export function TermineView({
             <div className="mt-4 space-y-3">
               <div className="grid grid-cols-2 gap-3">
                 <label className="block text-xs font-medium text-slate-600">
-                  Datum
+                  Datum (Start)
                   <input
                     type="date"
                     required
@@ -907,17 +923,27 @@ export function TermineView({
                   />
                 </label>
                 <label className="block text-xs font-medium text-slate-600">
-                  Sportart
-                  <select
-                    value={tuSportart}
-                    onChange={(e) => setTuSportart(e.target.value as 'THS' | 'RO')}
+                  Datum bis (optional)
+                  <input
+                    type="date"
+                    min={tuDatum}
+                    value={tuDatumBis}
+                    onChange={(e) => setTuDatumBis(e.target.value)}
                     className="mt-1 w-full rounded-xl border border-slate-200 px-3 py-2 text-sm text-slate-900"
-                  >
-                    <option value="THS">THS</option>
-                    <option value="RO">Rally Obedience (RO)</option>
-                  </select>
+                  />
                 </label>
               </div>
+              <label className="block text-xs font-medium text-slate-600">
+                Sportart
+                <select
+                  value={tuSportart}
+                  onChange={(e) => setTuSportart(e.target.value as 'THS' | 'RO')}
+                  className="mt-1 w-full rounded-xl border border-slate-200 px-3 py-2 text-sm text-slate-900"
+                >
+                  <option value="THS">THS</option>
+                  <option value="RO">Rally Obedience (RO)</option>
+                </select>
+              </label>
 
               <label className="block text-xs font-medium text-slate-600">
                 Ausrichtender Verein / Ort

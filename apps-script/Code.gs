@@ -74,8 +74,10 @@ function doPost(e) {
         return jsonResponse({ ok: true, data: saveParcours(payload) });
       case 'googleLogin':
         return jsonResponse({ ok: true, data: handleGoogleLogin_(body.idToken) });
+      case 'tokenLogin':
+        return jsonResponse({ ok: true, data: handleTokenLogin_(body.loginToken) });
       case 'saveUserSettings':
-        return jsonResponse({ ok: true, data: saveUserSettings_(body.idToken, payload) });
+        return jsonResponse({ ok: true, data: saveUserSettings_(body.idToken, payload, body.loginToken) });
       default:
         return jsonResponse({ ok: false, error: 'Unbekannte POST-Aktion: ' + action });
     }
@@ -396,8 +398,18 @@ function saveParcours(p) {
 // ---------- Google Sign-In & Benutzerverwaltung ----------
 
 const BENUTZER_HEADERS = [
-  'Email', 'Name', 'Rolle', 'Hunde', 'StandardHund', 'StandardSportart', 'StandardThsDisziplin', 'StandardRoKlasse', 'StartTab', 'LetzterLogin',
+  'Email', 'Name', 'Rolle', 'Hunde', 'StandardHund', 'StandardSportart', 'StandardThsDisziplin', 'StandardRoKlasse', 'StartTab', 'LetzterLogin', 'LoginToken',
 ];
+
+function ensureBenutzerTokenHeader_(sheet) {
+  if (sheet.getLastColumn() < 11 || String(sheet.getRange(1, 11).getDisplayValue()).trim() !== 'LoginToken') {
+    sheet.getRange(1, 11).setValue('LoginToken').setFontWeight('bold');
+  }
+}
+
+function generateLoginToken_() {
+  return (Utilities.getUuid() + Utilities.getUuid()).replace(/-/g, '').slice(0, 24);
+}
 
 function verifyGoogleToken_(idToken) {
   if (!idToken) throw new Error('Kein Google ID-Token übergeben.');
@@ -488,14 +500,59 @@ function handleGoogleLogin_(idToken) {
   };
 }
 
-function saveUserSettings_(idToken, s) {
-  const gUser = verifyGoogleToken_(idToken);
+function handleTokenLogin_(loginToken) {
+  const token = String(loginToken || '').trim();
+  if (!token) throw new Error('Kein Login-Token übergeben.');
   const sheet = getOrCreateSheet(SHEETS.BENUTZER, BENUTZER_HEADERS);
+  ensureBenutzerTokenHeader_(sheet);
+  const values = sheet.getDataRange().getDisplayValues();
+  const now = Utilities.formatDate(new Date(), Session.getScriptTimeZone(), 'dd.MM.yyyy HH:mm:ss');
+
+  for (let i = 1; i < values.length; i++) {
+    const row = values[i];
+    if (String(row[10] || '').trim() === token) {
+      sheet.getRange(i + 1, 10).setValue(now);
+      const hunde = String(row[3] || 'Mein Hund')
+        .split(',')
+        .map((s) => s.trim())
+        .filter(Boolean);
+      return {
+        email: String(row[0] || '').trim().toLowerCase() || ('qr-' + token.slice(0, 8) + '@verein.local'),
+        name: row[1] || 'Mitglied',
+        role: String(row[2] || '').toLowerCase() === 'admin' ? 'admin' : 'member',
+        picture: '',
+        settings: {
+          hunde: hunde.length ? hunde : ['Mein Hund'],
+          standardHund: row[4] || hunde[0] || 'Mein Hund',
+          standardSportart: row[5] || 'Alle',
+          standardThsDisziplin: row[6] || 'VK 1',
+          standardRoKlasse: row[7] || 'Klasse 1',
+          startTab: row[8] || 'termine',
+        },
+      };
+    }
+  }
+  throw new Error('Ungültiger oder abgelaufener QR-Login-Code.');
+}
+
+function saveUserSettings_(idToken, s, loginToken) {
+  const sheet = getOrCreateSheet(SHEETS.BENUTZER, BENUTZER_HEADERS);
+  ensureBenutzerTokenHeader_(sheet);
   const values = sheet.getDataRange().getDisplayValues();
   const hundeStr = Array.isArray(s.hunde) ? s.hunde.join(', ') : String(s.hunde || 'Mein Hund');
 
+  let matchEmail = '';
+  const matchToken = String(loginToken || '').trim();
+  if (idToken) {
+    matchEmail = verifyGoogleToken_(idToken).email;
+  } else if (!matchToken) {
+    throw new Error('Keine gültige Anmeldung (Google-Token oder Login-Token) übergeben.');
+  }
+
   for (let i = 1; i < values.length; i++) {
-    if (String(values[i][0] || '').trim().toLowerCase() === gUser.email) {
+    const rowEmail = String(values[i][0] || '').trim().toLowerCase();
+    const rowToken = String(values[i][10] || '').trim();
+    if ((matchEmail && rowEmail === matchEmail) || (matchToken && rowToken === matchToken)) {
       if (s.name && String(s.name).trim()) {
         sheet.getRange(i + 1, 2).setValue(String(s.name).trim());
       }
