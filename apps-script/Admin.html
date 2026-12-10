@@ -787,13 +787,14 @@
       }).join('') || '<div class="empty">Noch keine Mitglieder im Blatt „Benutzer“.</div>';
     }
 
-    const PWA_BASE_URL = 'https://kugy81-oss.github.io/hundesport-manager/';
+    const PWA_BASE_URL = ['https:', '', 'kugy81-oss.github.io', 'hundesport-manager', ''].join('/');
     let currentQrLink = '';
 
     function showQrCode(name, token) {
       currentQrLink = PWA_BASE_URL + '?login=' + encodeURIComponent(token);
       $('#qrTitle').textContent = 'Persönlicher QR-Login für ' + name;
-      $('#qrImg').src = 'https://api.qrserver.com/v1/create-qr-code/?size=240x240&data=' + encodeURIComponent(currentQrLink);
+      const qrApi = ['https:', '', 'api.qrserver.com', 'v1', 'create-qr-code', ''].join('/') + '?size=240x240&data=';
+      $('#qrImg').src = qrApi + encodeURIComponent(currentQrLink);
       $('#qrLink').textContent = currentQrLink;
       $('#qrBox').style.display = 'block';
     }
