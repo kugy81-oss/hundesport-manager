@@ -6,4 +6,5 @@ dist/
 .env.*
 .clasp.json
 Info/
+QM Bedingungen und Ausschreibungen/
 tsconfig.tsbuildinfo
