@@ -110,6 +110,7 @@
       <button data-tab="trainings">Trainings</button>
       <button data-tab="turniere">Turniere & Meldungen</button>
       <button data-tab="import">Import</button>
+      <button data-tab="freigabe" id="tabBtnFreigabe">📥 Freigabe</button>
       <button data-tab="users">Mitglieder & QR</button>
     </nav>
     <button class="btn sec sm" data-action="reload">↻ Aktualisieren</button>
@@ -237,19 +238,28 @@
         </div>
 
         <div class="card">
-          <div class="toolbar">
-            <h2 style="margin:0">Turniere</h2>
-            <div class="left">
-              <select id="tuFilterSport">
-                <option value="">THS & RO</option>
-                <option value="THS">Nur THS</option>
-                <option value="RO">Nur RO</option>
-              </select>
-              <label><input type="checkbox" id="tuOnlyMeldungen"> Nur mit Meldungen</label>
-              <label><input type="checkbox" id="tuShowPast"> Vergangene</label>
+          <div id="tuDocPreview" style="display:none">
+            <div class="toolbar">
+              <h2 style="margin:0" id="tuDocTitle">📄 Ausschreibung-Vorschau</h2>
+              <button type="button" class="btn sec sm" data-action="tu-preview-close">✕ Zurück zur Turnierliste</button>
             </div>
+            <div id="tuDocBody"></div>
           </div>
-          <div id="tuList"></div>
+          <div id="tuListWrap">
+            <div class="toolbar">
+              <h2 style="margin:0">Turniere</h2>
+              <div class="left">
+                <select id="tuFilterSport">
+                  <option value="">THS & RO</option>
+                  <option value="THS">Nur THS</option>
+                  <option value="RO">Nur RO</option>
+                </select>
+                <label><input type="checkbox" id="tuOnlyMeldungen"> Nur mit Meldungen</label>
+                <label><input type="checkbox" id="tuShowPast"> Vergangene</label>
+              </div>
+            </div>
+            <div id="tuList"></div>
+          </div>
         </div>
       </div>
     </section>
@@ -291,12 +301,43 @@
         </div>
 
         <div class="card">
+          <div id="imDocPreview" style="display:none; margin-bottom:14px">
+            <div class="toolbar">
+              <h2 style="margin:0" id="imDocTitle">📄 PDF-Vorschau</h2>
+              <button type="button" class="btn sec sm" data-action="im-preview-close">✕ Ausblenden</button>
+            </div>
+            <div id="imDocBody"></div>
+          </div>
           <div class="toolbar">
             <h2 style="margin:0">Vorschau</h2>
             <button class="btn" id="imSubmit" data-action="im-submit" disabled>Importieren</button>
           </div>
           <div id="imPreview"><div class="empty">Noch keine Daten eingelesen.</div></div>
         </div>
+      </div>
+    </section>
+
+    <!-- FREIGABE (Drive & E-Mail Posteingang) -->
+    <section class="panel" id="panel-freigabe">
+      <div class="card" style="margin-bottom:16px;">
+        <div class="toolbar" style="margin-bottom:8px;">
+          <div>
+            <h2 style="margin:0">📥 Autonomer Posteingang (Drive &amp; E-Mail)</h2>
+            <p class="hint" style="margin:4px 0 0;">
+              <strong>Drive-Ordner:</strong> <code>Hundesport_Eingang</code> &nbsp;·&nbsp;
+              <strong>E-Mail:</strong> <code>marco.spuhler+turnier@hsv-lichtenfels.de</code> (oder Label <code>Hundesport-Eingang</code>)
+            </p>
+          </div>
+          <div class="left">
+            <button class="btn sec sm" data-action="inbox-run">↻ Jetzt prüfen</button>
+            <button class="btn sm" id="inboxTriggerBtn" data-action="inbox-trigger">⏰ 15-Min-Automatik aktivieren</button>
+          </div>
+        </div>
+      </div>
+
+      <div class="card">
+        <h2>Wartet auf Freigabe</h2>
+        <div id="freigabeList"><div class="empty">Keine offenen Vorschläge.</div></div>
       </div>
     </section>
 
@@ -586,6 +627,53 @@
       }).join('') || '<div class="empty">Keine Turniere gefunden.</div>';
     }
 
+    function renderFreigabe() {
+      const list = (state.data && state.data.vorschlaege) || [];
+      const active = Boolean(state.data && state.data.inboxTriggerActive);
+      const tabBtn = $('#tabBtnFreigabe');
+      if (tabBtn) tabBtn.textContent = list.length ? '📥 Freigabe (' + list.length + ')' : '📥 Freigabe';
+      const trigBtn = $('#inboxTriggerBtn');
+      if (trigBtn) {
+        trigBtn.textContent = active ? '✓ 15-Min-Automatik aktiv (stoppen)' : '⏰ 15-Min-Automatik aktivieren';
+        trigBtn.className = active ? 'btn sec sm' : 'btn sm';
+      }
+      $('#freigabeList').innerHTML = list.map((v) => `
+        <div class="list-item" data-vrow="${v.row}">
+          <div class="li-head">
+            <div>
+              <div class="li-title">${esc(v.titel || v.ort || 'Neuer Termin')}
+                <span class="badge b-grey">${esc(v.quelle)}</span>
+              </div>
+              <div class="li-meta">
+                ${v.dateiUrl ? `<a href="${esc(v.dateiUrl)}" target="_blank" rel="noopener" style="color:var(--teal);font-weight:700;">📄 Original-PDF öffnen</a> · ` : ''}
+                Erkannt am ${esc(v.erstelltAm)}
+              </div>
+            </div>
+            <div class="li-actions">
+              <button class="btn sm" data-action="v-approve" data-row="${v.row}">✓ Freigeben</button>
+              <button class="btn danger sm" data-action="v-reject" data-row="${v.row}">✗ Verwerfen</button>
+            </div>
+          </div>
+          <div class="row2" style="margin-top:10px;">
+            <label>Typ
+              <select class="vf-typ"><option ${v.typ === 'Turnier' ? 'selected' : ''}>Turnier</option><option ${v.typ === 'Training' ? 'selected' : ''}>Training</option></select>
+            </label>
+            <label>Sportart
+              <select class="vf-sport"><option value="THS" ${v.sportart === 'THS' ? 'selected' : ''}>THS</option><option value="RO" ${v.sportart === 'RO' ? 'selected' : ''}>RO</option><option value="Alle" ${v.sportart === 'Alle' ? 'selected' : ''}>Alle</option></select>
+            </label>
+          </div>
+          <div class="row2">
+            <label>Datum<input type="date" class="vf-datum" value="${esc(v.datum)}"></label>
+            <label>Ort / Verein<input type="text" class="vf-ort" value="${esc(v.ort)}"></label>
+          </div>
+          <div class="row2">
+            <label>Turniername / Thema<input type="text" class="vf-titel" value="${esc(v.titel)}"></label>
+            <label>Richter / Trainer<input type="text" class="vf-person" value="${esc(v.person)}"></label>
+          </div>
+        </div>
+      `).join('') || '<div class="empty">Aktuell warten keine Termine auf Freigabe. Wirf einfach ein PDF in <code>Hundesport_Eingang</code> oder leite eine Mail an <code>+turnier</code> weiter!</div>';
+    }
+
     function renderUsers() {
       const list = (state.data && state.data.benutzer) || [];
       $('#usList').innerHTML = list.map((u) => {
@@ -626,6 +714,7 @@
       renderOverview();
       renderTrainings();
       renderTurniere();
+      renderFreigabe();
       renderUsers();
     }
 
@@ -717,6 +806,57 @@
       ).join('');
     }
 
+    let tuPreviewBlobUrl = null;
+    let imPreviewBlobUrl = null;
+
+    function drivePreviewUrl(url) {
+      const m = String(url || '').match(/\/d\/([a-zA-Z0-9_-]+)/);
+      return m ? 'https://drive.google.com/file/d/' + m[1] + '/preview' : '';
+    }
+
+    function showDocPreview(target, file, driveUrl) {
+      const isTu = target === 'tu';
+      const isPdf = file && (file.type === 'application/pdf' || file.name.toLowerCase().endsWith('.pdf'));
+      let bodyHtml = '';
+
+      if (isPdf) {
+        const previewSrc = drivePreviewUrl(driveUrl);
+        if (previewSrc) {
+          bodyHtml = `<div style="margin-bottom:8px;text-align:right"><a href="${esc(driveUrl)}" target="_blank" rel="noopener" class="btn sec sm" style="text-decoration:none">↗ In neuem Tab öffnen</a></div>` +
+            `<iframe src="${esc(previewSrc)}" style="width:100%;height:680px;border:1px solid var(--slate-200);border-radius:12px;background:#fff" allow="autoplay"></iframe>`;
+        } else {
+          bodyHtml = `<div class="empty" style="padding:40px 16px">⏳ PDF wird in Google Drive geladen &amp; per Gemini ausgelesen…<br><span class="hint">Die Vorschau erscheint automatisch, sobald der Upload abgeschlossen ist.</span></div>`;
+        }
+      } else if (file) {
+        const oldUrl = isTu ? tuPreviewBlobUrl : imPreviewBlobUrl;
+        if (oldUrl) URL.revokeObjectURL(oldUrl);
+        const blobUrl = URL.createObjectURL(file);
+        if (isTu) tuPreviewBlobUrl = blobUrl;
+        else imPreviewBlobUrl = blobUrl;
+        bodyHtml = `<img src="${blobUrl}" alt="Ausschreibung" style="max-width:100%;max-height:680px;border-radius:12px;border:1px solid var(--slate-200);display:block;margin:0 auto">`;
+      }
+
+      if (isTu) {
+        $('#tuDocTitle').textContent = '📄 Vorschau: ' + (file ? file.name : 'Ausschreibung');
+        $('#tuDocBody').innerHTML = bodyHtml;
+        $('#tuDocPreview').style.display = 'block';
+        $('#tuListWrap').style.display = 'none';
+      } else {
+        $('#imDocTitle').textContent = '📄 PDF-Vorschau: ' + (file ? file.name : 'PDF');
+        $('#imDocBody').innerHTML = bodyHtml;
+        $('#imDocPreview').style.display = 'block';
+      }
+    }
+
+    function closeDocPreview(target) {
+      if (target === 'tu') {
+        $('#tuDocPreview').style.display = 'none';
+        $('#tuListWrap').style.display = '';
+      } else {
+        $('#imDocPreview').style.display = 'none';
+      }
+    }
+
     function resetTurnierForm() {
       state.editTurnier = null;
       $('#tuTitle').textContent = 'Turnier anlegen';
@@ -726,6 +866,7 @@
       ['#tuDatum', '#tuDatumBis', '#tuMeldeschluss', '#tuVerein', '#tuName', '#tuRichter', '#tuKg', '#tuUrl', '#tuFile'].forEach((s) => ($(s).value = ''));
       $('#tuOcrStatus').textContent = 'Erkennt Datum, Verein, Richter und angebotene Disziplinen automatisch.';
       renderTurnierDisziplinen([]);
+      closeDocPreview('tu');
     }
 
     async function submitTurnier() {
@@ -775,6 +916,7 @@
 
     function handleAusschreibungUpload(file) {
       if (!file) return;
+      showDocPreview('tu', file);
       $('#tuOcrStatus').textContent = 'Lade hoch & lese Ausschreibung aus…';
       const reader = new FileReader();
       reader.onload = async () => {
@@ -786,7 +928,10 @@
           $('#tuOcrStatus').textContent = 'Fehler beim Auslesen.';
           return;
         }
-        if (res.ausschreibungUrl) $('#tuUrl').value = res.ausschreibungUrl;
+        if (res.ausschreibungUrl) {
+          $('#tuUrl').value = res.ausschreibungUrl;
+          showDocPreview('tu', file, res.ausschreibungUrl);
+        }
         $('#tuOcrStatus').textContent = res.note || 'Fertig.';
         if (res.parsed) {
           const p = res.parsed;
@@ -1047,6 +1192,8 @@
       }
       if (a === 'tu-submit') return submitTurnier();
       if (a === 'tu-cancel') return resetTurnierForm();
+      if (a === 'tu-preview-close') return closeDocPreview('tu');
+      if (a === 'im-preview-close') return closeDocPreview('im');
       if (a === 'tu-edit') return editTurnier(el.dataset.key);
       if (a === 'tu-abgesagt') {
         const t = findTurnier(el.dataset.key);
@@ -1112,6 +1259,39 @@
         return;
       }
       if (a === 'qr-close') { $('#qrBox').style.display = 'none'; return; }
+      if (a === 'inbox-run') {
+        return act('adminRunAutoInbox', [], (r) =>
+          `Geprüft: ${r.driveFiles || 0} Drive-Datei(en), ${r.mailThreads || 0} E-Mail(s) → ${r.proposals || 0} Vorschlag/Vorschläge.`);
+      }
+      if (a === 'inbox-trigger') {
+        const next = !(state.data && state.data.inboxTriggerActive);
+        return act('adminToggleInboxTrigger', [next], next ? '15-Minuten-Automatik aktiviert!' : 'Automatik gestoppt.');
+      }
+      if (a === 'v-approve') {
+        const row = Number(el.dataset.row);
+        const card = el.closest('[data-vrow]');
+        const v = (state.data.vorschlaege || []).find((x) => x.row === row) || {};
+        const edited = {
+          typ: card.querySelector('.vf-typ').value,
+          sportart: card.querySelector('.vf-sport').value,
+          datum: card.querySelector('.vf-datum').value,
+          datumBis: v.datumBis || '',
+          uhrzeit: v.uhrzeit || '',
+          ende: v.ende || '',
+          ort: card.querySelector('.vf-ort').value.trim(),
+          titel: card.querySelector('.vf-titel').value.trim(),
+          person: card.querySelector('.vf-person').value.trim(),
+          kg: v.kg || '',
+          meldeschluss: v.meldeschluss || '',
+          disziplinen: v.disziplinen ? v.disziplinen.split(',').map((s) => s.trim()).filter(Boolean) : [],
+          ausschreibungUrl: v.dateiUrl || '',
+        };
+        return act('adminApproveVorschlag', [row, edited], 'Termin freigegeben & übernommen!');
+      }
+      if (a === 'v-reject') {
+        const row = Number(el.dataset.row);
+        return act('adminRejectVorschlag', [row], 'Vorschlag verworfen.');
+      }
     });
 
     document.addEventListener('change', (e) => {
@@ -1129,6 +1309,7 @@
         const file = el.files[0];
         const isPdf = file.type === 'application/pdf' || file.name.toLowerCase().endsWith('.pdf');
         if (isPdf) {
+          showDocPreview('im', file);
           const reader = new FileReader();
           reader.onload = async () => {
             const dataUrl = String(reader.result || '');
@@ -1136,6 +1317,8 @@
             const res = await act('adminExtractTermineFromPdf', [base64, 'application/pdf', file.name],
               (r) => (r && r.note) || 'PDF ausgelesen.');
             if (res && Array.isArray(res.items)) {
+              const firstUrl = res.items.find((x) => x.ausschreibungUrl)?.ausschreibungUrl || '';
+              if (firstUrl) showDocPreview('im', file, firstUrl);
               const defSport = $('#imDefSport').value;
               state.preview = res.items.map((it) => ({
                 typ: it.typ === 'Training' ? 'Training' : 'Turnier',

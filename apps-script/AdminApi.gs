@@ -223,6 +223,8 @@ function adminGetOverview() {
     turniere: readTurniere_(),
     meldungen: readMeldungen_(),
     benutzer: readBenutzer_(),
+    vorschlaege: readVorschlaege_(),
+    inboxTriggerActive: isInboxTriggerActive_(),
   };
 }
 
@@ -807,4 +809,198 @@ function adminImportTermine(items) {
     errors: errors,
     overview: adminGetOverview(),
   };
+}
+
+
+// ---------- Autonomer Drive- & E-Mail-Posteingang (Freigabe-Warteschlange) ----------
+
+const SHEET_VORSCHLAEGE = 'Import_Vorschlaege';
+const VORSCHLAEGE_HEADERS = [
+  'ID', 'Quelle', 'Status', 'Typ', 'Datum', 'DatumBis', 'Uhrzeit', 'Ende',
+  'Sportart', 'Titel', 'Ort', 'Person', 'KG', 'Meldeschluss', 'Disziplinen', 'DateiUrl', 'ErstelltAm',
+];
+
+function getVorschlaegeSheet_() {
+  return getOrCreateSheet(SHEET_VORSCHLAEGE, VORSCHLAEGE_HEADERS);
+}
+
+function readVorschlaege_() {
+  getVorschlaegeSheet_();
+  return readSheetObjects(SHEET_VORSCHLAEGE)
+    .map((r) => ({
+      row: r._row,
+      id: r.ID || '',
+      quelle: r.Quelle || '',
+      status: r.Status || 'Offen',
+      typ: r.Typ || 'Turnier',
+      datum: normDate_(r.Datum),
+      datumBis: normDate_(r.DatumBis),
+      uhrzeit: normTime_(r.Uhrzeit),
+      ende: normTime_(r.Ende),
+      sportart: normSportart_(r.Sportart),
+      titel: r.Titel || '',
+      ort: r.Ort || '',
+      person: r.Person || '',
+      kg: r.KG || '',
+      meldeschluss: normDate_(r.Meldeschluss),
+      disziplinen: r.Disziplinen || '',
+      dateiUrl: r.DateiUrl || '',
+      erstelltAm: r.ErstelltAm || '',
+    }))
+    .filter((v) => v.status === 'Offen');
+}
+
+function isInboxTriggerActive_() {
+  try {
+    return ScriptApp.getProjectTriggers().some((t) => t.getHandlerFunction() === 'processAutoInbox');
+  } catch (e) {
+    return false;
+  }
+}
+
+function appendVorschlaege_(quelle, items, fallbackUrl) {
+  const sheet = getVorschlaegeSheet_();
+  const now = nowStr_();
+  let added = 0;
+  (items || []).forEach((it) => {
+    const diszStr = Array.isArray(it.disziplinen) ? it.disziplinen.join(', ') : String(it.disziplinen || '');
+    sheet.appendRow([
+      'IMP-' + Utilities.getUuid().slice(0, 8).toUpperCase(),
+      quelle,
+      'Offen',
+      String(it.typ || '').toLowerCase() === 'training' ? 'Training' : 'Turnier',
+      normDate_(it.datum || ''),
+      normDate_(it.datumBis || ''),
+      normTime_(it.uhrzeit || ''),
+      normTime_(it.ende || ''),
+      normSportart_(it.sportart || 'THS'),
+      it.titel || '',
+      it.ort || '',
+      it.person || '',
+      it.kg || '',
+      normDate_(it.meldeschluss || ''),
+      diszStr,
+      it.ausschreibungUrl || fallbackUrl || '',
+      now,
+    ]);
+    added++;
+  });
+  return added;
+}
+
+function getOrCreateFolderByName_(name) {
+  const it = DriveApp.getFoldersByName(name);
+  return it.hasNext() ? it.next() : DriveApp.createFolder(name);
+}
+
+/**
+ * Autonomer Hintergrund-Job (alle 15 Min. per Trigger oder manuell über Admin):
+ * 1) Scannt Drive-Ordner "Hundesport_Eingang" nach PDFs/Bildern
+ * 2) Scannt Gmail nach "(to:+turnier OR label:Hundesport-Eingang) -label:Hundesport-Verarbeitet"
+ * Schreibt alle erkannten Termine als "Offen" in Import_Vorschlaege.
+ */
+function processAutoInbox() {
+  let driveFiles = 0;
+  let mailThreads = 0;
+  let proposals = 0;
+  const errors = [];
+
+  // 1) Drive-Ordner "Hundesport_Eingang"
+  try {
+    const inbox = getOrCreateFolderByName_('Hundesport_Eingang');
+    const archive = getOrCreateFolderByName_('Hundesport_Ausschreibungen');
+    const files = inbox.getFiles();
+    while (files.hasNext()) {
+      const file = files.next();
+      const mime = file.getMimeType() || '';
+      if (mime !== 'application/pdf' && mime.indexOf('image/') !== 0) continue;
+      try {
+        const b64 = Utilities.base64Encode(file.getBlob().getBytes());
+        const res = adminExtractTermineFromPdf(b64, mime, file.getName());
+        file.moveTo(archive);
+        try {
+          file.setSharing(DriveApp.Access.ANYONE_WITH_LINK, DriveApp.Permission.VIEW);
+        } catch (e) {
+          // ignore
+        }
+        proposals += appendVorschlaege_('Drive: ' + file.getName(), res.items || [], file.getUrl());
+        driveFiles++;
+      } catch (err) {
+        errors.push('Drive (' + file.getName() + '): ' + err);
+      }
+    }
+  } catch (err) {
+    errors.push('Drive-Ordner: ' + err);
+  }
+
+  // 2) Gmail-Einwurf (Plus-Alias +turnier oder Label Hundesport-Eingang)
+  try {
+    const doneLabel = GmailApp.getUserLabelByName('Hundesport-Verarbeitet') || GmailApp.createLabel('Hundesport-Verarbeitet');
+    const threads = GmailApp.search('(to:+turnier OR label:Hundesport-Eingang) -label:Hundesport-Verarbeitet', 0, 15);
+    threads.forEach((thread) => {
+      try {
+        const msgs = thread.getMessages();
+        const msg = msgs[msgs.length - 1];
+        const subject = msg.getSubject() || 'E-Mail';
+        const attachments = msg.getAttachments().filter((a) => {
+          const ct = a.getContentType() || '';
+          return ct === 'application/pdf' || ct.indexOf('image/') === 0;
+        });
+
+        if (attachments.length > 0) {
+          attachments.forEach((att) => {
+            const b64 = Utilities.base64Encode(att.getBytes());
+            const res = adminExtractTermineFromPdf(b64, att.getContentType(), att.getName());
+            proposals += appendVorschlaege_('E-Mail: ' + subject, res.items || [], '');
+          });
+        } else {
+          const plain = (subject + '\n\n' + (msg.getPlainBody() || '')).slice(0, 12000);
+          const b64 = Utilities.base64Encode(Utilities.newBlob(plain, 'text/plain').getBytes());
+          const res = adminExtractTermineFromPdf(b64, 'text/plain', subject + '.txt');
+          proposals += appendVorschlaege_('E-Mail: ' + subject, res.items || [], '');
+        }
+        thread.addLabel(doneLabel);
+        mailThreads++;
+      } catch (err) {
+        errors.push('E-Mail: ' + err);
+      }
+    });
+  } catch (err) {
+    errors.push('Gmail: ' + err);
+  }
+
+  return { driveFiles: driveFiles, mailThreads: mailThreads, proposals: proposals, errors: errors };
+}
+
+function adminRunAutoInbox() {
+  assertAdmin_();
+  const stats = processAutoInbox();
+  return Object.assign({}, stats, { overview: adminGetOverview() });
+}
+
+function adminToggleInboxTrigger(enable) {
+  assertAdmin_();
+  ScriptApp.getProjectTriggers().forEach((t) => {
+    if (t.getHandlerFunction() === 'processAutoInbox') ScriptApp.deleteTrigger(t);
+  });
+  if (enable) {
+    ScriptApp.newTrigger('processAutoInbox').timeBased().everyMinutes(15).create();
+  }
+  return adminGetOverview();
+}
+
+function adminApproveVorschlag(row, edited) {
+  assertAdmin_();
+  const sheet = getVorschlaegeSheet_();
+  const item = Object.assign({}, edited);
+  const res = adminImportTermine([item]);
+  sheet.getRange(Number(row), 3).setValue('Freigegeben');
+  return Object.assign({}, res, { overview: adminGetOverview() });
+}
+
+function adminRejectVorschlag(row) {
+  assertAdmin_();
+  const sheet = getVorschlaegeSheet_();
+  sheet.getRange(Number(row), 3).setValue('Verworfen');
+  return adminGetOverview();
 }
