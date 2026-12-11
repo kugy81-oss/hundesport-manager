@@ -146,5 +146,8 @@ npx clasp deploy --deploymentId AKfycbzjPhAIFtsUBCYk-sNbD-WUmBBRnIAvLZfWYxgN_3dm
 - **Autonomer Posteingang & Gemeinsame Ablage (Google Drive):**
   - E-Mails an `marco.spuhler+turnier@hsv-lichtenfels.de` (oder Label `Hundesport-Eingang`) sowie PDFs im Drive-Ordner **Hundesport Eingang** werden per Gemini-OCR ausgelesen und landen unter **📥 Freigabe** in der Admin-Konsole.
   - Alle Uploads (**Ausschreibungen**, **Hundesport_Verarbeitet**, **RO-Parcours**) werden automatisch in Jahres-Unterordner (`2026/`, `2027/`, …) mit sauberen Dateinamen in der **Gemeinsamen Ablage** sortiert.
+- **Hüttenkasse (`Kasse`):**
+  - 1-Tap Strichliste in der PWA (Standard: Bier, Limo, Wasser; Trainer/Admin können auch für andere Mitglieder mitbuchen).
+  - Admin-Tab **🍻 Kasse** zur Preislisten-Pflege (`Kasse_Artikel`), Übersicht offener Beträge (`Kasse_Buchungen`), **„✓ Bezahlt“**-Abhaken, IBAN/PayPal-Hinweis und optionaler automatischer Monatsabrechnung per E-Mail am 1. des Monats.
 
 Details zur Einrichtung von Apps Script, Skripteigenschaften (`GEMINI_API_KEY`, `GOOGLE_CLIENT_ID`, `ADMIN_EMAILS`) und Google Sites stehen in [`apps-script/README.md`](./apps-script/README.md).

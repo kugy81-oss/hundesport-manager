@@ -70,6 +70,15 @@ Tippe oben rechts auf das **Zahnrad (⚙️)**:
 
 ---
 
+## 7. Hüttenkasse / Getränke & Essen (`Kasse`)
+
+- **1-Tap Strichliste:** Tippe im Tab **Kasse** einfach auf **Bier**, **Limo**, **Wasser** (oder weitere Artikel aus der Preisliste), um direkt +1 auf dein Konto zu buchen.
+- **Offener Betrag & Zahlungsinfo:** Oben siehst du jederzeit deinen aktuellen offenen Monats- und Gesamtbetrag sowie die PayPal-/IBAN-Daten des Vereins. Versehentliche (noch unbezahlte) Buchungen kannst du per Papierkorb-Symbol (🗑️) sofort rückgängig machen.
+- **Für andere mitbuchen (nur Trainer & Admin):** Trainer und Admins können oben rechts über **„Buchen für“** auch für andere Mitglieder mitbuchen.
+- **Monatsabrechnung:** Am Monatsanfang erhalten Mitglieder mit offenem Betrag (sobald in der Admin-Konsole aktiviert) automatisch eine übersichtliche E-Mail-Zusammenfassung.
+
+---
+
 ## 💡 Gut zu wissen: Schlechter Empfang am Hundeplatz?
 
 Kein Problem! Wenn du am Platz mal kein Netz hast, merkt sich die App deine Eingaben automatisch (**Offline-Speicher**) und überträgt sie, sobald du wieder Empfang hast.
