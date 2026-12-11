@@ -426,6 +426,18 @@ function adminSaveTurnier(t) {
     sheet.getRange(row, 7, 1, 2).setValues([[values[6], values[7]]]);
     writeTurnierExtras_(sheet, row, t);
   } else {
+    const sportart = normSportart_(t.sportart) === 'RO' ? 'RO' : 'THS';
+    const datumIso = normDate_(t.datum);
+    const vereinLow = String(t.verein || '').trim().toLowerCase();
+    const exists = readTurniere_().some(
+      (x) =>
+        x.sportart === sportart &&
+        x.datum === datumIso &&
+        String(x.verein || '').trim().toLowerCase() === vereinLow
+    );
+    if (exists) {
+      throw new Error('Dieses Turnier existiert bereits (' + datumIso + ' · ' + String(t.verein).trim() + ').');
+    }
     appendTurnier_(t);
   }
   return adminGetOverview();
