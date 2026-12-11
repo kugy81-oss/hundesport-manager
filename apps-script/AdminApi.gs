@@ -1002,20 +1002,28 @@ function processAutoInbox() {
           return ct === 'application/pdf' || ct.indexOf('image/') === 0;
         });
 
+        let addedForThread = 0;
         if (attachments.length > 0) {
           attachments.forEach((att) => {
             const b64 = Utilities.base64Encode(att.getBytes());
             const res = adminExtractTermineFromPdf(b64, att.getContentType(), att.getName());
-            proposals += appendVorschlaege_('E-Mail: ' + subject, res.items || [], '');
+            const items = res.items || [];
+            const firstUrl = (items.find((x) => x.ausschreibungUrl) || {}).ausschreibungUrl || '';
+            addedForThread += appendVorschlaege_('E-Mail: ' + subject, items, firstUrl);
           });
         } else {
           const plain = (subject + '\n\n' + (msg.getPlainBody() || '')).slice(0, 12000);
           const b64 = Utilities.base64Encode(Utilities.newBlob(plain, 'text/plain').getBytes());
           const res = adminExtractTermineFromPdf(b64, 'text/plain', subject + '.txt');
-          proposals += appendVorschlaege_('E-Mail: ' + subject, res.items || [], '');
+          addedForThread += appendVorschlaege_('E-Mail: ' + subject, res.items || [], '');
         }
-        thread.addLabel(doneLabel);
-        mailThreads++;
+        proposals += addedForThread;
+        if (addedForThread > 0) {
+          thread.addLabel(doneLabel);
+          mailThreads++;
+        } else {
+          errors.push('E-Mail "' + subject + '": Keine Termine erkannt (Label nicht gesetzt).');
+        }
       } catch (err) {
         errors.push('E-Mail: ' + err);
       }
