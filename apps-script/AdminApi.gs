@@ -75,7 +75,7 @@ function getTrainingsSheet_() {
     sheet.appendRow(TRAINING_HEADERS);
     sheet.getRange(1, 1, 1, TRAINING_HEADERS.length).setFontWeight('bold');
     // Datum/Uhrzeit als Text speichern, damit Sheets nichts umformatiert
-    sheet.getRange('B:D').setNumberFormat('@');
+    try { sheet.getRange('B:D').setNumberFormat('@'); } catch (e) {}
     sheet.setFrozenRows(1);
   }
   return sheet;
@@ -290,7 +290,7 @@ function appendTrainingRows_(rows) {
   const sheet = getTrainingsSheet_();
   const start = sheet.getLastRow() + 1;
   const range = sheet.getRange(start, 1, rows.length, TRAINING_HEADERS.length);
-  range.offset(0, 1, rows.length, 3).setNumberFormat('@');
+  try { range.offset(0, 1, rows.length, 3).setNumberFormat('@'); } catch (e) {}
   range.setValues(rows);
 }
 
@@ -305,7 +305,7 @@ function adminSaveTraining(t) {
     const current = sheet.getRange(row, 1, 1, TRAINING_HEADERS.length).getDisplayValues()[0];
     if (current[0] !== t.id) throw new Error('Training wurde zwischenzeitlich geändert. Bitte neu laden.');
     const values = trainingRow_(t, current[0], t.status || current[8], current[9]);
-    sheet.getRange(row, 2, 1, 3).setNumberFormat('@');
+    try { sheet.getRange(row, 2, 1, 3).setNumberFormat('@'); } catch (e) {}
     sheet.getRange(row, 1, 1, TRAINING_HEADERS.length).setValues([values]);
   } else {
     appendTrainingRows_([trainingRow_(t, newTrainingId_())]);
@@ -407,7 +407,7 @@ function appendTurnier_(t) {
   const sheet = getSheetOrThrow_(sheetName);
   const row = sheet.getLastRow() + 1;
   sheet.getRange(row, 1, 1, 12).setValues([turnierRow_(t)]);
-  sheet.getRange(row, 1, 1, 2).setNumberFormat('dd.MM.yyyy');
+  try { sheet.getRange(row, 1, 1, 2).setNumberFormat('dd.MM.yyyy'); } catch (e) {}
   writeTurnierExtras_(sheet, row, t);
 }
 
@@ -422,7 +422,8 @@ function adminSaveTurnier(t) {
     const row = Number(t.row);
     const values = turnierRow_(t);
     // Nur Stammdaten überschreiben: Datum, Datum bis, Verein, KG, Name, Richter
-    sheet.getRange(row, 1, 1, 2).setValues([[values[0], values[1]]]).setNumberFormat('dd.MM.yyyy');
+    const dateRange = sheet.getRange(row, 1, 1, 2).setValues([[values[0], values[1]]]);
+    try { dateRange.setNumberFormat('dd.MM.yyyy'); } catch (e) {}
     sheet.getRange(row, 4, 1, 2).setValues([[values[3], values[4]]]);
     sheet.getRange(row, 7, 1, 2).setValues([[values[6], values[7]]]);
     writeTurnierExtras_(sheet, row, t);
