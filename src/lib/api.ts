@@ -326,6 +326,27 @@ function parseNum(val: string | undefined): number | undefined {
       abwesenheiten,
       aushaenge,
       dienste,
+      kasseArtikel: (d.kasseArtikel || []).map((r: Record<string, string>, idx: number) => ({
+        id: r.ID || `KA-${r._row || idx}`,
+        name: r.Name || '',
+        kategorie: (r.Kategorie === 'Essen' || r.Kategorie === 'Sonstiges' ? r.Kategorie : 'Getränk') as 'Getränk' | 'Essen' | 'Sonstiges',
+        preis: parseFloat(String(r.Preis || '0').replace(',', '.')) || 0,
+        aktiv: String(r.Aktiv || 'Ja').toLowerCase() !== 'nein',
+      })),
+      kasseBuchungen: (d.kasseBuchungen || []).map((r: Record<string, string>, idx: number) => ({
+        id: r.ID || `KB-${r._row || idx}`,
+        datum: r.Datum || '',
+        monat: r.Monat || (r.Datum || '').slice(0, 7),
+        zeitpunkt: r.Zeitpunkt || '',
+        mitglied: r.Mitglied || '',
+        artikel: r.Artikel || '',
+        menge: parseInt(String(r.Menge || '1'), 10) || 1,
+        einzelpreis: parseFloat(String(r.Einzelpreis || '0').replace(',', '.')) || 0,
+        gesamt: parseFloat(String(r.Gesamt || '0').replace(',', '.')) || 0,
+        gebuchtVon: r.GebuchtVon || '',
+        bezahlt: String(r.Bezahlt || 'Nein').toLowerCase() === 'ja',
+      })).reverse(),
+      kasseZahlungInfo: d.kasseZahlungInfo || '',
     },
     mode: 'api',
   };
@@ -765,4 +786,51 @@ export async function syncUserSettings(
   } catch {
     // ignore offline errors; local cache stays updated
   }
+}
+
+export async function saveKasseBuchung(input: {
+  mitglied: string;
+  artikel: string;
+  menge: number;
+  einzelpreis: number;
+  gebuchtVon: string;
+}): Promise<AppData> {
+  return syncOrQueue('saveKasseBuchung', input, () => {
+    const data = loadLocalData();
+    const now = new Date();
+    const datum = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
+    const monat = datum.slice(0, 7);
+    const gesamt = Math.round(input.menge * input.einzelpreis * 100) / 100;
+    const created = {
+      id: `KB-${Date.now().toString(36).toUpperCase()}`,
+      datum,
+      monat,
+      zeitpunkt: now.toLocaleString('de-DE'),
+      mitglied: input.mitglied,
+      artikel: input.artikel,
+      menge: input.menge,
+      einzelpreis: input.einzelpreis,
+      gesamt,
+      gebuchtVon: input.gebuchtVon,
+      bezahlt: false,
+    };
+    const next: AppData = {
+      ...data,
+      kasseBuchungen: [created, ...(data.kasseBuchungen || [])],
+    };
+    saveLocalData(next);
+    return next;
+  });
+}
+
+export async function deleteKasseBuchung(id: string): Promise<AppData> {
+  return syncOrQueue('deleteKasseBuchung', { id }, () => {
+    const data = loadLocalData();
+    const next: AppData = {
+      ...data,
+      kasseBuchungen: (data.kasseBuchungen || []).filter((b) => b.id !== id),
+    };
+    saveLocalData(next);
+    return next;
+  });
 }

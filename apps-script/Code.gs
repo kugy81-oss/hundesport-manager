@@ -78,6 +78,10 @@ function doPost(e) {
         return jsonResponse({ ok: true, data: handleTokenLogin_(body.loginToken) });
       case 'toggleDienstHelfer':
         return jsonResponse({ ok: true, data: toggleDienstHelfer_(payload) });
+      case 'saveKasseBuchung':
+        return jsonResponse({ ok: true, data: saveKasseBuchung_(payload) });
+      case 'deleteKasseBuchung':
+        return jsonResponse({ ok: true, data: deleteKasseBuchung_(payload) });
       case 'saveUserSettings':
         return jsonResponse({ ok: true, data: saveUserSettings_(body.idToken, payload, body.loginToken) });
       default:
@@ -156,6 +160,9 @@ function getBootstrapData() {
     abwesenheiten: readSheetObjects(SHEETS.ABWESENHEITEN),
     aushaenge: readSheetObjects('Aushang'),
     dienste: readSheetObjects('Dienste'),
+    kasseArtikel: ensureKasseArtikelSheet_(),
+    kasseBuchungen: readSheetObjects('Kasse_Buchungen'),
+    kasseZahlungInfo: PropertiesService.getScriptProperties().getProperty('KASSE_ZAHLUNG_INFO') || '',
   };
 }
 

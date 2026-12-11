@@ -1,6 +1,6 @@
 export type Sportart = 'THS' | 'RO' | 'Alle' | 'Sonstiges';
 
-export type AppTab = 'termine' | 'eingabe' | 'auswertung' | 'parcours';
+export type AppTab = 'termine' | 'eingabe' | 'auswertung' | 'parcours' | 'kasse';
 
 export type UserRole = 'admin' | 'trainer' | 'member' | 'member_own';
 
@@ -167,6 +167,28 @@ export interface Dienst {
   helfer: string[];
 }
 
+export interface KasseArtikel {
+  id: string;
+  name: string;
+  kategorie: 'Getränk' | 'Essen' | 'Sonstiges';
+  preis: number;
+  aktiv: boolean;
+}
+
+export interface KasseBuchung {
+  id: string;
+  datum: string; // YYYY-MM-DD
+  monat: string; // YYYY-MM
+  zeitpunkt: string;
+  mitglied: string;
+  artikel: string;
+  menge: number;
+  einzelpreis: number;
+  gesamt: number;
+  gebuchtVon: string;
+  bezahlt: boolean;
+}
+
 export interface AppData {
   trainings: Training[];
   zusagen: TrainingZusage[];
@@ -177,4 +199,7 @@ export interface AppData {
   abwesenheiten: Abwesenheit[];
   aushaenge?: Aushang[];
   dienste?: Dienst[];
+  kasseArtikel?: KasseArtikel[];
+  kasseBuchungen?: KasseBuchung[];
+  kasseZahlungInfo?: string;
 }

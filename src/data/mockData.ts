@@ -507,6 +507,40 @@ export const DEMO_DATA: AppData = {
       helfer: [],
     },
   ],
+  kasseArtikel: [
+    { id: 'KA-1', name: 'Bier', kategorie: 'Getränk', preis: 2.5, aktiv: true },
+    { id: 'KA-2', name: 'Limo', kategorie: 'Getränk', preis: 2.0, aktiv: true },
+    { id: 'KA-3', name: 'Wasser', kategorie: 'Getränk', preis: 1.5, aktiv: true },
+  ],
+  kasseBuchungen: [
+    {
+      id: 'KB-1',
+      datum: '2026-12-10',
+      monat: '2026-12',
+      zeitpunkt: '10.12.2026 18:45',
+      mitglied: 'Marco',
+      artikel: 'Bier / Radler',
+      menge: 1,
+      einzelpreis: 2.5,
+      gesamt: 2.5,
+      gebuchtVon: 'Marco',
+      bezahlt: false,
+    },
+    {
+      id: 'KB-2',
+      datum: '2026-12-10',
+      monat: '2026-12',
+      zeitpunkt: '10.12.2026 19:05',
+      mitglied: 'Daniela',
+      artikel: 'Kaffee / Tee',
+      menge: 2,
+      einzelpreis: 1.5,
+      gesamt: 3.0,
+      gebuchtVon: 'Daniela',
+      bezahlt: false,
+    },
+  ],
+  kasseZahlungInfo: 'PayPal (Freunde): kasse@hsv-lichtenfels.de · oder Überweisung an HSV Lichtenfels e.V.',
 };
 
 export const HUNDEFUEHRER_VORSCHLAEGE = [

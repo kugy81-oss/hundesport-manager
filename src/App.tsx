@@ -3,6 +3,7 @@ import {
   BarChart3,
   CalendarDays,
   ChevronDown,
+  Coffee,
   LogOut,
   PawPrint,
   RefreshCw,
@@ -15,6 +16,7 @@ import {
   createTurnier,
   deleteAbwesenheit,
   deleteErgebnis,
+  deleteKasseBuchung,
   fetchAppData,
   flushOfflineQueue,
   getApiUrl,
@@ -25,6 +27,7 @@ import {
   saveAbwesenheit,
   saveErgebnis,
   saveErgebnisseBatch,
+  saveKasseBuchung,
   saveMeldungenBatch,
   saveParcours,
   setApiUrl,
@@ -63,6 +66,7 @@ import { AuswertungView } from './components/AuswertungView';
 import { AushangBanner } from './components/AushangBanner';
 import { DiensteSection } from './components/DiensteSection';
 import { RoHubView } from './components/RoHubView';
+import { KasseView } from './components/KasseView';
 import { SettingsModal } from './components/SettingsModal';
 import { TeamLoginModal } from './components/TeamLoginModal';
 import type { AppData, AppTab, UserAccount, UserProfile, ZusageStatus } from './types';
@@ -481,16 +485,37 @@ export default function App() {
             }}
           />
         )}
+        {tab === 'kasse' && (
+          <KasseView
+            artikel={data.kasseArtikel || []}
+            buchungen={data.kasseBuchungen || []}
+            zahlungInfo={data.kasseZahlungInfo}
+            currentUserName={activeUser.name}
+            canBookForOthers={canManageTermine(activeUser.role)}
+            memberNames={users.map((u) => u.name)}
+            onBook={async (input) => {
+              const next = await saveKasseBuchung(input);
+              setData(next);
+              setOfflineCount(getOfflineQueueCount());
+            }}
+            onDelete={async (id) => {
+              const next = await deleteKasseBuchung(id);
+              setData(next);
+              setOfflineCount(getOfflineQueueCount());
+            }}
+          />
+        )}
       </main>
 
       {/* Bottom Navigation (Android & iOS PWA Style) */}
       <nav className="fixed inset-x-0 bottom-0 z-30 mx-auto max-w-lg border-t border-slate-200/80 bg-white/95 px-2 pt-2 pb-safe backdrop-blur-md">
-        <div className="grid grid-cols-4 gap-1">
+        <div className="grid grid-cols-5 gap-1">
           {[
             { id: 'termine' as AppTab, label: 'Termine', icon: CalendarDays },
             { id: 'eingabe' as AppTab, label: 'THS', icon: ThsIcon },
             { id: 'parcours' as AppTab, label: 'RO', icon: RoIcon },
             { id: 'auswertung' as AppTab, label: 'Statistik', icon: BarChart3 },
+            { id: 'kasse' as AppTab, label: 'Kasse', icon: Coffee },
           ].map(({ id, label, icon: Icon }) => {
             const active = tab === id;
             const activeColor =

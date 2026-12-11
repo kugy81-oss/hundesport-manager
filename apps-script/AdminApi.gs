@@ -228,6 +228,10 @@ function adminGetOverview() {
     aushaenge: readAushaenge_(),
     dienste: readDienste_(),
     reminderTriggerActive: isReminderTriggerActive_(),
+    kasseArtikel: readKasseArtikel_(),
+    kasseBuchungen: readKasseBuchungen_(),
+    kasseZahlungInfo: PropertiesService.getScriptProperties().getProperty('KASSE_ZAHLUNG_INFO') || '',
+    kasseTriggerActive: isKasseTriggerActive_(),
   };
 }
 
@@ -1271,6 +1275,221 @@ function adminToggleReminderTrigger(enable) {
   });
   if (enable) {
     ScriptApp.newTrigger('sendMeldeschlussReminders').timeBased().everyDays(1).atHour(8).create();
+  }
+  return adminGetOverview();
+}
+
+// ---------- Hüttenkasse / Getränke & Essen ----------
+
+const SHEET_KASSE_ARTIKEL = 'Kasse_Artikel';
+const KASSE_ARTIKEL_HEADERS = ['ID', 'Name', 'Kategorie', 'Preis', 'Aktiv'];
+const SHEET_KASSE_BUCHUNGEN = 'Kasse_Buchungen';
+const KASSE_BUCHUNGEN_HEADERS = ['ID', 'Datum', 'Monat', 'Zeitpunkt', 'Mitglied', 'Artikel', 'Menge', 'Einzelpreis', 'Gesamt', 'GebuchtVon', 'Bezahlt'];
+
+function ensureKasseArtikelSheet_() {
+  const sheet = getOrCreateSheet(SHEET_KASSE_ARTIKEL, KASSE_ARTIKEL_HEADERS);
+  if (sheet.getLastRow() < 2) {
+    const defaults = [
+      ['KA-1', 'Bier', 'Getränk', '2,50', 'Ja'],
+      ['KA-2', 'Limo', 'Getränk', '2,00', 'Ja'],
+      ['KA-3', 'Wasser', 'Getränk', '1,50', 'Ja'],
+    ];
+    defaults.forEach((r) => sheet.appendRow(r));
+  }
+  return readSheetObjects(SHEET_KASSE_ARTIKEL);
+}
+
+function readKasseArtikel_() {
+  return ensureKasseArtikelSheet_().map((r) => ({
+    row: r._row,
+    id: r.ID || '',
+    name: r.Name || '',
+    kategorie: r.Kategorie || 'Getränk',
+    preis: parseFloat(String(r.Preis || '0').replace(',', '.')) || 0,
+    aktiv: String(r.Aktiv || 'Ja').toLowerCase() !== 'nein',
+  }));
+}
+
+function readKasseBuchungen_() {
+  getOrCreateSheet(SHEET_KASSE_BUCHUNGEN, KASSE_BUCHUNGEN_HEADERS);
+  return readSheetObjects(SHEET_KASSE_BUCHUNGEN).map((r) => ({
+    row: r._row,
+    id: r.ID || '',
+    datum: r.Datum || '',
+    monat: r.Monat || (r.Datum || '').slice(0, 7),
+    zeitpunkt: r.Zeitpunkt || '',
+    mitglied: r.Mitglied || '',
+    artikel: r.Artikel || '',
+    menge: parseInt(String(r.Menge || '1'), 10) || 1,
+    einzelpreis: parseFloat(String(r.Einzelpreis || '0').replace(',', '.')) || 0,
+    gesamt: parseFloat(String(r.Gesamt || '0').replace(',', '.')) || 0,
+    gebuchtVon: r.GebuchtVon || '',
+    bezahlt: String(r.Bezahlt || 'Nein').toLowerCase() === 'ja',
+  }));
+}
+
+function saveKasseBuchung_(p) {
+  const sheet = getOrCreateSheet(SHEET_KASSE_BUCHUNGEN, KASSE_BUCHUNGEN_HEADERS);
+  const now = new Date();
+  const datum = Utilities.formatDate(now, tz_(), 'yyyy-MM-dd');
+  const monat = datum.slice(0, 7);
+  const zeitpunkt = Utilities.formatDate(now, tz_(), 'dd.MM.yyyy HH:mm');
+  const menge = Math.max(1, parseInt(String(p.menge || '1'), 10) || 1);
+  const einzel = parseFloat(String(p.einzelpreis || '0').replace(',', '.')) || 0;
+  const gesamt = Math.round(menge * einzel * 100) / 100;
+  const id = 'KB-' + Utilities.getUuid().slice(0, 6).toUpperCase();
+  sheet.appendRow([
+    id,
+    datum,
+    monat,
+    zeitpunkt,
+    String(p.mitglied || '').trim(),
+    String(p.artikel || '').trim(),
+    menge,
+    einzel.toFixed(2).replace('.', ','),
+    gesamt.toFixed(2).replace('.', ','),
+    String(p.gebuchtVon || p.mitglied || '').trim(),
+    'Nein',
+  ]);
+  return { id: id, gesamt: gesamt };
+}
+
+function deleteKasseBuchung_(p) {
+  const sheet = getOrCreateSheet(SHEET_KASSE_BUCHUNGEN, KASSE_BUCHUNGEN_HEADERS);
+  const targetId = String(p.id || '').trim();
+  if (!targetId) throw new Error('Buchungs-ID fehlt.');
+  const values = sheet.getDataRange().getDisplayValues();
+  for (let i = 1; i < values.length; i++) {
+    if (String(values[i][0] || '').trim() === targetId) {
+      if (String(values[i][10] || '').trim().toLowerCase() === 'ja') {
+        throw new Error('Bereits bezahlte Buchungen können nicht gelöscht werden.');
+      }
+      sheet.deleteRow(i + 1);
+      return { deleted: true };
+    }
+  }
+  return { deleted: false };
+}
+
+function adminSaveKasseArtikel(a) {
+  assertAdmin_();
+  const sheet = getOrCreateSheet(SHEET_KASSE_ARTIKEL, KASSE_ARTIKEL_HEADERS);
+  const name = String(a.name || '').trim();
+  if (!name) throw new Error('Bitte Artikelname angeben.');
+  const preis = parseFloat(String(a.preis || '0').replace(',', '.')) || 0;
+  const id = 'KA-' + Utilities.getUuid().slice(0, 5).toUpperCase();
+  sheet.appendRow([id, name, a.kategorie || 'Getränk', preis.toFixed(2).replace('.', ','), 'Ja']);
+  return adminGetOverview();
+}
+
+function adminDeleteKasseArtikel(row) {
+  assertAdmin_();
+  const sheet = getOrCreateSheet(SHEET_KASSE_ARTIKEL, KASSE_ARTIKEL_HEADERS);
+  sheet.deleteRow(Number(row));
+  return adminGetOverview();
+}
+
+function adminMarkKasseBezahlt(mitglied, monat) {
+  assertAdmin_();
+  const sheet = getOrCreateSheet(SHEET_KASSE_BUCHUNGEN, KASSE_BUCHUNGEN_HEADERS);
+  const values = sheet.getDataRange().getDisplayValues();
+  const targetM = String(mitglied || '').trim().toLowerCase();
+  const targetMonat = String(monat || '').trim();
+  let updated = 0;
+  for (let i = 1; i < values.length; i++) {
+    const m = String(values[i][4] || '').trim().toLowerCase();
+    const mon = String(values[i][2] || '').trim();
+    const bez = String(values[i][10] || '').trim().toLowerCase();
+    if (m === targetM && (!targetMonat || mon === targetMonat) && bez !== 'ja') {
+      sheet.getRange(i + 1, 11).setValue('Ja');
+      updated++;
+    }
+  }
+  return { updated: updated, overview: adminGetOverview() };
+}
+
+function adminSaveKasseZahlungInfo(text) {
+  assertAdmin_();
+  PropertiesService.getScriptProperties().setProperty('KASSE_ZAHLUNG_INFO', String(text || '').trim());
+  return adminGetOverview();
+}
+
+function isKasseTriggerActive_() {
+  try {
+    return ScriptApp.getProjectTriggers().some((t) => t.getHandlerFunction() === 'sendKasseMonthlyBilling');
+  } catch (e) {
+    return false;
+  }
+}
+
+/**
+ * Sendet am Monatsende / 1. des Monats eine Abrechnungs-E-Mail an alle Mitglieder
+ * mit offenen Beträgen (inkl. Einzelposten & IBAN/PayPal-Hinweis).
+ */
+function sendKasseMonthlyBilling() {
+  const buchungen = readKasseBuchungen_().filter((b) => !b.bezahlt);
+  const benutzer = readBenutzer_();
+  const zahlungInfo = PropertiesService.getScriptProperties().getProperty('KASSE_ZAHLUNG_INFO') || '';
+  const emailByName = {};
+  benutzer.forEach((u) => {
+    if (u.name && u.email && u.email.indexOf('@verein.local') < 0) {
+      emailByName[String(u.name).trim().toLowerCase()] = u.email;
+    }
+  });
+
+  const byMember = {};
+  buchungen.forEach((b) => {
+    const key = String(b.mitglied || '').trim();
+    if (!key) return;
+    if (!byMember[key]) byMember[key] = [];
+    byMember[key].push(b);
+  });
+
+  let sent = 0;
+  let skippedNoEmail = 0;
+  Object.keys(byMember).forEach((name) => {
+    const items = byMember[name];
+    const sum = items.reduce((s, x) => s + (x.gesamt || 0), 0);
+    if (sum <= 0) return;
+    const email = emailByName[name.toLowerCase()];
+    if (!email) {
+      skippedNoEmail++;
+      return;
+    }
+    const lines = items.map(
+      (x) => '- ' + x.datum + ': ' + x.menge + 'x ' + x.artikel + ' (' + x.gesamt.toFixed(2).replace('.', ',') + ' €)'
+    );
+    const subject = '🍻 Hüttenkasse Abrechnung: ' + sum.toFixed(2).replace('.', ',') + ' € offen';
+    const body =
+      'Hallo ' + name + ',\n\n' +
+      'hier ist deine aktuelle Zusammenfassung der Hüttenkasse (HSV Lichtenfels):\n\n' +
+      lines.join('\n') + '\n\n' +
+      'Offener Gesamtbetrag: ' + sum.toFixed(2).replace('.', ',') + ' €\n\n' +
+      (zahlungInfo ? 'Zahlungsinfos:\n' + zahlungInfo + '\n\n' : '') +
+      'Vielen Dank & sportliche Grüße\nDein Hundesport Manager';
+    try {
+      MailApp.sendEmail(email, subject, body);
+      sent++;
+    } catch (e) {
+      // ignore
+    }
+  });
+  return { sent: sent, skippedNoEmail: skippedNoEmail };
+}
+
+function adminRunKasseBilling() {
+  assertAdmin_();
+  const res = sendKasseMonthlyBilling();
+  return Object.assign({}, res, { overview: adminGetOverview() });
+}
+
+function adminToggleKasseTrigger(enable) {
+  assertAdmin_();
+  ScriptApp.getProjectTriggers().forEach((t) => {
+    if (t.getHandlerFunction() === 'sendKasseMonthlyBilling') ScriptApp.deleteTrigger(t);
+  });
+  if (enable) {
+    ScriptApp.newTrigger('sendKasseMonthlyBilling').timeBased().onMonthDay(1).atHour(9).create();
   }
   return adminGetOverview();
 }
