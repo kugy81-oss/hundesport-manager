@@ -407,7 +407,6 @@ function appendTurnier_(t) {
   const sheet = getSheetOrThrow_(sheetName);
   const row = sheet.getLastRow() + 1;
   sheet.getRange(row, 1, 1, 12).setValues([turnierRow_(t)]);
-  try { sheet.getRange(row, 1, 1, 2).setNumberFormat('dd.MM.yyyy'); } catch (e) {}
   writeTurnierExtras_(sheet, row, t);
 }
 
@@ -422,8 +421,7 @@ function adminSaveTurnier(t) {
     const row = Number(t.row);
     const values = turnierRow_(t);
     // Nur Stammdaten überschreiben: Datum, Datum bis, Verein, KG, Name, Richter
-    const dateRange = sheet.getRange(row, 1, 1, 2).setValues([[values[0], values[1]]]);
-    try { dateRange.setNumberFormat('dd.MM.yyyy'); } catch (e) {}
+    sheet.getRange(row, 1, 1, 2).setValues([[values[0], values[1]]]);
     sheet.getRange(row, 4, 1, 2).setValues([[values[3], values[4]]]);
     sheet.getRange(row, 7, 1, 2).setValues([[values[6], values[7]]]);
     writeTurnierExtras_(sheet, row, t);
