@@ -8,15 +8,20 @@ Dieser Leitfaden richtet sich an **Super-Admin, Admins und Trainer** für die Ve
 
 ---
 
-## 1. Rollen & Berechtigungen (`Benutzer`-Tab im Google Sheet)
+## 1. Rollen & Titel (`Benutzer`-Tab im Google Sheet)
+
+Es wird strikt zwischen **technischen Rollen** (Zugriffsrechte) und **Titeln** (Anzeige in der Mitglieder-Übersicht) unterschieden:
 
 | Rolle | Beschreibung & Rechte |
 |---|---|
-| **Super-Admin** | Einziger Nutzer, der Benutzer **löschen** und die Rolle **`admin`** vergeben darf. |
-| `admin` | Vollzugriff auf Admin-Konsole, API-/System-Einstellungen, Demo/Live-Umschalter, Kasse, Importe & Rundmails. |
-| `trainer` | Darf Trainings & Turniere anlegen, alle Vereinsstatistiken sehen, Ergebnisse bearbeiten/löschen und in der **Kasse** für andere Mitglieder mitbuchen. |
-| `member` | Sieht alle Vereinsstatistiken, meldet sich an, bucht eigene Ergebnisse & eigene Kasse. |
-| `member_own` | Sieht in **Statistik** ausschließlich die **eigenen** Ergebnisse. |
+| **Super-Admin (SA)** | Fest an die beiden Marco-Konten (`marco.spuhler@hsv-lichtenfels.de`, `kugy81@gmail.com`) gebunden – darf als einziger Benutzer **löschen** und die Rolle **`admin`** vergeben. |
+| `admin` | Vollzugriff auf Admin-PWA (`/admin/`), Admin-Konsole, API-/System-Einstellungen, Kasse, Trainingskarten, Importe & Rundmails (darf keine Benutzer löschen und keine neuen Admins ernennen). |
+| `trainer` | Darf Trainings & Turniere anlegen, alle Vereinsstatistiken sehen, Ergebnisse bearbeiten/löschen, im Training **10er-/5er-Karten abbuchen** und in der **Kasse** für andere Mitglieder mitbuchen. |
+| `member` | Sieht alle Vereinsstatistiken, meldet sich zu Trainings & Turnieren an, bucht eigene Ergebnisse & eigene Kasse. |
+| `member_own` | Wie `member`, sieht in **Statistik** aber ausschließlich die **eigenen** Ergebnisse. |
+| `temp` | **Temporärer Zugang (Kurs / Turnier)** mit optionalem Ablaufdatum (`Gültig bis`) – sieht Event-Infos, Schwarzes Brett & Ausschreibungen, keinen Zugriff auf Vereinsstatistiken oder Admin. |
+
+**Mehrfach-Titel (optional, kombinierbar):** `Vorstand`, `Trainer`, `Mitglied`, `Gast` (z. B. gleichzeitig `Vorstand` + `Trainer`).
 
 ---
 
