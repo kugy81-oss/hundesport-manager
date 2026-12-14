@@ -1411,14 +1411,26 @@ function readKasseBuchungen_() {
   }));
 }
 
-function saveKasseBuchung_(p) {
+function saveKasseBuchung_(p, actor) {
   const sheet = getOrCreateSheet(SHEET_KASSE_BUCHUNGEN, KASSE_BUCHUNGEN_HEADERS);
   const now = new Date();
   const datum = Utilities.formatDate(now, tz_(), 'yyyy-MM-dd');
   const monat = datum.slice(0, 7);
   const zeitpunkt = Utilities.formatDate(now, tz_(), 'dd.MM.yyyy HH:mm');
+  const isPriv = actor && (actor.role === 'admin' || actor.role === 'trainer');
+  const mitglied = !isPriv && actor && actor.name ? actor.name : String(p.mitglied || '').trim();
+  const gebuchtVon = actor && actor.name ? actor.name : String(p.gebuchtVon || mitglied).trim();
+  const artikelName = String(p.artikel || '').trim();
   const menge = Math.max(1, parseInt(String(p.menge || '1'), 10) || 1);
-  const einzel = parseFloat(String(p.einzelpreis || '0').replace(',', '.')) || 0;
+
+  // Preis serverseitig aus Kasse_Artikel nachschlagen (Manipulationsschutz)
+  const katalog = readKasseArtikel_();
+  const artMatch = katalog.find(
+    (a) => a.aktiv && a.name.trim().toLowerCase() === artikelName.toLowerCase()
+  );
+  const einzel = artMatch
+    ? Number(artMatch.preis || 0)
+    : Math.max(0, parseFloat(String(p.einzelpreis || '0').replace(',', '.')) || 0);
   const gesamt = Math.round(menge * einzel * 100) / 100;
   const id = 'KB-' + Utilities.getUuid().slice(0, 6).toUpperCase();
   sheet.appendRow([
@@ -1426,24 +1438,31 @@ function saveKasseBuchung_(p) {
     datum,
     monat,
     zeitpunkt,
-    String(p.mitglied || '').trim(),
-    String(p.artikel || '').trim(),
+    mitglied,
+    artikelName,
     menge,
     einzel.toFixed(2).replace('.', ','),
     gesamt.toFixed(2).replace('.', ','),
-    String(p.gebuchtVon || p.mitglied || '').trim(),
+    gebuchtVon,
     'Nein',
   ]);
   return { id: id, gesamt: gesamt };
 }
 
-function deleteKasseBuchung_(p) {
+function deleteKasseBuchung_(p, actor) {
   const sheet = getOrCreateSheet(SHEET_KASSE_BUCHUNGEN, KASSE_BUCHUNGEN_HEADERS);
   const targetId = String(p.id || '').trim();
   if (!targetId) throw new Error('Buchungs-ID fehlt.');
+  const isPriv = actor && (actor.role === 'admin' || actor.role === 'trainer');
   const values = sheet.getDataRange().getDisplayValues();
   for (let i = 1; i < values.length; i++) {
     if (String(values[i][0] || '').trim() === targetId) {
+      if (!isPriv && actor && actor.name) {
+        const owner = String(values[i][4] || '').trim().toLowerCase();
+        if (owner !== actor.name.trim().toLowerCase()) {
+          throw new Error('Du kannst nur deine eigenen Kassen-Buchungen löschen.');
+        }
+      }
       if (String(values[i][10] || '').trim().toLowerCase() === 'ja') {
         throw new Error('Bereits bezahlte Buchungen können nicht gelöscht werden.');
       }

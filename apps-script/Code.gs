@@ -72,36 +72,42 @@ function doPost(e) {
         const actor = requireAuth_(body);
         return jsonResponse({ ok: true, data: getBootstrapDataForUser_(actor) });
       }
-      case 'setTrainingZusage':
-        requireAuth_(body);
-        return jsonResponse({ ok: true, data: setTrainingZusage(payload) });
-      case 'saveMeldung':
-        requireAuth_(body, ['admin', 'trainer', 'member', 'member_own']);
-        return jsonResponse({ ok: true, data: saveMeldung(payload) });
+      case 'setTrainingZusage': {
+        const actor = requireAuth_(body);
+        return jsonResponse({ ok: true, data: setTrainingZusage(payload, actor) });
+      }
+      case 'saveMeldung': {
+        const actor = requireAuth_(body, ['admin', 'trainer', 'member', 'member_own']);
+        return jsonResponse({ ok: true, data: saveMeldung(payload, actor) });
+      }
       case 'saveErgebnis':
         requireAuth_(body, ['admin', 'trainer', 'member', 'member_own']);
         return jsonResponse({ ok: true, data: saveErgebnis(payload) });
-      case 'updateErgebnis':
-        requireAuth_(body, ['admin', 'trainer', 'member', 'member_own']);
-        return jsonResponse({ ok: true, data: updateErgebnis_(payload) });
+      case 'updateErgebnis': {
+        const actor = requireAuth_(body, ['admin', 'trainer', 'member', 'member_own']);
+        return jsonResponse({ ok: true, data: updateErgebnis_(payload, actor) });
+      }
       case 'saveAbwesenheit':
         requireAuth_(body, ['admin', 'trainer', 'member', 'member_own']);
         return jsonResponse({ ok: true, data: saveAbwesenheit_(payload) });
-      case 'deleteAbwesenheit':
-        requireAuth_(body, ['admin', 'trainer', 'member', 'member_own']);
-        return jsonResponse({ ok: true, data: deleteAbwesenheit_(payload) });
+      case 'deleteAbwesenheit': {
+        const actor = requireAuth_(body, ['admin', 'trainer', 'member', 'member_own']);
+        return jsonResponse({ ok: true, data: deleteAbwesenheit_(payload, actor) });
+      }
       case 'saveParcours':
         requireAuth_(body, ['admin', 'trainer', 'member', 'member_own']);
         return jsonResponse({ ok: true, data: saveParcours(payload) });
       case 'toggleDienstHelfer':
         requireAuth_(body, ['admin', 'trainer', 'member', 'member_own']);
         return jsonResponse({ ok: true, data: toggleDienstHelfer_(payload) });
-      case 'saveKasseBuchung':
-        requireAuth_(body, ['admin', 'trainer', 'member', 'member_own']);
-        return jsonResponse({ ok: true, data: saveKasseBuchung_(payload) });
-      case 'deleteKasseBuchung':
-        requireAuth_(body, ['admin', 'trainer', 'member', 'member_own']);
-        return jsonResponse({ ok: true, data: deleteKasseBuchung_(payload) });
+      case 'saveKasseBuchung': {
+        const actor = requireAuth_(body, ['admin', 'trainer', 'member', 'member_own']);
+        return jsonResponse({ ok: true, data: saveKasseBuchung_(payload, actor) });
+      }
+      case 'deleteKasseBuchung': {
+        const actor = requireAuth_(body, ['admin', 'trainer', 'member', 'member_own']);
+        return jsonResponse({ ok: true, data: deleteKasseBuchung_(payload, actor) });
+      }
       case 'saveUserSettings':
         return jsonResponse({ ok: true, data: saveUserSettings_(body.idToken, payload, body.loginToken) });
 
@@ -218,18 +224,17 @@ function requireAuth_(body, allowedRoles) {
     }
   }
 
-  // Falls Google-User noch nicht im Benutzer-Blatt steht, prüfen ob ADMIN_EMAILS
+  // Falls Google-User noch nicht im Benutzer-Blatt steht: nur Admins direkt durchlassen
   if (email) {
     const adminRaw = PropertiesService.getScriptProperties().getProperty('ADMIN_EMAILS') || '';
     const isAdmin =
       email === 'marco.spuhler@hsv-lichtenfels.de' ||
       email === 'kugy81@gmail.com' ||
       adminRaw.split(',').map((s) => s.trim().toLowerCase()).indexOf(email) !== -1;
-    const role = isAdmin ? 'admin' : 'member';
-    if (allowedRoles && allowedRoles.indexOf(role) === -1) {
-      throw new Error('Keine Berechtigung für diese Aktion.');
+    if (!isAdmin) {
+      throw new Error('Dein Konto ist noch nicht vom Admin freigegeben.');
     }
-    return { email: email, name: email.split('@')[0], role: role };
+    return { email: email, name: email.split('@')[0], role: 'admin' };
   }
 
   throw new Error('Ungültiger oder abgelaufener Zugang.');
@@ -332,17 +337,19 @@ function createTraining(p) {
   return { id };
 }
 
-function setTrainingZusage(p) {
+function setTrainingZusage(p, actor) {
   const sheet = getOrCreateSheet(SHEETS.TRAININGS_ZUSAGEN, [
     'TrainingID', 'Hundeführer', 'Hund', 'Status', 'Kommentar', 'Zeitpunkt',
   ]);
   const values = sheet.getDataRange().getDisplayValues();
   const now = Utilities.formatDate(new Date(), Session.getScriptTimeZone(), 'dd.MM.yyyy HH:mm:ss');
+  const isPriv = actor && (actor.role === 'admin' || actor.role === 'trainer');
+  const hf = !isPriv && actor && actor.name ? actor.name : p.hundefuehrer || '';
 
   for (let i = 1; i < values.length; i++) {
     if (
       String(values[i][0]).trim() === String(p.trainingId).trim() &&
-      String(values[i][1]).trim().toLowerCase() === String(p.hundefuehrer).trim().toLowerCase() &&
+      String(values[i][1]).trim().toLowerCase() === String(hf).trim().toLowerCase() &&
       String(values[i][2]).trim().toLowerCase() === String(p.hund || '').trim().toLowerCase()
     ) {
       sheet.getRange(i + 1, 4, 1, 3).setValues([[p.status || 'Zugesagt', p.kommentar || '', now]]);
@@ -352,7 +359,7 @@ function setTrainingZusage(p) {
 
   sheet.appendRow([
     p.trainingId || '',
-    p.hundefuehrer || '',
+    hf,
     p.hund || '',
     p.status || 'Zugesagt',
     p.kommentar || '',
@@ -456,14 +463,16 @@ function createTurnier(p) {
   return { created: true };
 }
 
-function saveMeldung(p) {
+function saveMeldung(p, actor) {
   const sheet = SpreadsheetApp.getActiveSpreadsheet().getSheetByName(SHEETS.MELDELISTEN);
   if (!sheet) throw new Error('Blatt Meldelisten nicht gefunden');
   const now = Utilities.formatDate(new Date(), Session.getScriptTimeZone(), 'dd.MM.yyyy HH:mm:ss');
+  const isPriv = actor && (actor.role === 'admin' || actor.role === 'trainer');
+  const hf = !isPriv && actor && actor.name ? actor.name : p.hundefuehrer || '';
   const targetDatum = normDate_(p.datum || '');
   const targetOrt = String(p.ort || '').trim().toLowerCase();
   const targetDisz = String(p.disziplin || '').trim().toLowerCase();
-  const targetHf = String(p.hundefuehrer || '').trim().toLowerCase();
+  const targetHf = String(hf).trim().toLowerCase();
   const targetHund = String(p.hund || '').trim().toLowerCase();
 
   const values = sheet.getDataRange().getDisplayValues();
@@ -490,7 +499,7 @@ function saveMeldung(p) {
     p.sportart || 'THS',
     p.disziplin || '',
     p.teamname || '',
-    p.hundefuehrer || '',
+    hf,
     p.hund || '',
     p.zusatz || '-',
     p.status || 'Interessiert',
@@ -710,16 +719,38 @@ function handleGoogleLogin_(idToken) {
   }
 
   const adminRaw = PropertiesService.getScriptProperties().getProperty('ADMIN_EMAILS') || '';
-  const isAdmin = adminRaw
-    .split(',')
-    .map((s) => s.trim().toLowerCase())
-    .indexOf(gUser.email) !== -1;
-  const role = isAdmin ? 'admin' : 'member';
+  const isAdmin =
+    gUser.email === 'marco.spuhler@hsv-lichtenfels.de' ||
+    gUser.email === 'kugy81@gmail.com' ||
+    adminRaw
+      .split(',')
+      .map((s) => s.trim().toLowerCase())
+      .indexOf(gUser.email) !== -1;
+
+  if (!isAdmin) {
+    sheet.appendRow([
+      gUser.email,
+      gUser.name,
+      'member',
+      'Mein Hund',
+      'Mein Hund',
+      'Alle',
+      'VK 1',
+      'Klasse 1',
+      'termine',
+      now,
+      '',
+      '',
+      'Wartet auf Admin-Freigabe',
+      'Ja',
+    ]);
+    throw new Error('Dein Konto wurde vorgemerkt und muss erst vom Admin freigegeben werden.');
+  }
 
   sheet.appendRow([
     gUser.email,
     gUser.name,
-    role,
+    'admin',
     'Mein Hund',
     'Mein Hund',
     'Alle',
@@ -732,7 +763,7 @@ function handleGoogleLogin_(idToken) {
   return {
     email: gUser.email,
     name: gUser.name,
-    role: role,
+    role: 'admin',
     picture: gUser.picture,
     settings: {
       hunde: ['Mein Hund'],
@@ -806,7 +837,9 @@ function saveUserSettings_(idToken, s, loginToken) {
     const rowEmail = String(values[i][0] || '').trim().toLowerCase();
     const rowToken = String(values[i][10] || '').trim();
     if ((matchEmail && rowEmail === matchEmail) || (matchToken && rowToken === matchToken)) {
-      if (s.name && String(s.name).trim()) {
+      checkBenutzerAccess_(values[i]);
+      const rowRole = String(values[i][2] || '').trim().toLowerCase();
+      if (s.name && String(s.name).trim() && rowRole !== 'member_own' && rowRole !== 'temp') {
         sheet.getRange(i + 1, 2).setValue(String(s.name).trim());
       }
       sheet.getRange(i + 1, 4, 1, 6).setValues([[
@@ -860,12 +893,19 @@ function buildErgebnisRow_(p, timestamp) {
   ];
 }
 
-function updateErgebnis_(p) {
+function updateErgebnis_(p, actor) {
   const m = String(p.id || '').match(/^E-(\d+)$/);
   if (!m) throw new Error('Ungültige Ergebnis-ID: ' + p.id);
   const row = Number(m[1]);
   const sheet = SpreadsheetApp.getActiveSpreadsheet().getSheetByName(SHEETS.DATENBANK);
   if (!sheet) throw new Error('Blatt Datenbank nicht gefunden');
+  const isPriv = actor && (actor.role === 'admin' || actor.role === 'trainer');
+  if (!isPriv && actor && actor.name) {
+    const owner = String(sheet.getRange(row, 5).getDisplayValue() || '').trim().toLowerCase();
+    if (owner && owner !== actor.name.trim().toLowerCase()) {
+      throw new Error('Du kannst nur deine eigenen Ergebnisse bearbeiten.');
+    }
+  }
   const existingTs = sheet.getRange(row, 1).getDisplayValue() ||
     Utilities.formatDate(new Date(), Session.getScriptTimeZone(), 'dd.MM.yyyy HH:mm:ss');
   const values = buildErgebnisRow_(p, existingTs);
@@ -893,11 +933,18 @@ function saveAbwesenheit_(p) {
   return { id: id };
 }
 
-function deleteAbwesenheit_(p) {
+function deleteAbwesenheit_(p, actor) {
   const sheet = getOrCreateSheet(SHEETS.ABWESENHEITEN, ABWESENHEIT_HEADERS);
   const values = sheet.getDataRange().getDisplayValues();
+  const isPriv = actor && (actor.role === 'admin' || actor.role === 'trainer');
   for (let i = 1; i < values.length; i++) {
     if (String(values[i][0] || '').trim() === String(p.id || '').trim()) {
+      if (!isPriv && actor && actor.name) {
+        const owner = String(values[i][1] || '').trim().toLowerCase();
+        if (owner && owner !== actor.name.trim().toLowerCase()) {
+          throw new Error('Du kannst nur deine eigenen Abwesenheiten löschen.');
+        }
+      }
       sheet.deleteRow(i + 1);
       return { deleted: true };
     }
