@@ -8,6 +8,7 @@ import {
   PawPrint,
   RefreshCw,
   Settings,
+  Shield,
   Ticket,
   X,
 } from 'lucide-react';
@@ -54,6 +55,7 @@ import {
   getQrLoginToken,
   getRoleLabel,
   isSystemAdmin,
+  isTempUser,
   loadUsers,
   saveUsers,
   setActiveUserId,
@@ -74,6 +76,7 @@ import { AushangBanner } from './components/AushangBanner';
 import { DiensteSection } from './components/DiensteSection';
 import { GastAdminView } from './components/GastAdminView';
 import { GastPortalView } from './components/GastPortalView';
+import { AdminPwaView } from './components/AdminPwaView';
 import { RoHubView } from './components/RoHubView';
 import { TrainingskartenView } from './components/TrainingskartenView';
 import { KasseView } from './components/KasseView';
@@ -127,6 +130,12 @@ export default function App() {
     );
   }, []);
   const [guestMode, setGuestMode] = useState<boolean>(isDirectGuestUrl);
+  const isDirectAdminUrl = useMemo(() => {
+    const p = new URLSearchParams(window.location.search);
+    const path = window.location.pathname.toLowerCase();
+    return p.get('admin') === '1' || path.endsWith('/admin') || path.endsWith('/admin/');
+  }, []);
+  const [adminMode, setAdminMode] = useState<boolean>(isDirectAdminUrl);
 
   const profile: UserProfile = useMemo(
     () => ({
@@ -300,6 +309,39 @@ export default function App() {
     setOfflineCount(getOfflineQueueCount());
   }
 
+  if (adminMode && (isDirectAdminUrl || (activeUser && isSystemAdmin(activeUser.role)))) {
+    return (
+      <AdminPwaView
+        data={data}
+        mode={mode}
+        onBackToApp={() => {
+          setAdminMode(false);
+          if (isDirectAdminUrl) {
+            const url = new URL(window.location.href);
+            url.searchParams.delete('admin');
+            window.history.replaceState({}, '', url.pathname.replace(/\/admin\/?$/, '/') + url.search);
+          }
+        }}
+        onRefreshAppData={loadData}
+        onAssignCard={async (input) => {
+          const next = await assignTrainingskarte(input);
+          setData(next);
+          setOfflineCount(getOfflineQueueCount());
+        }}
+        onDeductCard={async (input) => {
+          const next = await deductTrainingskarte(input);
+          setData(next);
+          setOfflineCount(getOfflineQueueCount());
+        }}
+        onUpdateGastStatus={async (registrationId, status) => {
+          const next = await updateGastStatus(registrationId, status);
+          setData(next);
+          setOfflineCount(getOfflineQueueCount());
+        }}
+      />
+    );
+  }
+
   return (
     <div className="mx-auto flex min-h-dvh max-w-lg flex-col bg-slate-50">
       {/* Top App Bar */}
@@ -367,6 +409,18 @@ export default function App() {
           </div>
 
           <div className="flex items-center gap-1">
+            {isSystemAdmin(activeUser.role) && (
+              <button
+                type="button"
+                onClick={() => setAdminMode(true)}
+                aria-label="Admin-Konsole öffnen"
+                title="Admin-Konsole (PWA) öffnen"
+                className="inline-flex items-center gap-1 rounded-xl bg-slate-900 px-2.5 py-1.5 text-xs font-bold text-white shadow-sm hover:bg-slate-800 active:scale-95"
+              >
+                <Shield className="h-3.5 w-3.5 text-teal-400" />
+                Admin
+              </button>
+            )}
             <button
               onClick={() => setShowKartenModal(true)}
               aria-label="Trainingskarten & Gastportal"
@@ -406,6 +460,18 @@ export default function App() {
         {error && (
           <div className="mb-4 rounded-2xl bg-rose-50 px-4 py-3 text-xs font-medium text-rose-700 ring-1 ring-rose-200">
             {error}
+          </div>
+        )}
+
+        {isTempUser(activeUser.role) && (
+          <div className="mb-4 rounded-2xl border border-sky-200 bg-sky-50 px-4 py-3 text-xs text-sky-900">
+            <div className="font-bold">⏱️ Temporärer Zugang {activeUser.eventRef ? `· ${activeUser.eventRef}` : ''}</div>
+            <div className="mt-0.5 text-sky-800">
+              {activeUser.gueltigBis
+                ? `Dein Zugang ist gültig bis ${activeUser.gueltigBis}. `
+                : ''}
+              Hier findest du aktuelle Infos, das Schwarze Brett und die Ausschreibungen (PDF).
+            </div>
           </div>
         )}
 

@@ -1,0 +1,1145 @@
+import { useCallback, useEffect, useMemo, useState } from 'react';
+import {
+  ArrowLeft,
+  CalendarDays,
+  Check,
+  Clock,
+  Copy,
+  FileText,
+  LayoutDashboard,
+  Lock,
+  Mail,
+  Megaphone,
+  Pencil,
+  Plus,
+  QrCode,
+  RefreshCw,
+  Send,
+  Shield,
+  Ticket,
+  Trash2,
+  Unlock,
+  UserPlus,
+  Users,
+  X,
+} from 'lucide-react';
+import type { AdminUserRecord, AppData, Aushang, GastStatus, UserRole } from '../types';
+import { callAdminApi } from '../lib/api';
+import { getGoogleIdToken, getQrLoginToken, getRoleLabel } from '../lib/auth';
+import { GastAdminView } from './GastAdminView';
+import { TrainingskartenView } from './TrainingskartenView';
+
+type AdminTab = 'dashboard' | 'benutzer' | 'infos' | 'anmeldungen' | 'karten' | 'termine';
+
+interface AdminPwaViewProps {
+  data: AppData;
+  mode: 'api' | 'demo';
+  onBackToApp: () => void;
+  onRefreshAppData: () => Promise<void>;
+  onAssignCard: (input: { memberName: string; cardType: '5er-Karte' | '10er-Karte' }) => Promise<void>;
+  onDeductCard: (input: {
+    cardId: string;
+    memberName: string;
+    courseName: string;
+    unitCost: number;
+  }) => Promise<void>;
+  onUpdateGastStatus: (registrationId: string, status: GastStatus) => Promise<void>;
+}
+
+const DEMO_ADMIN_USERS_KEY = 'hm_demo_admin_users_v1';
+const DEMO_ADMIN_AUSHANG_KEY = 'hm_demo_admin_aushaenge_v1';
+
+function addDaysIso(days: number): string {
+  const d = new Date();
+  d.setDate(d.getDate() + days);
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+}
+
+function loadDemoUsers(): AdminUserRecord[] {
+  try {
+    const raw = localStorage.getItem(DEMO_ADMIN_USERS_KEY);
+    if (raw) {
+      const parsed = JSON.parse(raw) as AdminUserRecord[];
+      if (Array.isArray(parsed) && parsed.length > 0) return parsed;
+    }
+  } catch {
+    // ignore
+  }
+  const initial: AdminUserRecord[] = [
+    {
+      row: 2,
+      email: 'marco.spuhler@hsv-lichtenfels.de',
+      name: 'Marco',
+      role: 'admin',
+      hunde: 'Ella, Aslan, Bambam',
+      letzterLogin: 'Heute',
+      loginToken: 'demo-token-marco',
+    },
+    {
+      row: 3,
+      email: 'kevin@verein.example',
+      name: 'Kevin',
+      role: 'trainer',
+      hunde: 'Amy, Fae',
+      letzterLogin: 'Gestern',
+      loginToken: 'demo-token-kevin',
+    },
+    {
+      row: 4,
+      email: 'daniela@verein.example',
+      name: 'Daniela',
+      role: 'member',
+      hunde: 'Bambam',
+      letzterLogin: 'Gestern',
+      loginToken: 'demo-token-daniela',
+    },
+    {
+      row: 5,
+      email: 'kurs.gast@example.de',
+      name: 'Sabine (Kursteilnehmerin)',
+      role: 'temp',
+      hunde: 'Milo',
+      letzterLogin: '',
+      loginToken: 'demo-token-temp-1',
+      gueltigBis: addDaysIso(14),
+      eventRef: 'THS Heimturnier / Basiskurs',
+      gesperrt: false,
+      abgelaufen: false,
+    },
+  ];
+  localStorage.setItem(DEMO_ADMIN_USERS_KEY, JSON.stringify(initial));
+  return initial;
+}
+
+export function AdminPwaView({
+  data,
+  mode,
+  onBackToApp,
+  onRefreshAppData,
+  onAssignCard,
+  onDeductCard,
+  onUpdateGastStatus,
+}: AdminPwaViewProps) {
+  const [activeTab, setActiveTab] = useState<AdminTab>('dashboard');
+  const [benutzer, setBenutzer] = useState<AdminUserRecord[]>(() => loadDemoUsers());
+  const [aushaenge, setAushaenge] = useState<Aushang[]>(() => {
+    try {
+      const raw = localStorage.getItem(DEMO_ADMIN_AUSHANG_KEY);
+      if (raw) return JSON.parse(raw) as Aushang[];
+    } catch {
+      // ignore
+    }
+    return data.aushaenge || [];
+  });
+  const [loading, setLoading] = useState(false);
+  const [toast, setToast] = useState<string | null>(null);
+  const [error, setError] = useState<string | null>(null);
+
+  // Benutzer Filter & Edit/Create State
+  const [userFilter, setUserFilter] = useState<'all' | 'member' | 'temp' | 'blocked'>('all');
+  const [userSearch, setUserSearch] = useState('');
+  const [editingUser, setEditingUser] = useState<AdminUserRecord | null>(null);
+  const [showNewUserForm, setShowNewUserForm] = useState(false);
+  const [uName, setUName] = useState('');
+  const [uEmail, setUEmail] = useState('');
+  const [uRole, setURole] = useState<UserRole>('member');
+  const [uHunde, setUHunde] = useState('');
+  const [uGueltigBis, setUGueltigBis] = useState('');
+  const [uEventRef, setUEventRef] = useState('');
+  const [uGesperrt, setUGesperrt] = useState(false);
+  const [copiedToken, setCopiedToken] = useState<string | null>(null);
+
+  // Infos & Rundmail State
+  const [infoTitel, setInfoTitel] = useState('');
+  const [infoText, setInfoText] = useState('');
+  const [infoTyp, setInfoTyp] = useState<'info' | 'warnung' | 'platz'>('info');
+  const [infoTarget, setInfoTarget] = useState<'temp' | 'gast' | 'event' | 'all'>('event');
+  const [infoEventFilter, setInfoEventFilter] = useState('');
+  const [infoPdfUrl, setInfoPdfUrl] = useState('');
+  const [infoPostBoard, setInfoPostBoard] = useState(true);
+  const [infoSendMail, setInfoSendMail] = useState(true);
+  const [sendingInfo, setSendingInfo] = useState(false);
+
+  const showToast = (msg: string) => {
+    setToast(msg);
+    setTimeout(() => setToast(null), 4000);
+  };
+
+  const loadAdminOverview = useCallback(async () => {
+    if (mode !== 'api') {
+      setBenutzer(loadDemoUsers());
+      return;
+    }
+    setLoading(true);
+    setError(null);
+    try {
+      const ov = await callAdminApi<{
+        benutzer?: AdminUserRecord[];
+        aushaenge?: Aushang[];
+      }>('getOverview', {}, getGoogleIdToken(), getQrLoginToken());
+      if (Array.isArray(ov.benutzer)) setBenutzer(ov.benutzer);
+      if (Array.isArray(ov.aushaenge)) setAushaenge(ov.aushaenge);
+    } catch (e) {
+      setError(e instanceof Error ? e.message : 'Admin-Daten konnten nicht geladen werden.');
+    } finally {
+      setLoading(false);
+    }
+  }, [mode]);
+
+  useEffect(() => {
+    void loadAdminOverview();
+  }, [loadAdminOverview]);
+
+  const todayIso = useMemo(() => new Date().toISOString().slice(0, 10), []);
+
+  const kpis = useMemo(() => {
+    const wartendeGaeste = (data.gastMeldungen || []).filter((g) => g.status === 'wartend').length;
+    const tempUsers = benutzer.filter((u) => u.role === 'temp' && !u.gesperrt && !u.abgelaufen).length;
+    const aktiveKarten = (data.trainingskarten || []).filter((k) => k.remainingUnits > 0).length;
+    const aktiveAushaenge = aushaenge.filter((a) => a.aktiv).length;
+    const heimturniere = (data.turniere || []).filter((t) => t.istHeimturnier && !t.abgesagt).length;
+    return {
+      wartendeGaeste,
+      tempUsers,
+      aktiveKarten,
+      aktiveAushaenge,
+      heimturniere,
+      gesamtBenutzer: benutzer.length,
+    };
+  }, [data, benutzer, aushaenge]);
+
+  const filteredUsers = useMemo(() => {
+    const q = userSearch.trim().toLowerCase();
+    return benutzer.filter((u) => {
+      const isExpired = Boolean(u.gueltigBis && u.gueltigBis < todayIso);
+      if (userFilter === 'temp' && u.role !== 'temp') return false;
+      if (userFilter === 'member' && u.role === 'temp') return false;
+      if (userFilter === 'blocked' && !u.gesperrt && !isExpired) return false;
+      if (!q) return true;
+      return (
+        u.name.toLowerCase().includes(q) ||
+        u.email.toLowerCase().includes(q) ||
+        (u.hunde || '').toLowerCase().includes(q) ||
+        (u.eventRef || '').toLowerCase().includes(q)
+      );
+    });
+  }, [benutzer, userFilter, userSearch, todayIso]);
+
+  const resetUserForm = () => {
+    setEditingUser(null);
+    setShowNewUserForm(false);
+    setUName('');
+    setUEmail('');
+    setURole('member');
+    setUHunde('');
+    setUGueltigBis('');
+    setUEventRef('');
+    setUGesperrt(false);
+  };
+
+  const openEditUser = (u: AdminUserRecord) => {
+    setShowNewUserForm(false);
+    setEditingUser(u);
+    setUName(u.name);
+    setUEmail(u.email);
+    setURole(u.role);
+    setUHunde(u.hunde || '');
+    setUGueltigBis(u.gueltigBis || '');
+    setUEventRef(u.eventRef || '');
+    setUGesperrt(Boolean(u.gesperrt));
+  };
+
+  const openNewUser = (defaultRole: UserRole = 'member') => {
+    setEditingUser(null);
+    setShowNewUserForm(true);
+    setUName('');
+    setUEmail('');
+    setURole(defaultRole);
+    setUHunde('');
+    setUGueltigBis(defaultRole === 'temp' ? addDaysIso(14) : '');
+    setUEventRef('');
+    setUGesperrt(false);
+  };
+
+  const handleSaveUser = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!uName.trim()) return;
+    setError(null);
+    try {
+      if (mode === 'api') {
+        const method = editingUser ? 'updateBenutzer' : 'saveBenutzer';
+        const res = await callAdminApi<{ overview?: { benutzer?: AdminUserRecord[] } }>(
+          method,
+          {
+            row: editingUser?.row,
+            name: uName.trim(),
+            email: uEmail.trim(),
+            role: uRole,
+            hunde: uHunde.trim() || 'Mein Hund',
+            gueltigBis: uGueltigBis.trim(),
+            eventRef: uEventRef.trim(),
+            gesperrt: uGesperrt,
+          },
+          getGoogleIdToken(),
+          getQrLoginToken()
+        );
+        if (res.overview?.benutzer) setBenutzer(res.overview.benutzer);
+      } else {
+        const nextList = editingUser
+          ? benutzer.map((u) =>
+              u.row === editingUser.row
+                ? {
+                    ...u,
+                    name: uName.trim(),
+                    email: uEmail.trim() || u.email,
+                    role: uRole,
+                    hunde: uHunde.trim() || 'Mein Hund',
+                    gueltigBis: uGueltigBis.trim(),
+                    eventRef: uEventRef.trim(),
+                    gesperrt: uGesperrt,
+                    abgelaufen: Boolean(uGueltigBis.trim() && uGueltigBis.trim() < todayIso),
+                  }
+                : u
+            )
+          : [
+              ...benutzer,
+              {
+                row: Math.max(1, ...benutzer.map((x) => x.row)) + 1,
+                name: uName.trim(),
+                email: uEmail.trim() || `qr-${Date.now().toString(36)}@verein.local`,
+                role: uRole,
+                hunde: uHunde.trim() || 'Mein Hund',
+                letzterLogin: '',
+                loginToken: `tok-${Date.now().toString(36)}`,
+                gueltigBis: uGueltigBis.trim(),
+                eventRef: uEventRef.trim(),
+                gesperrt: uGesperrt,
+                abgelaufen: Boolean(uGueltigBis.trim() && uGueltigBis.trim() < todayIso),
+              },
+            ];
+        setBenutzer(nextList);
+        localStorage.setItem(DEMO_ADMIN_USERS_KEY, JSON.stringify(nextList));
+      }
+      showToast(editingUser ? 'Benutzer aktualisiert.' : 'Neuer Benutzer angelegt.');
+      resetUserForm();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Fehler beim Speichern.');
+    }
+  };
+
+  const handleToggleLock = async (u: AdminUserRecord) => {
+    const nextLocked = !u.gesperrt;
+    try {
+      if (mode === 'api') {
+        const res = await callAdminApi<{ overview?: { benutzer?: AdminUserRecord[] } }>(
+          'updateBenutzer',
+          {
+            row: u.row,
+            name: u.name,
+            email: u.email,
+            role: u.role,
+            hunde: u.hunde,
+            gueltigBis: u.gueltigBis || '',
+            eventRef: u.eventRef || '',
+            gesperrt: nextLocked,
+          },
+          getGoogleIdToken(),
+          getQrLoginToken()
+        );
+        if (res.overview?.benutzer) setBenutzer(res.overview.benutzer);
+      } else {
+        const nextList = benutzer.map((x) => (x.row === u.row ? { ...x, gesperrt: nextLocked } : x));
+        setBenutzer(nextList);
+        localStorage.setItem(DEMO_ADMIN_USERS_KEY, JSON.stringify(nextList));
+      }
+      showToast(nextLocked ? `${u.name} wurde gesperrt.` : `${u.name} wurde entsperrt.`);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Status konnte nicht geändert werden.');
+    }
+  };
+
+  const handleDeleteUser = async (u: AdminUserRecord) => {
+    if (!window.confirm(`Benutzer „${u.name}“ wirklich löschen?`)) return;
+    try {
+      if (mode === 'api') {
+        const res = await callAdminApi<{ overview?: { benutzer?: AdminUserRecord[] } }>(
+          'deleteBenutzer',
+          { row: u.row },
+          getGoogleIdToken(),
+          getQrLoginToken()
+        );
+        if (res.overview?.benutzer) setBenutzer(res.overview.benutzer);
+      } else {
+        const nextList = benutzer.filter((x) => x.row !== u.row);
+        setBenutzer(nextList);
+        localStorage.setItem(DEMO_ADMIN_USERS_KEY, JSON.stringify(nextList));
+      }
+      showToast(`${u.name} gelöscht.`);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Fehler beim Löschen.');
+    }
+  };
+
+  const copyLoginLink = (token: string) => {
+    const base = window.location.origin + window.location.pathname.replace(/\/admin\/?$/, '/');
+    const url = `${base}?loginToken=${encodeURIComponent(token)}`;
+    void navigator.clipboard?.writeText(url);
+    setCopiedToken(token);
+    setTimeout(() => setCopiedToken(null), 2000);
+    showToast('QR-/Direkt-Login-Link kopiert.');
+  };
+
+  const handleSendEventInfo = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!infoTitel.trim() || !infoText.trim()) return;
+    setSendingInfo(true);
+    setError(null);
+    try {
+      if (mode === 'api') {
+        const res = await callAdminApi<{ sent: number; posted: boolean; overview?: { aushaenge?: Aushang[] } }>(
+          'sendEventInfo',
+          {
+            titel: infoTitel.trim(),
+            text: infoText.trim(),
+            typ: infoTyp,
+            target: infoTarget,
+            eventFilter: infoEventFilter.trim(),
+            pdfUrl: infoPdfUrl.trim(),
+            postToBoard: infoPostBoard,
+            sendMail: infoSendMail,
+          },
+          getGoogleIdToken(),
+          getQrLoginToken()
+        );
+        if (res.overview?.aushaenge) setAushaenge(res.overview.aushaenge);
+        await onRefreshAppData();
+        showToast(
+          `Info verarbeitet: ${res.posted ? 'auf Schwarzem Brett' : ''}${res.posted && infoSendMail ? ' & ' : ''}${
+            infoSendMail ? `${res.sent} E-Mail(s) gesendet` : ''
+          }.`
+        );
+      } else {
+        if (infoPostBoard) {
+          const newItem: Aushang = {
+            id: `AUS-${Date.now().toString(36).toUpperCase()}`,
+            titel: infoTitel.trim(),
+            text: infoPdfUrl.trim() ? `${infoText.trim()}\n\n📄 Ausschreibung / PDF: ${infoPdfUrl.trim()}` : infoText.trim(),
+            typ: infoTyp,
+            aktiv: true,
+            erstelltAm: new Date().toLocaleDateString('de-DE'),
+          };
+          const next = [newItem, ...aushaenge];
+          setAushaenge(next);
+          localStorage.setItem(DEMO_ADMIN_AUSHANG_KEY, JSON.stringify(next));
+        }
+        showToast(
+          `Demo-Modus: ${infoPostBoard ? 'Aushang erstellt' : ''}${
+            infoSendMail ? ' (Rundmail wird im Live-Modus über Gmail/MailApp versendet)' : ''
+          }.`
+        );
+      }
+      setInfoTitel('');
+      setInfoText('');
+      setInfoPdfUrl('');
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Versand fehlgeschlagen.');
+    } finally {
+      setSendingInfo(false);
+    }
+  };
+
+  const turniereMitPdf = useMemo(
+    () => (data.turniere || []).filter((t) => t.ausschreibungUrl || t.istHeimturnier),
+    [data.turniere]
+  );
+
+  const navItems: Array<{ id: AdminTab; label: string; icon: typeof LayoutDashboard; badge?: number }> = [
+    { id: 'dashboard', label: 'Dashboard', icon: LayoutDashboard },
+    { id: 'benutzer', label: 'Benutzer & Temp', icon: Users, badge: kpis.tempUsers || undefined },
+    { id: 'infos', label: 'Infos & Rundmail', icon: Megaphone, badge: kpis.aktiveAushaenge || undefined },
+    { id: 'anmeldungen', label: 'Anmeldungen', icon: FileText, badge: kpis.wartendeGaeste || undefined },
+    { id: 'karten', label: 'Trainingskarten', icon: Ticket, badge: kpis.aktiveKarten || undefined },
+    { id: 'termine', label: 'Termine', icon: CalendarDays },
+  ];
+
+  return (
+    <div className="min-h-screen bg-slate-50 pb-20">
+      {/* Topbar */}
+      <header className="sticky top-0 z-30 border-b border-slate-200 bg-slate-900 text-white shadow-sm">
+        <div className="mx-auto flex max-w-6xl items-center justify-between px-4 py-3">
+          <div className="flex items-center gap-3">
+            <button
+              type="button"
+              onClick={onBackToApp}
+              className="inline-flex items-center gap-1.5 rounded-xl bg-slate-800 px-3 py-1.5 text-xs font-semibold text-slate-200 hover:bg-slate-700"
+            >
+              <ArrowLeft className="h-4 w-4" />
+              Zur App
+            </button>
+            <div className="flex items-center gap-2">
+              <Shield className="h-5 w-5 text-teal-400" />
+              <div>
+                <div className="text-sm font-bold leading-tight">HSV Admin-PWA</div>
+                <div className="text-[11px] text-slate-400">
+                  {mode === 'api' ? 'Live-Verbindung (Google Sheets)' : 'Lokaler Test-/Demo-Modus'}
+                </div>
+              </div>
+            </div>
+          </div>
+          <button
+            type="button"
+            onClick={() => {
+              void loadAdminOverview();
+              void onRefreshAppData();
+            }}
+            className="inline-flex items-center gap-1.5 rounded-xl bg-slate-800 px-3 py-1.5 text-xs font-medium text-slate-200 hover:bg-slate-700"
+          >
+            <RefreshCw className={`h-3.5 w-3.5 ${loading ? 'animate-spin' : ''}`} />
+            Aktualisieren
+          </button>
+        </div>
+
+        {/* Navigation Tabs */}
+        <div className="mx-auto flex max-w-6xl gap-1 overflow-x-auto px-4 pb-2">
+          {navItems.map((item) => {
+            const Icon = item.icon;
+            const active = activeTab === item.id;
+            return (
+              <button
+                key={item.id}
+                type="button"
+                onClick={() => setActiveTab(item.id)}
+                className={`inline-flex shrink-0 items-center gap-1.5 rounded-xl px-3 py-1.5 text-xs font-semibold transition ${
+                  active
+                    ? 'bg-teal-600 text-white shadow-sm'
+                    : 'text-slate-300 hover:bg-slate-800 hover:text-white'
+                }`}
+              >
+                <Icon className="h-3.5 w-3.5" />
+                {item.label}
+                {item.badge ? (
+                  <span
+                    className={`rounded-full px-1.5 py-0.5 text-[10px] font-bold ${
+                      active ? 'bg-white/20 text-white' : 'bg-slate-700 text-teal-300'
+                    }`}
+                  >
+                    {item.badge}
+                  </span>
+                ) : null}
+              </button>
+            );
+          })}
+        </div>
+      </header>
+
+      <main className="mx-auto max-w-6xl space-y-5 px-4 py-5">
+        {toast && (
+          <div className="rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-2.5 text-sm font-medium text-emerald-800">
+            {toast}
+          </div>
+        )}
+        {error && (
+          <div className="rounded-xl border border-rose-200 bg-rose-50 px-4 py-2.5 text-sm font-medium text-rose-800">
+            {error}
+          </div>
+        )}
+
+        {/* TAB 1: DASHBOARD */}
+        {activeTab === 'dashboard' && (
+          <div className="space-y-5">
+            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
+              <button
+                type="button"
+                onClick={() => setActiveTab('anmeldungen')}
+                className="rounded-2xl border border-amber-200 bg-white p-4 text-left shadow-sm transition hover:border-amber-400"
+              >
+                <div className="text-xs font-semibold text-amber-700">⏳ Wartende Anmeldungen (Turniere / Seminare)</div>
+                <div className="mt-1 text-3xl font-extrabold text-slate-900">{kpis.wartendeGaeste}</div>
+                <div className="mt-1 text-xs text-slate-500">Klicken für Check-in & CSV-Import →</div>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => {
+                  setUserFilter('temp');
+                  setActiveTab('benutzer');
+                }}
+                className="rounded-2xl border border-sky-200 bg-white p-4 text-left shadow-sm transition hover:border-sky-400"
+              >
+                <div className="text-xs font-semibold text-sky-700">⏱️ Aktive temporäre Zugänge</div>
+                <div className="mt-1 text-3xl font-extrabold text-slate-900">{kpis.tempUsers}</div>
+                <div className="mt-1 text-xs text-slate-500">Kursteilnehmer & Turnier-Gäste verwalten →</div>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => setActiveTab('infos')}
+                className="rounded-2xl border border-teal-200 bg-white p-4 text-left shadow-sm transition hover:border-teal-400"
+              >
+                <div className="text-xs font-semibold text-teal-700">📢 Schwarzes Brett & Rundmail</div>
+                <div className="mt-1 text-3xl font-extrabold text-slate-900">{kpis.aktiveAushaenge}</div>
+                <div className="mt-1 text-xs text-slate-500">Event-Infos & Ausschreibungen senden →</div>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => setActiveTab('karten')}
+                className="rounded-2xl border border-emerald-200 bg-white p-4 text-left shadow-sm transition hover:border-emerald-400"
+              >
+                <div className="text-xs font-semibold text-emerald-700">🎟️ Aktive Trainingskarten</div>
+                <div className="mt-1 text-3xl font-extrabold text-slate-900">{kpis.aktiveKarten}</div>
+                <div className="mt-1 text-xs text-slate-500">5er/10er-Karten ausstellen & abbuchen →</div>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => {
+                  setUserFilter('all');
+                  setActiveTab('benutzer');
+                }}
+                className="rounded-2xl border border-slate-200 bg-white p-4 text-left shadow-sm transition hover:border-slate-400"
+              >
+                <div className="text-xs font-semibold text-slate-600">👥 Benutzer gesamt</div>
+                <div className="mt-1 text-3xl font-extrabold text-slate-900">{kpis.gesamtBenutzer}</div>
+                <div className="mt-1 text-xs text-slate-500">Mitglieder bearbeiten, sperren & QR-Links →</div>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => setActiveTab('termine')}
+                className="rounded-2xl border border-violet-200 bg-white p-4 text-left shadow-sm transition hover:border-violet-400"
+              >
+                <div className="text-xs font-semibold text-violet-700">🏠 Aktive Heimturniere</div>
+                <div className="mt-1 text-3xl font-extrabold text-slate-900">{kpis.heimturniere}</div>
+                <div className="mt-1 text-xs text-slate-500">Turniere & Ausschreibungen ansehen →</div>
+              </button>
+            </div>
+          </div>
+        )}
+
+        {/* TAB 2: BENUTZER & TEMPORÄRE ZUGÄNGE */}
+        {activeTab === 'benutzer' && (
+          <div className="space-y-4">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="flex flex-wrap gap-1.5">
+                {(['all', 'member', 'temp', 'blocked'] as const).map((f) => (
+                  <button
+                    key={f}
+                    type="button"
+                    onClick={() => setUserFilter(f)}
+                    className={`rounded-xl px-3 py-1.5 text-xs font-semibold ${
+                      userFilter === f
+                        ? 'bg-slate-900 text-white'
+                        : 'border border-slate-200 bg-white text-slate-700 hover:bg-slate-100'
+                    }`}
+                  >
+                    {f === 'all'
+                      ? 'Alle'
+                      : f === 'member'
+                        ? 'Mitglieder'
+                        : f === 'temp'
+                          ? 'Temporär (Kurs/Turnier)'
+                          : 'Gesperrt / Abgelaufen'}
+                  </button>
+                ))}
+              </div>
+              <div className="flex gap-2">
+                <button
+                  type="button"
+                  onClick={() => openNewUser('temp')}
+                  className="inline-flex items-center gap-1.5 rounded-xl bg-sky-600 px-3 py-2 text-xs font-semibold text-white hover:bg-sky-700"
+                >
+                  <Clock className="h-3.5 w-3.5" />
+                  Temporären Zugang anlegen
+                </button>
+                <button
+                  type="button"
+                  onClick={() => openNewUser('member')}
+                  className="inline-flex items-center gap-1.5 rounded-xl bg-teal-700 px-3 py-2 text-xs font-semibold text-white hover:bg-teal-800"
+                >
+                  <UserPlus className="h-3.5 w-3.5" />
+                  Mitglied anlegen
+                </button>
+              </div>
+            </div>
+
+            <input
+              type="text"
+              value={userSearch}
+              onChange={(e) => setUserSearch(e.target.value)}
+              placeholder="Nach Name, E-Mail, Hund oder Kurs/Event suchen…"
+              className="w-full rounded-xl border border-slate-200 bg-white px-3.5 py-2 text-sm focus:border-teal-600 focus:outline-none"
+            />
+
+            {/* Formular: Benutzer anlegen oder bearbeiten */}
+            {(showNewUserForm || editingUser) && (
+              <form
+                onSubmit={handleSaveUser}
+                className="space-y-3 rounded-2xl border border-teal-200 bg-white p-4 shadow-sm"
+              >
+                <div className="flex items-center justify-between">
+                  <h3 className="text-sm font-bold text-slate-900">
+                    {editingUser ? `Benutzer bearbeiten: ${editingUser.name}` : 'Neuen Benutzer anlegen'}
+                  </h3>
+                  <button type="button" onClick={resetUserForm} className="text-slate-400 hover:text-slate-600">
+                    <X className="h-4 w-4" />
+                  </button>
+                </div>
+
+                <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
+                  <div>
+                    <label className="mb-1 block text-xs font-semibold text-slate-600">Name *</label>
+                    <input
+                      required
+                      value={uName}
+                      onChange={(e) => setUName(e.target.value)}
+                      className="w-full rounded-xl border border-slate-200 px-3 py-2 text-sm"
+                      placeholder="Vor- und Nachname"
+                    />
+                  </div>
+                  <div>
+                    <label className="mb-1 block text-xs font-semibold text-slate-600">E-Mail (für Login & Rundmail)</label>
+                    <input
+                      type="email"
+                      value={uEmail}
+                      onChange={(e) => setUEmail(e.target.value)}
+                      className="w-full rounded-xl border border-slate-200 px-3 py-2 text-sm"
+                      placeholder="name@beispiel.de"
+                    />
+                  </div>
+                  <div>
+                    <label className="mb-1 block text-xs font-semibold text-slate-600">Rolle</label>
+                    <select
+                      value={uRole}
+                      onChange={(e) => {
+                        const r = e.target.value as UserRole;
+                        setURole(r);
+                        if (r === 'temp' && !uGueltigBis) setUGueltigBis(addDaysIso(14));
+                      }}
+                      className="w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text-sm"
+                    >
+                      <option value="member">Mitglied</option>
+                      <option value="member_own">Mitglied (nur eigene Ergebnisse)</option>
+                      <option value="trainer">Trainer</option>
+                      <option value="admin">Admin</option>
+                      <option value="temp">Temporär (Kurs / Turnier)</option>
+                    </select>
+                  </div>
+                  <div>
+                    <label className="mb-1 block text-xs font-semibold text-slate-600">Hund(e) (kommagetrennt)</label>
+                    <input
+                      value={uHunde}
+                      onChange={(e) => setUHunde(e.target.value)}
+                      className="w-full rounded-xl border border-slate-200 px-3 py-2 text-sm"
+                      placeholder="z. B. Bello, Luna"
+                    />
+                  </div>
+                  <div>
+                    <label className="mb-1 block text-xs font-semibold text-slate-600">
+                      Zugang gültig bis (leer = unbegrenzt)
+                    </label>
+                    <div className="flex gap-1.5">
+                      <input
+                        type="date"
+                        value={uGueltigBis}
+                        onChange={(e) => setUGueltigBis(e.target.value)}
+                        className="w-full rounded-xl border border-slate-200 px-3 py-2 text-sm"
+                      />
+                      <button
+                        type="button"
+                        onClick={() => setUGueltigBis(addDaysIso(7))}
+                        className="shrink-0 rounded-lg border border-slate-200 px-2 text-[11px] font-semibold text-slate-600 hover:bg-slate-100"
+                      >
+                        +7T
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setUGueltigBis(addDaysIso(30))}
+                        className="shrink-0 rounded-lg border border-slate-200 px-2 text-[11px] font-semibold text-slate-600 hover:bg-slate-100"
+                      >
+                        +30T
+                      </button>
+                    </div>
+                  </div>
+                  <div>
+                    <label className="mb-1 block text-xs font-semibold text-slate-600">Kurs / Turnier (Zuordnung)</label>
+                    <input
+                      value={uEventRef}
+                      onChange={(e) => setUEventRef(e.target.value)}
+                      className="w-full rounded-xl border border-slate-200 px-3 py-2 text-sm"
+                      placeholder="z. B. BH-Kurs Frühjahr / Heimturnier"
+                    />
+                  </div>
+                </div>
+
+                <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
+                  <label className="inline-flex items-center gap-2 text-xs font-semibold text-slate-700">
+                    <input
+                      type="checkbox"
+                      checked={uGesperrt}
+                      onChange={(e) => setUGesperrt(e.target.checked)}
+                      className="h-4 w-4 rounded border-slate-300 text-rose-600"
+                    />
+                    Zugang sofort sperren
+                  </label>
+                  <div className="flex gap-2">
+                    <button
+                      type="button"
+                      onClick={resetUserForm}
+                      className="rounded-xl border border-slate-200 px-3.5 py-2 text-xs font-semibold text-slate-600"
+                    >
+                      Abbrechen
+                    </button>
+                    <button
+                      type="submit"
+                      className="inline-flex items-center gap-1.5 rounded-xl bg-teal-700 px-4 py-2 text-xs font-semibold text-white hover:bg-teal-800"
+                    >
+                      <Check className="h-3.5 w-3.5" />
+                      {editingUser ? 'Änderungen speichern' : 'Benutzer anlegen'}
+                    </button>
+                  </div>
+                </div>
+              </form>
+            )}
+
+            {/* Benutzerliste */}
+            <div className="space-y-2">
+              {filteredUsers.map((u) => {
+                const isExpired = Boolean(u.gueltigBis && u.gueltigBis < todayIso);
+                return (
+                  <div
+                    key={`${u.row}-${u.email}`}
+                    className={`flex flex-wrap items-center justify-between gap-3 rounded-2xl border bg-white p-3.5 shadow-sm ${
+                      u.gesperrt || isExpired ? 'border-rose-200 bg-rose-50/40' : 'border-slate-200'
+                    }`}
+                  >
+                    <div className="min-w-0 flex-1">
+                      <div className="flex flex-wrap items-center gap-2">
+                        <span className="font-bold text-slate-900">{u.name}</span>
+                        <span
+                          className={`rounded-full px-2 py-0.5 text-[11px] font-semibold ${
+                            u.role === 'admin'
+                              ? 'bg-teal-100 text-teal-800'
+                              : u.role === 'temp'
+                                ? 'bg-sky-100 text-sky-800'
+                                : 'bg-slate-100 text-slate-700'
+                          }`}
+                        >
+                          {getRoleLabel(u.role)}
+                        </span>
+                        {u.gesperrt && (
+                          <span className="rounded-full bg-rose-100 px-2 py-0.5 text-[11px] font-bold text-rose-700">
+                            Gesperrt
+                          </span>
+                        )}
+                        {isExpired && !u.gesperrt && (
+                          <span className="rounded-full bg-amber-100 px-2 py-0.5 text-[11px] font-bold text-amber-800">
+                            Abgelaufen ({u.gueltigBis})
+                          </span>
+                        )}
+                        {!isExpired && u.gueltigBis && (
+                          <span className="rounded-full bg-emerald-50 px-2 py-0.5 text-[11px] font-medium text-emerald-700">
+                            Gültig bis {u.gueltigBis}
+                          </span>
+                        )}
+                      </div>
+                      <div className="mt-0.5 text-xs text-slate-500">
+                        {u.email} · Hunde: {u.hunde || '–'}
+                        {u.eventRef ? ` · Event: ${u.eventRef}` : ''}
+                      </div>
+                    </div>
+
+                    <div className="flex flex-wrap items-center gap-1.5">
+                      {u.loginToken && (
+                        <button
+                          type="button"
+                          onClick={() => copyLoginLink(u.loginToken)}
+                          className="inline-flex items-center gap-1 rounded-xl border border-slate-200 px-2.5 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-50"
+                          title="QR-/Direkt-Login-Link kopieren"
+                        >
+                          {copiedToken === u.loginToken ? (
+                            <Check className="h-3.5 w-3.5 text-emerald-600" />
+                          ) : (
+                            <QrCode className="h-3.5 w-3.5" />
+                          )}
+                          Link
+                        </button>
+                      )}
+                      <button
+                        type="button"
+                        onClick={() => openEditUser(u)}
+                        className="inline-flex items-center gap-1 rounded-xl border border-slate-200 px-2.5 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-50"
+                      >
+                        <Pencil className="h-3.5 w-3.5" />
+                        Bearbeiten
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => handleToggleLock(u)}
+                        className={`inline-flex items-center gap-1 rounded-xl border px-2.5 py-1.5 text-xs font-semibold ${
+                          u.gesperrt
+                            ? 'border-emerald-200 text-emerald-700 hover:bg-emerald-50'
+                            : 'border-amber-200 text-amber-700 hover:bg-amber-50'
+                        }`}
+                      >
+                        {u.gesperrt ? <Unlock className="h-3.5 w-3.5" /> : <Lock className="h-3.5 w-3.5" />}
+                        {u.gesperrt ? 'Entsperren' : 'Sperren'}
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => handleDeleteUser(u)}
+                        className="rounded-xl border border-rose-200 p-1.5 text-rose-600 hover:bg-rose-50"
+                        title="Benutzer löschen"
+                      >
+                        <Trash2 className="h-3.5 w-3.5" />
+                      </button>
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          </div>
+        )}
+
+        {/* TAB 3: INFOS, SCHWARZES BRETT & RUNDMAIL */}
+        {activeTab === 'infos' && (
+          <div className="grid grid-cols-1 gap-5 lg:grid-cols-2">
+            <form
+              onSubmit={handleSendEventInfo}
+              className="space-y-3 rounded-2xl border border-slate-200 bg-white p-5 shadow-sm"
+            >
+              <div className="flex items-center gap-2">
+                <Mail className="h-5 w-5 text-teal-700" />
+                <h2 className="text-base font-bold text-slate-900">Event-Info, Ausschreibung & Rundmail</h2>
+              </div>
+              <p className="text-xs text-slate-500">
+                Informiert temporäre Kursteilnehmer, Turnier-Gäste oder Mitglieder per E-Mail und optional direkt auf dem
+                Schwarzen Brett inkl. Link zur PDF-Ausschreibung.
+              </p>
+
+              <div>
+                <label className="mb-1 block text-xs font-semibold text-slate-600">Betreff / Titel *</label>
+                <input
+                  required
+                  value={infoTitel}
+                  onChange={(e) => setInfoTitel(e.target.value)}
+                  placeholder="z. B. Zeitplan & Ausschreibung THS Heimturnier"
+                  className="w-full rounded-xl border border-slate-200 px-3 py-2 text-sm"
+                />
+              </div>
+
+              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                <div>
+                  <label className="mb-1 block text-xs font-semibold text-slate-600">Zielgruppe (Rundmail)</label>
+                  <select
+                    value={infoTarget}
+                    onChange={(e) => setInfoTarget(e.target.value as 'temp' | 'gast' | 'event' | 'all')}
+                    className="w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text-sm"
+                  >
+                    <option value="event">Temporäre Nutzer + Gast-Meldungen (Event)</option>
+                    <option value="temp">Nur temporäre Nutzer (Kurse/Turniere)</option>
+                    <option value="gast">Nur Gast-Meldungen (Turnier/Seminar)</option>
+                    <option value="all">Alle aktiven Benutzer & Gäste</option>
+                  </select>
+                </div>
+                <div>
+                  <label className="mb-1 block text-xs font-semibold text-slate-600">Event-/Kurs-Filter (optional)</label>
+                  <input
+                    value={infoEventFilter}
+                    onChange={(e) => setInfoEventFilter(e.target.value)}
+                    placeholder="z. B. Heimturnier oder Basiskurs"
+                    className="w-full rounded-xl border border-slate-200 px-3 py-2 text-sm"
+                  />
+                </div>
+              </div>
+
+              <div>
+                <label className="mb-1 block text-xs font-semibold text-slate-600">
+                  Ausschreibung / PDF-Link (optional)
+                </label>
+                <input
+                  value={infoPdfUrl}
+                  onChange={(e) => setInfoPdfUrl(e.target.value)}
+                  placeholder="https://drive.google.com/…"
+                  className="w-full rounded-xl border border-slate-200 px-3 py-2 text-sm"
+                />
+                {turniereMitPdf.length > 0 && (
+                  <div className="mt-1.5 flex flex-wrap gap-1.5">
+                    {turniereMitPdf.slice(0, 4).map((t) => (
+                      <button
+                        key={t.id}
+                        type="button"
+                        onClick={() => {
+                          if (t.ausschreibungUrl) setInfoPdfUrl(t.ausschreibungUrl);
+                          if (!infoEventFilter) setInfoEventFilter(t.name);
+                        }}
+                        className="rounded-lg bg-slate-100 px-2 py-1 text-[11px] font-medium text-slate-700 hover:bg-slate-200"
+                      >
+                        📄 {t.name}
+                      </button>
+                    ))}
+                  </div>
+                )}
+              </div>
+
+              <div>
+                <label className="mb-1 block text-xs font-semibold text-slate-600">Nachricht *</label>
+                <textarea
+                  required
+                  rows={4}
+                  value={infoText}
+                  onChange={(e) => setInfoText(e.target.value)}
+                  placeholder="Wichtige Infos zu Startzeiten, Parkplätzen, Impfpasskontrolle…"
+                  className="w-full rounded-xl border border-slate-200 px-3 py-2 text-sm"
+                />
+              </div>
+
+              <div className="flex flex-wrap gap-4 pt-1">
+                <label className="inline-flex items-center gap-2 text-xs font-semibold text-slate-700">
+                  <input
+                    type="checkbox"
+                    checked={infoPostBoard}
+                    onChange={(e) => setInfoPostBoard(e.target.checked)}
+                    className="h-4 w-4 rounded border-slate-300 text-teal-700"
+                  />
+                  Auf Schwarzem Brett anzeigen
+                </label>
+                <label className="inline-flex items-center gap-2 text-xs font-semibold text-slate-700">
+                  <input
+                    type="checkbox"
+                    checked={infoSendMail}
+                    onChange={(e) => setInfoSendMail(e.target.checked)}
+                    className="h-4 w-4 rounded border-slate-300 text-teal-700"
+                  />
+                  Als Rundmail senden
+                </label>
+                <select
+                  value={infoTyp}
+                  onChange={(e) => setInfoTyp(e.target.value as 'info' | 'warnung' | 'platz')}
+                  className="rounded-lg border border-slate-200 bg-white px-2 py-1 text-xs"
+                >
+                  <option value="info">Typ: Info</option>
+                  <option value="warnung">Typ: Wichtig / Warnung</option>
+                  <option value="platz">Typ: Platz-Status</option>
+                </select>
+              </div>
+
+              <button
+                type="submit"
+                disabled={sendingInfo}
+                className="inline-flex w-full items-center justify-center gap-2 rounded-xl bg-teal-700 px-4 py-2.5 text-sm font-semibold text-white hover:bg-teal-800 disabled:opacity-50"
+              >
+                <Send className="h-4 w-4" />
+                {sendingInfo ? 'Wird gesendet…' : 'Info veröffentlichen & Rundmail senden'}
+              </button>
+            </form>
+
+            {/* Aktuelle Aushänge */}
+            <div className="space-y-3 rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
+              <h2 className="text-base font-bold text-slate-900">Aktuelles Schwarzes Brett ({aushaenge.length})</h2>
+              {aushaenge.length === 0 ? (
+                <p className="text-sm text-slate-500">Noch keine Aushänge vorhanden.</p>
+              ) : (
+                <div className="space-y-2.5">
+                  {aushaenge.map((a) => (
+                    <div
+                      key={a.id}
+                      className={`rounded-xl border p-3 text-sm ${
+                        a.aktiv ? 'border-teal-200 bg-teal-50/40' : 'border-slate-200 bg-slate-50 opacity-60'
+                      }`}
+                    >
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="font-bold text-slate-900">{a.titel}</span>
+                        <span className="text-[11px] text-slate-500">{a.erstelltAm}</span>
+                      </div>
+                      <p className="mt-1 whitespace-pre-line text-xs text-slate-700">{a.text}</p>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
+          </div>
+        )}
+
+        {/* TAB 4: ANMELDUNGEN */}
+        {activeTab === 'anmeldungen' && (
+          <GastAdminView
+            meldungen={data.gastMeldungen || []}
+            onUpdateStatus={onUpdateGastStatus}
+          />
+        )}
+
+        {/* TAB 5: TRAININGSKARTEN */}
+        {activeTab === 'karten' && (
+          <TrainingskartenView
+            karten={data.trainingskarten || []}
+            katalog={data.kursKatalog || []}
+            log={data.kartenLog || []}
+            isAdmin={true}
+            currentUserName="Admin"
+            onAssignCard={onAssignCard}
+            onDeductCard={onDeductCard}
+          />
+        )}
+
+        {/* TAB 6: TERMINE */}
+        {activeTab === 'termine' && (
+          <div className="space-y-3 rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
+            <h2 className="text-base font-bold text-slate-900">Turniere & Ausschreibungen ({data.turniere.length})</h2>
+            <div className="space-y-2">
+              {data.turniere.map((t) => (
+                <div
+                  key={t.id}
+                  className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-slate-200 p-3 text-sm"
+                >
+                  <div>
+                    <div className="flex items-center gap-2 font-bold text-slate-900">
+                      <span>{t.name}</span>
+                      <span className="rounded-full bg-slate-100 px-2 py-0.5 text-[11px] font-semibold text-slate-700">
+                        {t.sportart}
+                      </span>
+                      {t.istHeimturnier && (
+                        <span className="rounded-full bg-teal-100 px-2 py-0.5 text-[11px] font-semibold text-teal-800">
+                          🏠 Heimturnier
+                        </span>
+                      )}
+                    </div>
+                    <div className="text-xs text-slate-500">
+                      {t.datum} · {t.verein} {t.meldeschluss ? `· Meldeschluss: ${t.meldeschluss}` : ''}
+                    </div>
+                  </div>
+                  <div className="flex items-center gap-2">
+                    {t.ausschreibungUrl && (
+                      <a
+                        href={t.ausschreibungUrl}
+                        target="_blank"
+                        rel="noreferrer"
+                        className="inline-flex items-center gap-1 rounded-xl border border-teal-200 bg-teal-50 px-3 py-1.5 text-xs font-semibold text-teal-800 hover:bg-teal-100"
+                      >
+                        <FileText className="h-3.5 w-3.5" />
+                        Ausschreibung PDF
+                      </a>
+                    )}
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setInfoTitel(`Info zum ${t.name}`);
+                        setInfoEventFilter(t.name);
+                        if (t.ausschreibungUrl) setInfoPdfUrl(t.ausschreibungUrl);
+                        setActiveTab('infos');
+                      }}
+                      className="inline-flex items-center gap-1 rounded-xl border border-slate-200 px-3 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-50"
+                    >
+                      <Copy className="h-3.5 w-3.5" />
+                      Rundmail vorbereiten
+                    </button>
+                  </div>
+                </div>
+              ))}
+            </div>
+          </div>
+        )}
+      </main>
+    </div>
+  );
+}

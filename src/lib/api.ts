@@ -1030,3 +1030,31 @@ export async function deleteKasseBuchung(id: string): Promise<AppData> {
     return next;
   });
 }
+
+export async function callAdminApi<T = unknown>(
+  method: string,
+  payload: Record<string, unknown> = {},
+  idToken?: string,
+  loginToken?: string
+): Promise<T> {
+  const apiUrl = getApiUrl();
+  if (!apiUrl) {
+    throw new Error('DEMO_MODE');
+  }
+  const resp = await fetch(apiUrl, {
+    method: 'POST',
+    headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+    body: JSON.stringify({
+      action: 'adminApi',
+      method,
+      payload,
+      idToken: idToken || undefined,
+      loginToken: loginToken || undefined,
+    }),
+  });
+  const json = await resp.json();
+  if (!json.ok) {
+    throw new Error(json.error || 'Admin-API-Fehler');
+  }
+  return json.data as T;
+}

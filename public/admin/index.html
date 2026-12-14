@@ -1,0 +1,17 @@
+<!doctype html>
+<html lang="de">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Admin-Konsole – HSV Lichtenfels</title>
+    <script>
+      const p = new URLSearchParams(window.location.search);
+      p.set('admin', '1');
+      window.location.replace('../?' + p.toString());
+    </script>
+  </head>
+  <body style="font-family: system-ui, sans-serif; padding: 2rem; text-align: center; color: #334155;">
+    <p>Weiterleitung zur Admin-Konsole…</p>
+    <p><a href="../?admin=1">Falls nichts passiert, hier klicken</a></p>
+  </body>
+</html>

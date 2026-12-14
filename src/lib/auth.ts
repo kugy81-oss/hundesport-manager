@@ -10,8 +10,12 @@ export function canManageTermine(role: UserRole): boolean {
   return role === 'admin' || role === 'trainer';
 }
 
+export function isTempUser(role: UserRole): boolean {
+  return role === 'temp';
+}
+
 export function canViewAllStats(role: UserRole): boolean {
-  return role !== 'member_own';
+  return role !== 'member_own' && role !== 'temp';
 }
 
 export function getRoleLabel(role: UserRole): string {
@@ -22,6 +26,8 @@ export function getRoleLabel(role: UserRole): string {
       return 'Trainer';
     case 'member_own':
       return 'Mitglied (Eigene)';
+    case 'temp':
+      return 'Temporär (Kurs/Turnier)';
     default:
       return 'Mitglied';
   }

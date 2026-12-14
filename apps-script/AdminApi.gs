@@ -200,16 +200,31 @@ function readMeldungen_() {
 
 function readBenutzer_() {
   const sheet = getOrCreateSheet(SHEETS.BENUTZER, BENUTZER_HEADERS);
-  ensureBenutzerTokenHeader_(sheet);
-  return readSheetObjects(SHEETS.BENUTZER).map((r) => ({
-    row: r._row,
-    email: r.Email || '',
-    name: r.Name || '',
-    role: String(r.Rolle || '').toLowerCase() === 'admin' ? 'admin' : 'member',
-    hunde: r.Hunde || 'Mein Hund',
-    letzterLogin: r.LetzterLogin || '',
-    loginToken: r.LoginToken || '',
-  }));
+  ensureBenutzerExtraHeaders_(sheet);
+  const todayIso = Utilities.formatDate(new Date(), tz_(), 'yyyy-MM-dd');
+  return readSheetObjects(SHEETS.BENUTZER).map((r) => {
+    const rawRole = String(r.Rolle || '').trim().toLowerCase();
+    const validRole =
+      rawRole === 'admin' || rawRole === 'trainer' || rawRole === 'member_own' || rawRole === 'temp'
+        ? rawRole
+        : 'member';
+    const gueltigBis = normDate_(r.GueltigBis || '');
+    const gesperrt = String(r.Gesperrt || '').trim().toLowerCase() === 'ja';
+    const abgelaufen = Boolean(gueltigBis && /^\d{4}-\d{2}-\d{2}$/.test(gueltigBis) && gueltigBis < todayIso);
+    return {
+      row: r._row,
+      email: r.Email || '',
+      name: r.Name || '',
+      role: validRole,
+      hunde: r.Hunde || 'Mein Hund',
+      letzterLogin: r.LetzterLogin || '',
+      loginToken: r.LoginToken || '',
+      gueltigBis: gueltigBis,
+      eventRef: r.EventRef || '',
+      gesperrt: gesperrt,
+      abgelaufen: abgelaufen,
+    };
+  });
 }
 
 /** Komplette Übersicht für die Admin-Oberfläche. */
@@ -243,12 +258,19 @@ function adminSaveBenutzer(u) {
   const name = String(u.name || '').trim();
   if (!name) throw new Error('Bitte einen Namen angeben.');
   const sheet = getOrCreateSheet(SHEETS.BENUTZER, BENUTZER_HEADERS);
-  ensureBenutzerTokenHeader_(sheet);
+  ensureBenutzerExtraHeaders_(sheet);
   const hunde = String(u.hunde || 'Mein Hund').trim() || 'Mein Hund';
   const firstHund = hunde.split(',')[0].trim() || 'Mein Hund';
-  const role = u.role === 'admin' ? 'admin' : 'member';
+  const rawRole = String(u.role || 'member').trim().toLowerCase();
+  const role =
+    rawRole === 'admin' || rawRole === 'trainer' || rawRole === 'member_own' || rawRole === 'temp'
+      ? rawRole
+      : 'member';
   const token = generateLoginToken_();
   const email = String(u.email || '').trim().toLowerCase() || ('qr-' + token.slice(0, 8) + '@verein.local');
+  const gueltigBis = normDate_(u.gueltigBis || '');
+  const eventRef = String(u.eventRef || '').trim();
+  const gesperrt = u.gesperrt ? 'Ja' : 'Nein';
 
   sheet.appendRow([
     email,
@@ -262,8 +284,46 @@ function adminSaveBenutzer(u) {
     'termine',
     '',
     token,
+    gueltigBis,
+    eventRef,
+    gesperrt,
   ]);
   return { token: token, overview: adminGetOverview() };
+}
+
+function adminUpdateBenutzer(u) {
+  assertAdmin_();
+  const row = Number(u.row);
+  if (!row || row < 2) throw new Error('Ungültige Benutzer-Zeile.');
+  const sheet = getOrCreateSheet(SHEETS.BENUTZER, BENUTZER_HEADERS);
+  ensureBenutzerExtraHeaders_(sheet);
+  const name = String(u.name || '').trim();
+  if (!name) throw new Error('Bitte einen Namen angeben.');
+  const email = String(u.email || '').trim().toLowerCase();
+  const hunde = String(u.hunde || 'Mein Hund').trim() || 'Mein Hund';
+  const firstHund = hunde.split(',')[0].trim() || 'Mein Hund';
+  const rawRole = String(u.role || 'member').trim().toLowerCase();
+  const role =
+    rawRole === 'admin' || rawRole === 'trainer' || rawRole === 'member_own' || rawRole === 'temp'
+      ? rawRole
+      : 'member';
+  const gueltigBis = normDate_(u.gueltigBis || '');
+  const eventRef = String(u.eventRef || '').trim();
+  const gesperrt = u.gesperrt ? 'Ja' : 'Nein';
+
+  if (email) sheet.getRange(row, 1).setValue(email);
+  sheet.getRange(row, 2, 1, 4).setValues([[name, role, hunde, firstHund]]);
+  sheet.getRange(row, 12, 1, 3).setValues([[gueltigBis, eventRef, gesperrt]]);
+  return { updated: true, overview: adminGetOverview() };
+}
+
+function adminDeleteBenutzer(row) {
+  assertAdmin_();
+  const r = Number(row);
+  if (!r || r < 2) throw new Error('Ungültige Benutzer-Zeile.');
+  const sheet = getOrCreateSheet(SHEETS.BENUTZER, BENUTZER_HEADERS);
+  sheet.deleteRow(r);
+  return { deleted: true, overview: adminGetOverview() };
 }
 
 function adminRegenerateToken(row) {
@@ -1527,4 +1587,156 @@ function adminImportGastMeldungen(items) {
     created++;
   });
   return { created: created, overview: adminGetOverview() };
+}
+
+// ---------- Event-Info, Schwarzes Brett & Rundmail ----------
+
+function adminSendEventInfo(p) {
+  assertAdmin_();
+  const titel = String(p.titel || '').trim();
+  const text = String(p.text || '').trim();
+  if (!titel || !text) throw new Error('Bitte Betreff/Titel und Nachricht angeben.');
+
+  const pdfUrl = String(p.pdfUrl || '').trim();
+  const eventFilter = String(p.eventFilter || '').trim().toLowerCase();
+  const target = String(p.target || 'temp'); // 'all' | 'temp' | 'gast' | 'event'
+  const postToBoard = p.postToBoard !== false;
+  const sendMail = p.sendMail !== false;
+
+  if (postToBoard) {
+    const boardText = pdfUrl ? text + '\n\n📄 Ausschreibung / PDF: ' + pdfUrl : text;
+    adminSaveAushang({
+      titel: titel,
+      text: boardText,
+      typ: p.typ || 'info',
+      aktiv: true,
+    });
+  }
+
+  let sent = 0;
+  if (sendMail) {
+    const recipients = {};
+    const addEmail = (email) => {
+      const e = String(email || '').trim().toLowerCase();
+      if (e && e.indexOf('@') > 0 && e.indexOf('@verein.local') === -1) {
+        recipients[e] = true;
+      }
+    };
+
+    const benutzer = readBenutzer_();
+    if (target === 'all') {
+      benutzer.forEach((u) => {
+        if (!u.gesperrt && !u.abgelaufen) addEmail(u.email);
+      });
+    } else if (target === 'temp' || target === 'event') {
+      benutzer.forEach((u) => {
+        if (u.gesperrt || u.abgelaufen) return;
+        if (u.role === 'temp' || (eventFilter && String(u.eventRef || '').toLowerCase().indexOf(eventFilter) !== -1)) {
+          if (!eventFilter || String(u.eventRef || '').toLowerCase().indexOf(eventFilter) !== -1) {
+            addEmail(u.email);
+          }
+        }
+      });
+    }
+
+    if (target === 'gast' || target === 'event' || target === 'all') {
+      const gaeste = readSheetObjects('Gast_Meldungen');
+      gaeste.forEach((g) => {
+        if (String(g.status || '').toLowerCase() === 'abgesagt') return;
+        if (!eventFilter || String(g.event_title || '').toLowerCase().indexOf(eventFilter) !== -1) {
+          addEmail(g.email);
+        }
+      });
+    }
+
+    const body =
+      text +
+      (pdfUrl ? '\n\n📄 Ausschreibung / Dokument:\n' + pdfUrl : '') +
+      '\n\n🔗 Zur Vereins-App / Infos:\nhttps://kugy81-oss.github.io/hundesport-manager/\n\n' +
+      'Sportliche Grüße\nHSV Lichtenfels';
+
+    Object.keys(recipients).forEach((email) => {
+      try {
+        MailApp.sendEmail(email, '📢 ' + titel + ' – HSV Lichtenfels', body);
+        sent++;
+      } catch (e) {
+        // ignore quota or invalid mail
+      }
+    });
+  }
+
+  return { sent: sent, posted: postToBoard, overview: adminGetOverview() };
+}
+
+// ---------- Admin JSON API für die PWA (/admin/) ----------
+
+function assertApiAdmin_(idToken, loginToken) {
+  let email = '';
+  const token = String(loginToken || '').trim();
+  if (idToken) {
+    email = verifyGoogleToken_(idToken).email;
+  }
+
+  const adminRaw = PropertiesService.getScriptProperties().getProperty('ADMIN_EMAILS') || '';
+  const allowedEmails = adminRaw
+    .split(',')
+    .map((s) => s.trim().toLowerCase())
+    .filter(String);
+  if (email && allowedEmails.indexOf(email) !== -1) return;
+
+  const benutzer = readBenutzer_();
+  const match = benutzer.find(
+    (u) =>
+      !u.gesperrt &&
+      !u.abgelaufen &&
+      u.role === 'admin' &&
+      ((email && u.email.toLowerCase() === email) || (token && u.loginToken === token))
+  );
+  if (match) return;
+
+  // Fallback: wenn weder ADMIN_EMAILS noch Benutzer-Admins gepflegt sind (Dev), erlauben
+  if (allowedEmails.length === 0 && !benutzer.some((u) => u.role === 'admin')) return;
+  throw new Error('Keine Admin-Berechtigung für diese Aktion.');
+}
+
+function handleAdminApi_(body) {
+  assertApiAdmin_(body.idToken, body.loginToken);
+  const method = String(body.method || '');
+  const p = body.payload || {};
+  switch (method) {
+    case 'getOverview':
+      return adminGetOverview();
+    case 'saveBenutzer':
+      return adminSaveBenutzer(p);
+    case 'updateBenutzer':
+      return adminUpdateBenutzer(p);
+    case 'deleteBenutzer':
+      return adminDeleteBenutzer(p.row);
+    case 'regenerateToken':
+      return adminRegenerateToken(p.row);
+    case 'saveAushang':
+      return adminSaveAushang(p);
+    case 'toggleAushang':
+      return adminToggleAushang(p.row, p.aktiv);
+    case 'deleteAushang':
+      return adminDeleteAushang(p.row);
+    case 'sendEventInfo':
+      return adminSendEventInfo(p);
+    case 'assignTrainingskarte':
+      return adminAssignTrainingskarte(p);
+    case 'deductTrainingskarte':
+      return adminDeductTrainingskarte(p);
+    case 'updateGastStatus':
+      return adminUpdateGastStatus(p.registrationId, p.status);
+    case 'importGastMeldungen':
+      return adminImportGastMeldungen(p.items || []);
+    case 'setMeldungStatus':
+      return adminSetMeldungStatus(p.row, p.status);
+    case 'saveDienst':
+      return adminSaveDienst(p);
+    case 'deleteDienst':
+      return adminDeleteDienst(p.row);
+    default:
+      throw new Error('Unbekannte Admin-API-Methode: ' + method);
+  }
 }

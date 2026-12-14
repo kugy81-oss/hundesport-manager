@@ -2,7 +2,7 @@ export type Sportart = 'THS' | 'RO' | 'Alle' | 'Sonstiges';
 
 export type AppTab = 'termine' | 'eingabe' | 'auswertung' | 'parcours' | 'kasse';
 
-export type UserRole = 'admin' | 'trainer' | 'member' | 'member_own';
+export type UserRole = 'admin' | 'trainer' | 'member' | 'member_own' | 'temp';
 
 export interface UserSettings {
   hunde: string[];
@@ -21,7 +21,24 @@ export interface UserAccount {
   avatarColor: string;
   picture?: string;
   authProvider?: 'dev' | 'google';
+  gueltigBis?: string; // YYYY-MM-DD (für temporäre Zugänge)
+  eventRef?: string; // z. B. Kurs- oder Turniername
+  gesperrt?: boolean;
   settings: UserSettings;
+}
+
+export interface AdminUserRecord {
+  row: number;
+  email: string;
+  name: string;
+  role: UserRole;
+  hunde: string;
+  letzterLogin: string;
+  loginToken: string;
+  gueltigBis?: string;
+  eventRef?: string;
+  gesperrt?: boolean;
+  abgelaufen?: boolean;
 }
 
 export type ZusageStatus = 'Zugesagt' | 'Abgesagt' | 'Unsicher';

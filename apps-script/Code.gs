@@ -94,6 +94,8 @@ function doPost(e) {
         return jsonResponse({ ok: true, data: updateGastStatus_(payload) });
       case 'saveUserSettings':
         return jsonResponse({ ok: true, data: saveUserSettings_(body.idToken, payload, body.loginToken) });
+      case 'adminApi':
+        return jsonResponse({ ok: true, data: handleAdminApi_(body) });
       default:
         return jsonResponse({ ok: false, error: 'Unbekannte POST-Aktion: ' + action });
     }
@@ -483,15 +485,48 @@ function verifyGoogleToken_(idToken) {
   };
 }
 
+function ensureBenutzerExtraHeaders_(sheet) {
+  ensureBenutzerTokenHeader_(sheet);
+  if (sheet.getLastColumn() < 12 || !sheet.getRange(1, 12).getDisplayValue()) {
+    sheet.getRange(1, 12).setValue('GueltigBis').setFontWeight('bold');
+  }
+  if (sheet.getLastColumn() < 13 || !sheet.getRange(1, 13).getDisplayValue()) {
+    sheet.getRange(1, 13).setValue('EventRef').setFontWeight('bold');
+  }
+  if (sheet.getLastColumn() < 14 || !sheet.getRange(1, 14).getDisplayValue()) {
+    sheet.getRange(1, 14).setValue('Gesperrt').setFontWeight('bold');
+  }
+}
+
+function checkBenutzerAccess_(row) {
+  const gesperrt = String(row[13] || '').trim().toLowerCase() === 'ja';
+  if (gesperrt) {
+    throw new Error('Dein Zugang wurde gesperrt. Bitte wende dich an den Verein.');
+  }
+  const gueltigBis = normDate_(row[11] || '');
+  if (gueltigBis && /^\d{4}-\d{2}-\d{2}$/.test(gueltigBis)) {
+    const todayIso = Utilities.formatDate(new Date(), Session.getScriptTimeZone(), 'yyyy-MM-dd');
+    if (gueltigBis < todayIso) {
+      throw new Error('Dein temporärer Zugang ist am ' + gueltigBis + ' abgelaufen.');
+    }
+  }
+  return {
+    gueltigBis: gueltigBis || '',
+    eventRef: String(row[12] || '').trim(),
+  };
+}
+
 function handleGoogleLogin_(idToken) {
   const gUser = verifyGoogleToken_(idToken);
   const sheet = getOrCreateSheet(SHEETS.BENUTZER, BENUTZER_HEADERS);
+  ensureBenutzerExtraHeaders_(sheet);
   const values = sheet.getDataRange().getDisplayValues();
   const now = Utilities.formatDate(new Date(), Session.getScriptTimeZone(), 'dd.MM.yyyy HH:mm:ss');
 
   for (let i = 1; i < values.length; i++) {
     const row = values[i];
     if (String(row[0] || '').trim().toLowerCase() === gUser.email) {
+      const access = checkBenutzerAccess_(row);
       sheet.getRange(i + 1, 10).setValue(now);
       const hunde = String(row[3] || 'Mein Hund')
         .split(',')
@@ -499,7 +534,7 @@ function handleGoogleLogin_(idToken) {
         .filter(Boolean);
       const rawRole = String(row[2] || '').trim().toLowerCase();
       const validRole =
-        rawRole === 'admin' || rawRole === 'trainer' || rawRole === 'member_own'
+        rawRole === 'admin' || rawRole === 'trainer' || rawRole === 'member_own' || rawRole === 'temp'
           ? rawRole
           : 'member';
       return {
@@ -507,6 +542,8 @@ function handleGoogleLogin_(idToken) {
         name: row[1] || gUser.name,
         role: validRole,
         picture: gUser.picture,
+        gueltigBis: access.gueltigBis || undefined,
+        eventRef: access.eventRef || undefined,
         settings: {
           hunde: hunde.length ? hunde : ['Mein Hund'],
           standardHund: row[4] || hunde[0] || 'Mein Hund',
@@ -559,23 +596,31 @@ function handleTokenLogin_(loginToken) {
   const token = String(loginToken || '').trim();
   if (!token) throw new Error('Kein Login-Token übergeben.');
   const sheet = getOrCreateSheet(SHEETS.BENUTZER, BENUTZER_HEADERS);
-  ensureBenutzerTokenHeader_(sheet);
+  ensureBenutzerExtraHeaders_(sheet);
   const values = sheet.getDataRange().getDisplayValues();
   const now = Utilities.formatDate(new Date(), Session.getScriptTimeZone(), 'dd.MM.yyyy HH:mm:ss');
 
   for (let i = 1; i < values.length; i++) {
     const row = values[i];
     if (String(row[10] || '').trim() === token) {
+      const access = checkBenutzerAccess_(row);
       sheet.getRange(i + 1, 10).setValue(now);
       const hunde = String(row[3] || 'Mein Hund')
         .split(',')
         .map((s) => s.trim())
         .filter(Boolean);
+      const rawRole = String(row[2] || '').trim().toLowerCase();
+      const validRole =
+        rawRole === 'admin' || rawRole === 'trainer' || rawRole === 'member_own' || rawRole === 'temp'
+          ? rawRole
+          : 'member';
       return {
         email: String(row[0] || '').trim().toLowerCase() || ('qr-' + token.slice(0, 8) + '@verein.local'),
         name: row[1] || 'Mitglied',
-        role: String(row[2] || '').toLowerCase() === 'admin' ? 'admin' : 'member',
+        role: validRole,
         picture: '',
+        gueltigBis: access.gueltigBis || undefined,
+        eventRef: access.eventRef || undefined,
         settings: {
           hunde: hunde.length ? hunde : ['Mein Hund'],
           standardHund: row[4] || hunde[0] || 'Mein Hund',
