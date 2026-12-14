@@ -470,11 +470,11 @@ export function AdminPwaView({
   );
 
   const navItems: Array<{ id: AdminTab; label: string; icon: typeof LayoutDashboard; badge?: number }> = [
-    { id: 'dashboard', label: 'Dashboard', icon: LayoutDashboard },
-    { id: 'benutzer', label: 'Benutzer & Temp', icon: Users, badge: kpis.tempUsers || undefined },
-    { id: 'infos', label: 'Infos & Rundmail', icon: Megaphone, badge: kpis.aktiveAushaenge || undefined },
-    { id: 'anmeldungen', label: 'Anmeldungen', icon: FileText, badge: kpis.wartendeGaeste || undefined },
-    { id: 'karten', label: 'Trainingskarten', icon: Ticket, badge: kpis.aktiveKarten || undefined },
+    { id: 'dashboard', label: 'Übersicht', icon: LayoutDashboard },
+    { id: 'benutzer', label: 'Mitglieder', icon: Users, badge: kpis.tempUsers || undefined },
+    { id: 'infos', label: 'Rundmail', icon: Megaphone, badge: kpis.aktiveAushaenge || undefined },
+    { id: 'anmeldungen', label: 'Meldungen', icon: FileText, badge: kpis.wartendeGaeste || undefined },
+    { id: 'karten', label: 'Karten', icon: Ticket, badge: kpis.aktiveKarten || undefined },
     { id: 'termine', label: 'Termine', icon: CalendarDays },
   ];
 
@@ -515,8 +515,8 @@ export function AdminPwaView({
           </button>
         </div>
 
-        {/* Navigation Tabs */}
-        <div className="mx-auto flex max-w-6xl gap-1 overflow-x-auto px-4 pb-2">
+        {/* Navigation Tabs (Mobile-First 3x2 Grid, kein horizontales Scrollen) */}
+        <div className="mx-auto grid max-w-6xl grid-cols-3 gap-1.5 px-3 pb-2.5 sm:grid-cols-6">
           {navItems.map((item) => {
             const Icon = item.icon;
             const active = activeTab === item.id;
@@ -525,18 +525,18 @@ export function AdminPwaView({
                 key={item.id}
                 type="button"
                 onClick={() => setActiveTab(item.id)}
-                className={`inline-flex shrink-0 items-center gap-1.5 rounded-xl px-3 py-1.5 text-xs font-semibold transition ${
+                className={`relative flex flex-col items-center justify-center gap-1 rounded-xl px-2 py-2 text-[11px] font-semibold transition sm:flex-row sm:gap-1.5 sm:text-xs ${
                   active
                     ? 'bg-teal-600 text-white shadow-sm'
-                    : 'text-slate-300 hover:bg-slate-800 hover:text-white'
+                    : 'bg-slate-800/70 text-slate-300 hover:bg-slate-800 hover:text-white'
                 }`}
               >
-                <Icon className="h-3.5 w-3.5" />
-                {item.label}
+                <Icon className="h-4 w-4 shrink-0" />
+                <span className="truncate">{item.label}</span>
                 {item.badge ? (
                   <span
-                    className={`rounded-full px-1.5 py-0.5 text-[10px] font-bold ${
-                      active ? 'bg-white/20 text-white' : 'bg-slate-700 text-teal-300'
+                    className={`absolute right-1.5 top-1 rounded-full px-1.5 py-0.5 text-[9px] font-bold sm:static sm:text-[10px] ${
+                      active ? 'bg-white/25 text-white' : 'bg-teal-500/20 text-teal-300'
                     }`}
                   >
                     {item.badge}
@@ -567,11 +567,16 @@ export function AdminPwaView({
               <button
                 type="button"
                 onClick={() => setActiveTab('anmeldungen')}
-                className="rounded-2xl border border-amber-200 bg-white p-4 text-left shadow-sm transition hover:border-amber-400"
+                className="group rounded-2xl border border-amber-200 bg-white p-4 text-left shadow-sm transition hover:border-amber-400"
               >
-                <div className="text-xs font-semibold text-amber-700">⏳ Wartende Anmeldungen (Turniere / Seminare)</div>
-                <div className="mt-1 text-3xl font-extrabold text-slate-900">{kpis.wartendeGaeste}</div>
-                <div className="mt-1 text-xs text-slate-500">Klicken für Check-in & CSV-Import →</div>
+                <div className="flex items-center justify-between">
+                  <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-amber-100 text-amber-700">
+                    <FileText className="h-5 w-5" />
+                  </div>
+                  <div className="text-3xl font-extrabold text-slate-900">{kpis.wartendeGaeste}</div>
+                </div>
+                <div className="mt-2.5 text-xs font-bold text-amber-800">Wartende Anmeldungen</div>
+                <div className="mt-0.5 text-[11px] text-slate-500">Check-in, THS-Einheiten &amp; CSV →</div>
               </button>
 
               <button
@@ -580,31 +585,46 @@ export function AdminPwaView({
                   setUserFilter('temp');
                   setActiveTab('benutzer');
                 }}
-                className="rounded-2xl border border-sky-200 bg-white p-4 text-left shadow-sm transition hover:border-sky-400"
+                className="group rounded-2xl border border-sky-200 bg-white p-4 text-left shadow-sm transition hover:border-sky-400"
               >
-                <div className="text-xs font-semibold text-sky-700">⏱️ Aktive temporäre Zugänge</div>
-                <div className="mt-1 text-3xl font-extrabold text-slate-900">{kpis.tempUsers}</div>
-                <div className="mt-1 text-xs text-slate-500">Kursteilnehmer & Turnier-Gäste verwalten →</div>
+                <div className="flex items-center justify-between">
+                  <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-sky-100 text-sky-700">
+                    <Clock className="h-5 w-5" />
+                  </div>
+                  <div className="text-3xl font-extrabold text-slate-900">{kpis.tempUsers}</div>
+                </div>
+                <div className="mt-2.5 text-xs font-bold text-sky-800">Temporäre Zugänge</div>
+                <div className="mt-0.5 text-[11px] text-slate-500">Kursteilnehmer &amp; Gäste verwalten →</div>
               </button>
 
               <button
                 type="button"
                 onClick={() => setActiveTab('infos')}
-                className="rounded-2xl border border-teal-200 bg-white p-4 text-left shadow-sm transition hover:border-teal-400"
+                className="group rounded-2xl border border-teal-200 bg-white p-4 text-left shadow-sm transition hover:border-teal-400"
               >
-                <div className="text-xs font-semibold text-teal-700">📢 Schwarzes Brett & Rundmail</div>
-                <div className="mt-1 text-3xl font-extrabold text-slate-900">{kpis.aktiveAushaenge}</div>
-                <div className="mt-1 text-xs text-slate-500">Event-Infos & Ausschreibungen senden →</div>
+                <div className="flex items-center justify-between">
+                  <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-teal-100 text-teal-700">
+                    <Megaphone className="h-5 w-5" />
+                  </div>
+                  <div className="text-3xl font-extrabold text-slate-900">{kpis.aktiveAushaenge}</div>
+                </div>
+                <div className="mt-2.5 text-xs font-bold text-teal-800">Schwarzes Brett &amp; Rundmail</div>
+                <div className="mt-0.5 text-[11px] text-slate-500">Event-Infos &amp; Ausschreibungen senden →</div>
               </button>
 
               <button
                 type="button"
                 onClick={() => setActiveTab('karten')}
-                className="rounded-2xl border border-emerald-200 bg-white p-4 text-left shadow-sm transition hover:border-emerald-400"
+                className="group rounded-2xl border border-emerald-200 bg-white p-4 text-left shadow-sm transition hover:border-emerald-400"
               >
-                <div className="text-xs font-semibold text-emerald-700">🎟️ Aktive Trainingskarten</div>
-                <div className="mt-1 text-3xl font-extrabold text-slate-900">{kpis.aktiveKarten}</div>
-                <div className="mt-1 text-xs text-slate-500">5er/10er-Karten ausstellen & abbuchen →</div>
+                <div className="flex items-center justify-between">
+                  <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-emerald-100 text-emerald-700">
+                    <Ticket className="h-5 w-5" />
+                  </div>
+                  <div className="text-3xl font-extrabold text-slate-900">{kpis.aktiveKarten}</div>
+                </div>
+                <div className="mt-2.5 text-xs font-bold text-emerald-800">Aktive Trainingskarten</div>
+                <div className="mt-0.5 text-[11px] text-slate-500">5er/10er-Karten ausstellen &amp; abbuchen →</div>
               </button>
 
               <button
@@ -613,11 +633,16 @@ export function AdminPwaView({
                   setUserFilter('all');
                   setActiveTab('benutzer');
                 }}
-                className="rounded-2xl border border-slate-200 bg-white p-4 text-left shadow-sm transition hover:border-slate-400"
+                className="group rounded-2xl border border-slate-200 bg-white p-4 text-left shadow-sm transition hover:border-slate-400"
               >
-                <div className="text-xs font-semibold text-slate-600">👥 Benutzer gesamt</div>
-                <div className="mt-1 text-3xl font-extrabold text-slate-900">{kpis.gesamtBenutzer}</div>
-                <div className="mt-1 text-xs text-slate-500">Mitglieder bearbeiten, sperren & QR-Links →</div>
+                <div className="flex items-center justify-between">
+                  <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-slate-100 text-slate-700">
+                    <Users className="h-5 w-5" />
+                  </div>
+                  <div className="text-3xl font-extrabold text-slate-900">{kpis.gesamtBenutzer}</div>
+                </div>
+                <div className="mt-2.5 text-xs font-bold text-slate-800">Mitglieder gesamt</div>
+                <div className="mt-0.5 text-[11px] text-slate-500">Rollen, Titel, Sperren &amp; QR-Links →</div>
               </button>
 
               <button
