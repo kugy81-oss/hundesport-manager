@@ -606,6 +606,14 @@ function generateLoginToken_() {
   return (Utilities.getUuid() + Utilities.getUuid()).replace(/-/g, '').slice(0, 24);
 }
 
+const DEFAULT_GOOGLE_CLIENT_ID =
+  '290663410914-g4tn3bj5mjcojpnns4tc9fpvecf2ob02.apps.googleusercontent.com';
+
+function safeSheetCell_(v) {
+  const s = String(v == null ? '' : v);
+  return /^[=+\-@\t\r]/.test(s) ? "'" + s : s;
+}
+
 function verifyGoogleToken_(idToken) {
   if (!idToken) throw new Error('Kein Google ID-Token übergeben.');
   const resp = UrlFetchApp.fetch(
@@ -616,8 +624,10 @@ function verifyGoogleToken_(idToken) {
     throw new Error('Google ID-Token ungültig oder abgelaufen.');
   }
   const info = JSON.parse(resp.getContentText());
-  const expectedAud = PropertiesService.getScriptProperties().getProperty('GOOGLE_CLIENT_ID') || '';
-  if (expectedAud && info.aud !== expectedAud) {
+  const expectedAud =
+    PropertiesService.getScriptProperties().getProperty('GOOGLE_CLIENT_ID') ||
+    DEFAULT_GOOGLE_CLIENT_ID;
+  if (info.aud !== expectedAud) {
     throw new Error('Google Token Client-ID stimmt nicht überein.');
   }
   if (!info.email) throw new Error('Keine E-Mail im Google Token enthalten.');
@@ -949,21 +959,32 @@ function deductTrainingskarte_(p) {
 }
 
 function submitGastMeldung_(p) {
+  if (p.website || p.hp) {
+    throw new Error('Ungültige Anfrage.');
+  }
+  const cache = CacheService.getScriptCache();
+  const mailKey = 'gast_rl_' + String(p.email || 'anon').trim().toLowerCase().slice(0, 60);
+  const count = Number(cache.get(mailKey) || '0');
+  if (count >= 5) {
+    throw new Error('Zu viele Anmeldungen in kurzer Zeit. Bitte warte 10 Minuten.');
+  }
+  cache.put(mailKey, String(count + 1), 600);
+
   const sheet = getOrCreateSheet('Gast_Meldungen', GAST_HEADERS);
   const regId = 'GAST-' + Utilities.getUuid().slice(0, 6).toUpperCase();
   const editToken = Utilities.getUuid().replace(/-/g, '').slice(0, 16);
   const now = Utilities.formatDate(new Date(), Session.getScriptTimeZone(), 'dd.MM.yyyy HH:mm');
   sheet.appendRow([
     regId,
-    p.eventType || 'THS-Turnier',
-    p.eventTitle || '',
-    p.eventDate || '',
-    p.handlerName || '',
-    p.clubName || '',
-    p.email || '',
-    p.dogName || '',
-    p.chipNumber || '',
-    p.disziplinen || '',
+    safeSheetCell_(p.eventType || 'THS-Turnier'),
+    safeSheetCell_(p.eventTitle || ''),
+    safeSheetCell_(p.eventDate || ''),
+    safeSheetCell_(p.handlerName || ''),
+    safeSheetCell_(p.clubName || ''),
+    safeSheetCell_(p.email || ''),
+    safeSheetCell_(p.dogName || ''),
+    safeSheetCell_(p.chipNumber || ''),
+    safeSheetCell_(p.disziplinen || ''),
     'wartend',
     editToken,
     now,
@@ -1003,12 +1024,12 @@ function updateGastMeldungByToken_(p) {
       if (values[i][10] === 'eingecheckt') {
         throw new Error('Diese Meldung ist bereits eingecheckt und kann nicht mehr geändert werden.');
       }
-      if (p.handlerName) sheet.getRange(i + 1, 5).setValue(p.handlerName);
-      if (p.clubName) sheet.getRange(i + 1, 6).setValue(p.clubName);
-      if (p.email) sheet.getRange(i + 1, 7).setValue(p.email);
-      if (p.dogName) sheet.getRange(i + 1, 8).setValue(p.dogName);
-      if (p.chipNumber) sheet.getRange(i + 1, 9).setValue(p.chipNumber);
-      if (p.disziplinen) sheet.getRange(i + 1, 10).setValue(p.disziplinen);
+      if (p.handlerName) sheet.getRange(i + 1, 5).setValue(safeSheetCell_(p.handlerName));
+      if (p.clubName) sheet.getRange(i + 1, 6).setValue(safeSheetCell_(p.clubName));
+      if (p.email) sheet.getRange(i + 1, 7).setValue(safeSheetCell_(p.email));
+      if (p.dogName) sheet.getRange(i + 1, 8).setValue(safeSheetCell_(p.dogName));
+      if (p.chipNumber) sheet.getRange(i + 1, 9).setValue(safeSheetCell_(p.chipNumber));
+      if (p.disziplinen) sheet.getRange(i + 1, 10).setValue(safeSheetCell_(p.disziplinen));
       return { updated: true };
     }
   }

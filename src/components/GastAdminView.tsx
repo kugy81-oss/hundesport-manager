@@ -65,7 +65,11 @@ export function GastAdminView({ meldungen, onUpdateStatus }: GastAdminViewProps)
         m.status,
         m.createdAt,
       ]
-        .map((v) => `"${String(v || '').replace(/"/g, '""')}"`)
+        .map((v) => {
+          const s = String(v || '');
+          const safe = /^[=+\-@\t\r]/.test(s) ? `'${s}` : s;
+          return `"${safe.replace(/"/g, '""')}"`;
+        })
         .join(';')
     );
     const csv = '\uFEFF' + [header.join(';'), ...rows].join('\n');
