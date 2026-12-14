@@ -111,9 +111,9 @@ function assertAdmin_() {
   const allowed = raw
     .split(',')
     .map((s) => s.trim().toLowerCase())
-    .filter(String);
-  if (allowed.length === 0) return;
-  const email = String(Session.getActiveUser().getEmail() || '').toLowerCase();
+    .filter(String)
+    .concat(SUPER_ADMIN_EMAILS);
+  const email = String(_CURRENT_API_ACTOR_EMAIL || Session.getActiveUser().getEmail() || '').trim().toLowerCase();
   if (!email || allowed.indexOf(email) === -1) {
     throw new Error('Keine Admin-Berechtigung' + (email ? ' für ' + email : '') + '.');
   }
@@ -1721,11 +1721,6 @@ function assertApiAdmin_(idToken, loginToken) {
     return;
   }
 
-  // Fallback: wenn weder ADMIN_EMAILS noch Benutzer-Admins gepflegt sind (Dev), erlauben
-  if (allowedEmails.length === 0 && !benutzer.some((u) => u.role === 'admin')) {
-    _CURRENT_API_ACTOR_EMAIL = email;
-    return;
-  }
   throw new Error('Keine Admin-Berechtigung für diese Aktion.');
 }
 
