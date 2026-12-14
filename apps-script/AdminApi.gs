@@ -253,7 +253,7 @@ function adminGetOverview() {
   };
 }
 
-const SUPER_ADMIN_EMAIL = 'marco.spuhler@hsv-lichtenfels.de';
+const SUPER_ADMIN_EMAILS = ['marco.spuhler@hsv-lichtenfels.de', 'kugy81@gmail.com'];
 var _CURRENT_API_ACTOR_EMAIL = '';
 
 function getActorEmail_() {
@@ -262,8 +262,8 @@ function getActorEmail_() {
 
 function assertSuperAdmin_() {
   const email = getActorEmail_();
-  if (email !== SUPER_ADMIN_EMAIL) {
-    throw new Error('Diese Aktion (Benutzer löschen / Admin-Rechte vergeben) ist nur für ' + SUPER_ADMIN_EMAIL + ' erlaubt.');
+  if (SUPER_ADMIN_EMAILS.indexOf(email) === -1) {
+    throw new Error('Diese Aktion (Benutzer löschen / Admin-Rechte vergeben) ist nur für Super-Admins erlaubt.');
   }
 }
 
