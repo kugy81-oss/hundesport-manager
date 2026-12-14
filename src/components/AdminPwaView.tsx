@@ -151,7 +151,9 @@ export function AdminPwaView({
   const [uGueltigBis, setUGueltigBis] = useState('');
   const [uEventRef, setUEventRef] = useState('');
   const [uGesperrt, setUGesperrt] = useState(false);
+  const [uTitel, setUTitel] = useState<string[]>(['Mitglied']);
   const [copiedToken, setCopiedToken] = useState<string | null>(null);
+  const TITEL_OPTIONEN = ['Vorstand', 'Trainer', 'Mitglied', 'Gast'] as const;
 
   // Infos & Rundmail State
   const [infoTitel, setInfoTitel] = useState('');
@@ -253,6 +255,7 @@ export function AdminPwaView({
     setUGueltigBis(u.gueltigBis || '');
     setUEventRef(u.eventRef || '');
     setUGesperrt(Boolean(u.gesperrt));
+    setUTitel(u.titel && u.titel.length > 0 ? u.titel : u.role === 'temp' ? ['Gast'] : ['Mitglied']);
   };
 
   const openNewUser = (defaultRole: UserRole = 'member') => {
@@ -265,6 +268,7 @@ export function AdminPwaView({
     setUGueltigBis(defaultRole === 'temp' ? addDaysIso(14) : '');
     setUEventRef('');
     setUGesperrt(false);
+    setUTitel(defaultRole === 'temp' ? ['Gast'] : ['Mitglied']);
   };
 
   const handleSaveUser = async (e: React.FormEvent) => {
@@ -285,6 +289,7 @@ export function AdminPwaView({
             gueltigBis: uGueltigBis.trim(),
             eventRef: uEventRef.trim(),
             gesperrt: uGesperrt,
+            titel: uTitel.join(', '),
           },
           getGoogleIdToken(),
           getQrLoginToken()
@@ -303,6 +308,7 @@ export function AdminPwaView({
                     gueltigBis: uGueltigBis.trim(),
                     eventRef: uEventRef.trim(),
                     gesperrt: uGesperrt,
+                    titel: uTitel,
                     abgelaufen: Boolean(uGueltigBis.trim() && uGueltigBis.trim() < todayIso),
                   }
                 : u
@@ -320,6 +326,7 @@ export function AdminPwaView({
                 gueltigBis: uGueltigBis.trim(),
                 eventRef: uEventRef.trim(),
                 gesperrt: uGesperrt,
+                titel: uTitel,
                 abgelaufen: Boolean(uGueltigBis.trim() && uGueltigBis.trim() < todayIso),
               },
             ];
@@ -727,9 +734,38 @@ export function AdminPwaView({
                       <option value="member">Mitglied</option>
                       <option value="member_own">Mitglied (nur eigene Ergebnisse)</option>
                       <option value="trainer">Trainer</option>
-                      {isSuperAdmin && <option value="admin">Admin (SA)</option>}
+                      {isSuperAdmin && <option value="admin">Admin</option>}
                       <option value="temp">Temporär (Kurs / Turnier)</option>
                     </select>
+                  </div>
+                  <div>
+                    <label className="mb-1 block text-xs font-semibold text-slate-600">
+                      Titel (Mehrfachauswahl für Mitglieder-Übersicht)
+                    </label>
+                    <div className="flex flex-wrap gap-1.5">
+                      {TITEL_OPTIONEN.map((t) => {
+                        const active = uTitel.includes(t);
+                        return (
+                          <button
+                            key={t}
+                            type="button"
+                            onClick={() =>
+                              setUTitel((prev) =>
+                                prev.includes(t) ? prev.filter((x) => x !== t) : [...prev, t]
+                              )
+                            }
+                            className={`rounded-full px-3 py-1 text-xs font-semibold transition ${
+                              active
+                                ? 'bg-teal-700 text-white'
+                                : 'bg-slate-100 text-slate-600 hover:bg-slate-200'
+                            }`}
+                          >
+                            {active ? '✓ ' : '+ '}
+                            {t}
+                          </button>
+                        );
+                      })}
+                    </div>
                   </div>
                   <div>
                     <label className="mb-1 block text-xs font-semibold text-slate-600">Hund(e) (kommagetrennt)</label>
@@ -843,6 +879,19 @@ export function AdminPwaView({
                             Abgelaufen ({u.gueltigBis})
                           </span>
                         )}
+                        {isMarcoAdminEmail(u.email) && (
+                          <span className="rounded-full bg-indigo-100 px-2 py-0.5 text-[10px] font-extrabold text-indigo-800">
+                            Super-Admin
+                          </span>
+                        )}
+                        {(u.titel || []).map((t) => (
+                          <span
+                            key={t}
+                            className="rounded-full bg-teal-50 px-2 py-0.5 text-[10px] font-semibold text-teal-800 ring-1 ring-teal-200/70"
+                          >
+                            {t}
+                          </span>
+                        ))}
                         {!isExpired && u.gueltigBis && (
                           <span className="rounded-full bg-emerald-50 px-2 py-0.5 text-[11px] font-medium text-emerald-700">
                             Gültig bis {u.gueltigBis}

@@ -22,7 +22,7 @@ import type {
   UserSettings,
 } from '../types';
 
-const STORAGE_DATA_KEY = 'hm_demo_data_v8';
+const STORAGE_DATA_KEY = 'hm_demo_data_v10';
 const STORAGE_API_KEY = 'hm_api_url_v1';
 const STORAGE_LAST_LIVE_URL_KEY = 'hm_last_live_url_v1';
 const STORAGE_PROFILE_KEY = 'hm_profile_v1';
@@ -65,12 +65,15 @@ function enqueueOffline(action: string, payload: unknown): void {
   saveQueue(q);
 }
 
+export const FORCE_DEMO_MODE = false;
+
 export const DEFAULT_API_URL =
   'https://script.google.com/macros/s/AKfycbzjPhAIFtsUBCYk-sNbD-WUmBBRnIAvLZfWYxgN_3dmuuPbBIodcp_GIJtOIhqiMIoh/exec';
 
 export function getApiUrl(): string {
+  if (FORCE_DEMO_MODE) return '';
   const stored = localStorage.getItem(STORAGE_API_KEY);
-  return stored === null ? DEFAULT_API_URL : stored;
+  return stored === null ? '' : stored;
 }
 
 export function getSavedLiveApiUrl(): string {

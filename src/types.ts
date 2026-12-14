@@ -39,6 +39,7 @@ export interface AdminUserRecord {
   eventRef?: string;
   gesperrt?: boolean;
   abgelaufen?: boolean;
+  titel?: string[];
 }
 
 export type ZusageStatus = 'Zugesagt' | 'Abgesagt' | 'Unsicher';

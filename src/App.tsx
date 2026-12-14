@@ -458,9 +458,11 @@ export default function App() {
                 {profile.hundefuehrer} & {profile.hund}
                 <ChevronDown className="h-3 w-3 text-teal-600" />
               </button>
-              <span className="rounded-full bg-slate-100 px-2 py-0.5 text-[10px] font-semibold text-slate-500">
-                {getRoleLabel(activeUser.role)}
-              </span>
+              {(activeUser.role === 'admin' || activeUser.role === 'trainer') && (
+                <span className="rounded-full bg-slate-100 px-2 py-0.5 text-[10px] font-semibold text-slate-600">
+                  {getRoleLabel(activeUser.role)}
+                </span>
+              )}
             </div>
           </div>
 

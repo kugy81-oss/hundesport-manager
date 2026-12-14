@@ -1,5 +1,6 @@
 import { useMemo, useState } from 'react';
 import { Check, CheckCheck, Download, UserCheck, X } from 'lucide-react';
+import { calcThsEinheiten, fmtEinheiten, MAX_EINHEITEN_PRO_RICHTER } from '../lib/thsEinheiten';
 import type { GastEventType, GastMeldung, GastStatus } from '../types';
 
 interface GastAdminViewProps {
@@ -25,6 +26,14 @@ export function GastAdminView({ meldungen, onUpdateStatus }: GastAdminViewProps)
       return true;
     });
   }, [meldungen, typeFilter, statusFilter, eventFilter]);
+
+  const thsEinheitenSum = useMemo(() => {
+    return filtered
+      .filter((m) => m.eventType === 'THS-Turnier' && m.status !== 'abgelehnt')
+      .reduce((sum, m) => sum + calcThsEinheiten(m.disziplinen), 0);
+  }, [filtered]);
+
+  const thsPct = Math.min(100, Math.round((thsEinheitenSum / MAX_EINHEITEN_PRO_RICHTER) * 100));
 
   function exportCsv() {
     const header = [
@@ -86,6 +95,38 @@ export function GastAdminView({ meldungen, onUpdateStatus }: GastAdminViewProps)
           CSV ({filtered.length})
         </button>
       </div>
+
+      {/* THS-Einheiten-Auslastung */}
+      {thsEinheitenSum > 0 && (
+        <div className="rounded-xl bg-slate-50 px-3 py-2.5 ring-1 ring-slate-200/80">
+          <div className="flex items-center justify-between text-xs font-bold text-slate-700">
+            <span>🧮 THS-Einheiten (Filter, ohne Abgelehnte)</span>
+            <span
+              className={
+                thsEinheitenSum > MAX_EINHEITEN_PRO_RICHTER
+                  ? 'text-rose-700'
+                  : thsEinheitenSum >= MAX_EINHEITEN_PRO_RICHTER * 0.8
+                  ? 'text-amber-700'
+                  : 'text-teal-700'
+              }
+            >
+              {fmtEinheiten(thsEinheitenSum)} / {MAX_EINHEITEN_PRO_RICHTER} Einh. ({thsPct} %)
+            </span>
+          </div>
+          <div className="mt-1.5 h-2 w-full overflow-hidden rounded-full bg-slate-200">
+            <div
+              className={`h-full rounded-full transition-all ${
+                thsEinheitenSum > MAX_EINHEITEN_PRO_RICHTER
+                  ? 'bg-rose-600'
+                  : thsEinheitenSum >= MAX_EINHEITEN_PRO_RICHTER * 0.8
+                  ? 'bg-amber-500'
+                  : 'bg-teal-600'
+              }`}
+              style={{ width: `${thsPct}%` }}
+            />
+          </div>
+        </div>
+      )}
 
       {/* Modulare Filter */}
       <div className="grid grid-cols-3 gap-2">
@@ -150,6 +191,11 @@ export function GastAdminView({ meldungen, onUpdateStatus }: GastAdminViewProps)
                     >
                       {m.status}
                     </span>
+                    {m.eventType === 'THS-Turnier' && (
+                      <span className="rounded-full bg-teal-50 px-2 py-0.5 text-[10px] font-bold text-teal-800">
+                        {fmtEinheiten(calcThsEinheiten(m.disziplinen))} Einh.
+                      </span>
+                    )}
                   </div>
                   <div className="mt-0.5 text-xs text-slate-600">
                     {m.eventDate} · {m.eventTitle} ({m.disziplinen})
@@ -190,6 +236,16 @@ export function GastAdminView({ meldungen, onUpdateStatus }: GastAdminViewProps)
                     <X className="h-3 w-3" />
                     Ablehnen
                   </button>
+                )}
+                {m.editToken && (
+                  <a
+                    href={`${window.location.origin}${window.location.pathname.includes('/hundesport-manager') ? '/hundesport-manager' : ''}/gast/?edit=${encodeURIComponent(m.editToken)}`}
+                    target="_blank"
+                    rel="noreferrer"
+                    className="inline-flex items-center gap-1 rounded-lg border border-slate-200 bg-white px-2.5 py-1 text-[11px] font-bold text-slate-700 hover:bg-slate-50"
+                  >
+                    ✏️ Meldung ansehen / bearbeiten
+                  </a>
                 )}
               </div>
             </div>
