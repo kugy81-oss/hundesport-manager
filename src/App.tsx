@@ -314,6 +314,7 @@ export default function App() {
       <AdminPwaView
         data={data}
         mode={mode}
+        currentUserEmail={activeUser?.email}
         onBackToApp={() => {
           setAdminMode(false);
           if (isDirectAdminUrl) {

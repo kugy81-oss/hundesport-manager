@@ -253,6 +253,20 @@ function adminGetOverview() {
   };
 }
 
+const SUPER_ADMIN_EMAIL = 'marco.spuhler@hsv-lichtenfels.de';
+var _CURRENT_API_ACTOR_EMAIL = '';
+
+function getActorEmail_() {
+  return String(_CURRENT_API_ACTOR_EMAIL || Session.getActiveUser().getEmail() || '').trim().toLowerCase();
+}
+
+function assertSuperAdmin_() {
+  const email = getActorEmail_();
+  if (email !== SUPER_ADMIN_EMAIL) {
+    throw new Error('Diese Aktion (Benutzer löschen / Admin-Rechte vergeben) ist nur für ' + SUPER_ADMIN_EMAIL + ' erlaubt.');
+  }
+}
+
 function adminSaveBenutzer(u) {
   assertAdmin_();
   const name = String(u.name || '').trim();
@@ -266,6 +280,7 @@ function adminSaveBenutzer(u) {
     rawRole === 'admin' || rawRole === 'trainer' || rawRole === 'member_own' || rawRole === 'temp'
       ? rawRole
       : 'member';
+  if (role === 'admin') assertSuperAdmin_();
   const token = generateLoginToken_();
   const email = String(u.email || '').trim().toLowerCase() || ('qr-' + token.slice(0, 8) + '@verein.local');
   const gueltigBis = normDate_(u.gueltigBis || '');
@@ -307,6 +322,10 @@ function adminUpdateBenutzer(u) {
     rawRole === 'admin' || rawRole === 'trainer' || rawRole === 'member_own' || rawRole === 'temp'
       ? rawRole
       : 'member';
+  const currentRole = String(sheet.getRange(row, 3).getDisplayValue() || '').trim().toLowerCase();
+  if (role === 'admin' || currentRole === 'admin') {
+    assertSuperAdmin_();
+  }
   const gueltigBis = normDate_(u.gueltigBis || '');
   const eventRef = String(u.eventRef || '').trim();
   const gesperrt = u.gesperrt ? 'Ja' : 'Nein';
@@ -319,6 +338,7 @@ function adminUpdateBenutzer(u) {
 
 function adminDeleteBenutzer(row) {
   assertAdmin_();
+  assertSuperAdmin_();
   const r = Number(row);
   if (!r || r < 2) throw new Error('Ungültige Benutzer-Zeile.');
   const sheet = getOrCreateSheet(SHEETS.BENUTZER, BENUTZER_HEADERS);
@@ -1682,7 +1702,10 @@ function assertApiAdmin_(idToken, loginToken) {
     .split(',')
     .map((s) => s.trim().toLowerCase())
     .filter(String);
-  if (email && allowedEmails.indexOf(email) !== -1) return;
+  if (email && allowedEmails.indexOf(email) !== -1) {
+    _CURRENT_API_ACTOR_EMAIL = email;
+    return;
+  }
 
   const benutzer = readBenutzer_();
   const match = benutzer.find(
@@ -1692,10 +1715,16 @@ function assertApiAdmin_(idToken, loginToken) {
       u.role === 'admin' &&
       ((email && u.email.toLowerCase() === email) || (token && u.loginToken === token))
   );
-  if (match) return;
+  if (match) {
+    _CURRENT_API_ACTOR_EMAIL = String(match.email || email || '').toLowerCase();
+    return;
+  }
 
   // Fallback: wenn weder ADMIN_EMAILS noch Benutzer-Admins gepflegt sind (Dev), erlauben
-  if (allowedEmails.length === 0 && !benutzer.some((u) => u.role === 'admin')) return;
+  if (allowedEmails.length === 0 && !benutzer.some((u) => u.role === 'admin')) {
+    _CURRENT_API_ACTOR_EMAIL = email;
+    return;
+  }
   throw new Error('Keine Admin-Berechtigung für diese Aktion.');
 }
 

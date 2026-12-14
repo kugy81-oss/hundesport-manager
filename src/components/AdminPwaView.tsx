@@ -31,9 +31,12 @@ import { TrainingskartenView } from './TrainingskartenView';
 
 type AdminTab = 'dashboard' | 'benutzer' | 'infos' | 'anmeldungen' | 'karten' | 'termine';
 
+const SUPER_ADMIN_EMAIL = 'marco.spuhler@hsv-lichtenfels.de';
+
 interface AdminPwaViewProps {
   data: AppData;
   mode: 'api' | 'demo';
+  currentUserEmail?: string;
   onBackToApp: () => void;
   onRefreshAppData: () => Promise<void>;
   onAssignCard: (input: { memberName: string; cardType: '5er-Karte' | '10er-Karte' }) => Promise<void>;
@@ -114,6 +117,7 @@ function loadDemoUsers(): AdminUserRecord[] {
 export function AdminPwaView({
   data,
   mode,
+  currentUserEmail,
   onBackToApp,
   onRefreshAppData,
   onAssignCard,
@@ -159,6 +163,10 @@ export function AdminPwaView({
   const [infoPostBoard, setInfoPostBoard] = useState(true);
   const [infoSendMail, setInfoSendMail] = useState(true);
   const [sendingInfo, setSendingInfo] = useState(false);
+
+  const isSuperAdmin =
+    (currentUserEmail || '').trim().toLowerCase() === SUPER_ADMIN_EMAIL ||
+    (mode === 'demo' && !currentUserEmail);
 
   const showToast = (msg: string) => {
     setToast(msg);
@@ -721,7 +729,7 @@ export function AdminPwaView({
                       <option value="member">Mitglied</option>
                       <option value="member_own">Mitglied (nur eigene Ergebnisse)</option>
                       <option value="trainer">Trainer</option>
-                      <option value="admin">Admin</option>
+                      {isSuperAdmin && <option value="admin">Admin (SA)</option>}
                       <option value="temp">Temporär (Kurs / Turnier)</option>
                     </select>
                   </div>
@@ -885,14 +893,16 @@ export function AdminPwaView({
                         {u.gesperrt ? <Unlock className="h-3.5 w-3.5" /> : <Lock className="h-3.5 w-3.5" />}
                         {u.gesperrt ? 'Entsperren' : 'Sperren'}
                       </button>
-                      <button
-                        type="button"
-                        onClick={() => handleDeleteUser(u)}
-                        className="rounded-xl border border-rose-200 p-1.5 text-rose-600 hover:bg-rose-50"
-                        title="Benutzer löschen"
-                      >
-                        <Trash2 className="h-3.5 w-3.5" />
-                      </button>
+                      {isSuperAdmin && (
+                        <button
+                          type="button"
+                          onClick={() => handleDeleteUser(u)}
+                          className="rounded-xl border border-rose-200 p-1.5 text-rose-600 hover:bg-rose-50"
+                          title="Benutzer löschen (nur Super-Admin)"
+                        >
+                          <Trash2 className="h-3.5 w-3.5" />
+                        </button>
+                      )}
                     </div>
                   </div>
                 );
