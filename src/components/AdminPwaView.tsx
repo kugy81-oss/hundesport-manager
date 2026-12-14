@@ -515,7 +515,7 @@ export function AdminPwaView({
           </button>
         </div>
 
-        {/* Navigation Tabs (6 große Icons ohne Textumbruch am Handy) */}
+        {/* Navigation Tabs (nur große Icons + Badge, kein abgeschnittener Text) */}
         <div className="mx-auto grid max-w-6xl grid-cols-6 gap-1.5 px-3 pb-2.5">
           {navItems.map((item) => {
             const Icon = item.icon;
@@ -527,17 +527,16 @@ export function AdminPwaView({
                 title={item.label}
                 aria-label={item.label}
                 onClick={() => setActiveTab(item.id)}
-                className={`relative flex items-center justify-center gap-1.5 rounded-xl py-2.5 text-xs font-semibold transition sm:px-3 ${
+                className={`relative flex items-center justify-center rounded-xl py-2.5 transition ${
                   active
                     ? 'bg-teal-600 text-white shadow-sm'
                     : 'bg-slate-800/70 text-slate-300 hover:bg-slate-800 hover:text-white'
                 }`}
               >
                 <Icon className="h-5 w-5 shrink-0" />
-                <span className="hidden truncate sm:inline">{item.label}</span>
                 {item.badge ? (
                   <span
-                    className={`absolute right-1 top-1 rounded-full px-1.5 py-0.5 text-[9px] font-bold sm:static sm:text-[10px] ${
+                    className={`absolute right-1.5 top-1 rounded-full px-1.5 py-0.5 text-[9px] font-bold ${
                       active ? 'bg-white/25 text-white' : 'bg-teal-500/20 text-teal-300'
                     }`}
                   >
@@ -548,8 +547,8 @@ export function AdminPwaView({
             );
           })}
         </div>
-        {/* Aktiver Bereichsname am Handy klar sichtbar */}
-        <div className="border-t border-slate-800 bg-slate-900/80 px-4 py-1 text-center text-[11px] font-bold tracking-wide text-teal-300 sm:hidden">
+        {/* Aktiver Bereichsname darunter ausgeschrieben */}
+        <div className="border-t border-slate-800 bg-slate-900/80 px-4 py-1 text-center text-xs font-bold tracking-wide text-teal-300">
           {navItems.find((i) => i.id === activeTab)?.label}
         </div>
       </header>
