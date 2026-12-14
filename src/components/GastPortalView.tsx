@@ -501,7 +501,7 @@ export function GastPortalView({
             {seminarList.length === 0 ? (
               <div className="mt-3 text-xs text-slate-500">Aktuell keine Seminare geplant.</div>
             ) : (
-              <div className="mt-3 space-y-2">
+              <div className="mt-3 grid grid-cols-1 gap-3 sm:grid-cols-2">
                 {seminarList.map((s) => (
                   <button
                     key={s.seminarId}
@@ -518,22 +518,35 @@ export function GastPortalView({
                         full: s.frei <= 0,
                       });
                     }}
-                    className="flex w-full items-center justify-between gap-3 rounded-2xl bg-slate-50 p-3.5 text-left ring-1 ring-slate-200/70 transition hover:bg-amber-50/50 active:scale-[0.99] disabled:opacity-50"
+                    className="group flex flex-col justify-between rounded-3xl bg-gradient-to-br from-amber-600 to-orange-700 p-5 text-left text-white shadow-md transition hover:shadow-lg active:scale-[0.98] disabled:opacity-50"
                   >
-                    <div className="min-w-0 flex-1">
-                      <div className="text-sm font-bold text-slate-900">{s.thema}</div>
-                      <div className="mt-0.5 flex flex-wrap items-center gap-2 text-xs text-slate-500">
-                        <span>📅 {fmtDatum(s.datum)}</span>
+                    <div>
+                      <div className="flex items-center justify-between gap-2">
+                        <div className="flex h-12 w-12 items-center justify-center rounded-2xl bg-white/15 text-white ring-1 ring-white/25 backdrop-blur-sm">
+                          <GraduationCap className="h-6 w-6" />
+                        </div>
                         <span
-                          className={`rounded-full px-2 py-0.5 text-[10px] font-bold ${
-                            s.frei > 0 ? 'bg-emerald-100 text-emerald-800' : 'bg-rose-100 text-rose-700'
+                          className={`rounded-full px-2.5 py-1 text-[10px] font-extrabold uppercase tracking-wider ring-1 ${
+                            s.frei > 0
+                              ? 'bg-white/15 text-amber-50 ring-white/25'
+                              : 'bg-rose-900/60 text-rose-100 ring-rose-300/40'
                           }`}
                         >
                           {s.frei > 0 ? `${s.frei} Plätze frei` : 'Ausgebucht'}
                         </span>
                       </div>
+                      <div className="mt-3.5 text-base font-extrabold leading-snug text-white">
+                        {s.thema}
+                      </div>
+                      <div className="mt-1.5 flex items-center gap-1.5 text-xs font-semibold text-amber-100">
+                        <Calendar className="h-3.5 w-3.5" />
+                        {fmtDatum(s.datum)}
+                      </div>
                     </div>
-                    <ChevronRight className="h-4 w-4 shrink-0 text-slate-400" />
+                    <div className="mt-4 inline-flex w-full items-center justify-between rounded-2xl bg-white/15 px-3.5 py-2 text-xs font-bold text-white transition group-hover:bg-white/25">
+                      <span>{s.frei > 0 ? 'Jetzt zum Seminar anmelden' : 'Leider ausgebucht'}</span>
+                      <ChevronRight className="h-4 w-4 transition group-hover:translate-x-0.5" />
+                    </div>
                   </button>
                 ))}
               </div>
