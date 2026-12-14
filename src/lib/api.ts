@@ -371,6 +371,7 @@ function parseNum(val: string | undefined): number | undefined {
         eventTitle: r.event_title || '',
         eventDate: normalizeDate(r.event_date),
         handlerName: r.handler_name || '',
+        clubName: r.club_name || '',
         email: r.email || '',
         dogName: r.dog_name || '',
         chipNumber: r.chip_number || '',
@@ -378,6 +379,7 @@ function parseNum(val: string | undefined): number | undefined {
         status: (['wartend', 'bestätigt', 'eingecheckt', 'abgelehnt'].includes(r.status)
           ? r.status
           : 'wartend') as GastStatus,
+        editToken: r.edit_token || '',
         createdAt: r.created_at || '',
       })),
       kasseArtikel: (d.kasseArtikel || []).map((r: Record<string, string>, idx: number) => ({
@@ -776,8 +778,8 @@ export async function deductTrainingskarte(input: {
 }
 
 export async function submitGastMeldung(
-  input: Omit<GastMeldung, 'registrationId' | 'status' | 'createdAt'>
-): Promise<{ registrationId: string; data?: AppData }> {
+  input: Omit<GastMeldung, 'registrationId' | 'status' | 'createdAt' | 'editToken'>
+): Promise<{ registrationId: string; editToken: string; data?: AppData }> {
   const apiUrl = getApiUrl();
   if (apiUrl && navigator.onLine) {
     const res = await fetch(apiUrl, {
@@ -787,13 +789,18 @@ export async function submitGastMeldung(
     });
     const json = await res.json();
     if (!json.ok) throw new Error(json.error || 'Gast-Meldung fehlgeschlagen');
-    return { registrationId: json.data?.registrationId || 'GAST-OK' };
+    return {
+      registrationId: json.data?.registrationId || 'GAST-OK',
+      editToken: json.data?.editToken || '',
+    };
   }
   const data = loadLocalData();
   const registrationId = `GAST-${Date.now().toString(36).toUpperCase().slice(-6)}`;
+  const editToken = `EDIT-${Math.random().toString(36).slice(2, 10).toUpperCase()}`;
   const entry: GastMeldung = {
     ...input,
     registrationId,
+    editToken,
     status: 'wartend',
     createdAt: new Date().toLocaleString('de-DE'),
   };
@@ -802,7 +809,33 @@ export async function submitGastMeldung(
     gastMeldungen: [entry, ...(data.gastMeldungen || [])],
   };
   saveLocalData(next);
-  return { registrationId, data: next };
+  return { registrationId, editToken, data: next };
+}
+
+export async function updateGastMeldungByToken(
+  editToken: string,
+  patch: Partial<Pick<GastMeldung, 'handlerName' | 'clubName' | 'email' | 'dogName' | 'chipNumber' | 'disziplinen'>>
+): Promise<AppData | null> {
+  const apiUrl = getApiUrl();
+  if (apiUrl && navigator.onLine) {
+    const res = await fetch(apiUrl, {
+      method: 'POST',
+      headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+      body: JSON.stringify({ action: 'updateGastMeldungByToken', payload: { editToken, ...patch } }),
+    });
+    const json = await res.json();
+    if (!json.ok) throw new Error(json.error || 'Änderung fehlgeschlagen');
+    return null;
+  }
+  const data = loadLocalData();
+  const next: AppData = {
+    ...data,
+    gastMeldungen: (data.gastMeldungen || []).map((g) =>
+      g.editToken === editToken ? { ...g, ...patch } : g
+    ),
+  };
+  saveLocalData(next);
+  return next;
 }
 
 export async function updateGastStatus(

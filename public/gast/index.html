@@ -4,9 +4,10 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>Gastportal – HSV Lichtenfels</title>
-    <meta http-equiv="refresh" content="0; url=../?gast=1" />
     <script>
-      window.location.replace('../?gast=1');
+      const p = new URLSearchParams(window.location.search);
+      p.set('gast', '1');
+      window.location.replace('../?' + p.toString());
     </script>
   </head>
   <body style="font-family: system-ui, sans-serif; padding: 2rem; text-align: center; color: #334155;">

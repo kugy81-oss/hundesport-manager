@@ -42,6 +42,7 @@ import {
   syncUserSettings,
   toggleDienstHelfer,
   updateErgebnis,
+  updateGastMeldungByToken,
   updateGastStatus,
 } from './lib/api';
 import {
@@ -251,7 +252,11 @@ export default function App() {
         onSubmitGastMeldung={async (input) => {
           const res = await submitGastMeldung(input);
           if (res.data) setData(res.data);
-          return { registrationId: res.registrationId };
+          return { registrationId: res.registrationId, editToken: res.editToken };
+        }}
+        onUpdateGastByToken={async (token, patch) => {
+          const next = await updateGastMeldungByToken(token, patch);
+          if (next) setData(next);
         }}
         onBackToLogin={isDirectGuestUrl ? undefined : () => setGuestMode(false)}
       />

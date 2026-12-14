@@ -33,6 +33,7 @@ export function GastAdminView({ meldungen, onUpdateStatus }: GastAdminViewProps)
       'Veranstaltung',
       'Datum',
       'Hundeführer',
+      'Verein',
       'E-Mail',
       'Hund',
       'Chipnummer',
@@ -47,6 +48,7 @@ export function GastAdminView({ meldungen, onUpdateStatus }: GastAdminViewProps)
         m.eventTitle,
         m.eventDate,
         m.handlerName,
+        m.clubName,
         m.email,
         m.dogName,
         m.chipNumber,
@@ -153,7 +155,7 @@ export function GastAdminView({ meldungen, onUpdateStatus }: GastAdminViewProps)
                     {m.eventDate} · {m.eventTitle} ({m.disziplinen})
                   </div>
                   <div className="mt-0.5 text-[11px] text-slate-400">
-                    Chip: {m.chipNumber} · {m.email}
+                    {m.clubName ? `${m.clubName} · ` : ''}Chip: {m.chipNumber} · {m.email}
                   </div>
                 </div>
               </div>

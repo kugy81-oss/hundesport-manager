@@ -232,11 +232,13 @@ export interface GastMeldung {
   eventTitle: string;
   eventDate: string;
   handlerName: string;
+  clubName: string;
   email: string;
   dogName: string;
   chipNumber: string;
   disziplinen: string;
   status: GastStatus;
+  editToken?: string;
   createdAt: string;
 }
 

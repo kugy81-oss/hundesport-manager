@@ -88,6 +88,8 @@ function doPost(e) {
         return jsonResponse({ ok: true, data: deductTrainingskarte_(payload) });
       case 'submitGastMeldung':
         return jsonResponse({ ok: true, data: submitGastMeldung_(payload) });
+      case 'updateGastMeldungByToken':
+        return jsonResponse({ ok: true, data: updateGastMeldungByToken_(payload) });
       case 'updateGastStatus':
         return jsonResponse({ ok: true, data: updateGastStatus_(payload) });
       case 'saveUserSettings':
@@ -712,7 +714,7 @@ const TK_HEADERS = ['card_id', 'member_id', 'member_name', 'card_type', 'initial
 const KURS_HEADERS = ['course_id', 'course_name', 'unit_cost'];
 const LOG_HEADERS = ['log_id', 'card_id', 'member_id', 'member_name', 'date', 'units_deducted', 'course_name'];
 const SEMINAR_HEADERS = ['seminar_id', 'thema', 'datum', 'max_teilnehmer', 'beschreibung'];
-const GAST_HEADERS = ['registration_id', 'event_type', 'event_title', 'event_date', 'handler_name', 'email', 'dog_name', 'chip_number', 'disziplinen', 'status', 'created_at'];
+const GAST_HEADERS = ['registration_id', 'event_type', 'event_title', 'event_date', 'handler_name', 'club_name', 'email', 'dog_name', 'chip_number', 'disziplinen', 'status', 'edit_token', 'created_at'];
 
 function readKursKatalog_() {
   const sheet = getOrCreateSheet('Kurs_Katalog', KURS_HEADERS);
@@ -761,6 +763,7 @@ function deductTrainingskarte_(p) {
 function submitGastMeldung_(p) {
   const sheet = getOrCreateSheet('Gast_Meldungen', GAST_HEADERS);
   const regId = 'GAST-' + Utilities.getUuid().slice(0, 6).toUpperCase();
+  const editToken = Utilities.getUuid().replace(/-/g, '').slice(0, 16);
   const now = Utilities.formatDate(new Date(), Session.getScriptTimeZone(), 'dd.MM.yyyy HH:mm');
   sheet.appendRow([
     regId,
@@ -768,14 +771,60 @@ function submitGastMeldung_(p) {
     p.eventTitle || '',
     p.eventDate || '',
     p.handlerName || '',
+    p.clubName || '',
     p.email || '',
     p.dogName || '',
     p.chipNumber || '',
     p.disziplinen || '',
     'wartend',
+    editToken,
     now,
   ]);
-  return { registrationId: regId };
+
+  if (p.email) {
+    try {
+      const editUrl = 'https://kugy81-oss.github.io/hundesport-manager/gast/?edit=' + encodeURIComponent(editToken);
+      MailApp.sendEmail(
+        p.email,
+        'Bestätigung Gast-Meldung: ' + (p.eventTitle || p.eventType) + ' (' + regId + ')',
+        'Hallo ' + (p.handlerName || '') + ',\n\n' +
+        'vielen Dank für deine Meldung beim HSV Lichtenfels!\n' +
+        'Veranstaltung: ' + (p.eventTitle || '') + ' am ' + (p.eventDate || '') + '\n' +
+        'Verein: ' + (p.clubName || '') + '\n' +
+        'Hund: ' + (p.dogName || '') + ' (Chip: ' + (p.chipNumber || '') + ')\n' +
+        'Disziplinen / Klasse: ' + (p.disziplinen || '') + '\n' +
+        'Anmelde-ID: ' + regId + '\n\n' +
+        'Falls du noch etwas nachbessern oder nachmelden möchtest, nutze einfach deinen persönlichen Link:\n' +
+        editUrl + '\n\n' +
+        'Sportliche Grüße\nHSV Lichtenfels'
+      );
+    } catch (e) {
+      // ignore mail errors
+    }
+  }
+  return { registrationId: regId, editToken: editToken };
+}
+
+function updateGastMeldungByToken_(p) {
+  const sheet = getOrCreateSheet('Gast_Meldungen', GAST_HEADERS);
+  const token = String(p.editToken || '').trim();
+  if (!token) throw new Error('Kein Bearbeitungs-Token angegeben.');
+  const values = sheet.getDataRange().getDisplayValues();
+  for (let i = 1; i < values.length; i++) {
+    if (String(values[i][11] || '').trim() === token) {
+      if (values[i][10] === 'eingecheckt') {
+        throw new Error('Diese Meldung ist bereits eingecheckt und kann nicht mehr geändert werden.');
+      }
+      if (p.handlerName) sheet.getRange(i + 1, 5).setValue(p.handlerName);
+      if (p.clubName) sheet.getRange(i + 1, 6).setValue(p.clubName);
+      if (p.email) sheet.getRange(i + 1, 7).setValue(p.email);
+      if (p.dogName) sheet.getRange(i + 1, 8).setValue(p.dogName);
+      if (p.chipNumber) sheet.getRange(i + 1, 9).setValue(p.chipNumber);
+      if (p.disziplinen) sheet.getRange(i + 1, 10).setValue(p.disziplinen);
+      return { updated: true };
+    }
+  }
+  throw new Error('Bearbeitungs-Link ungültig oder nicht gefunden.');
 }
 
 function updateGastStatus_(p) {
@@ -785,7 +834,7 @@ function updateGastStatus_(p) {
   const values = sheet.getDataRange().getDisplayValues();
   for (let i = 1; i < values.length; i++) {
     if (String(values[i][0] || '').trim() === regId) {
-      sheet.getRange(i + 1, 10).setValue(status);
+      sheet.getRange(i + 1, 11).setValue(status);
       return { updated: true };
     }
   }
