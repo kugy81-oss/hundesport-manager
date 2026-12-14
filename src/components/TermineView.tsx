@@ -46,6 +46,7 @@ interface TermineViewProps {
   onSaveAbwesenheit: (input: Omit<Abwesenheit, 'id' | 'erstelltAm'>) => Promise<void>;
   onDeleteAbwesenheit: (id: string) => Promise<void>;
   onStartLive: (turnier: Turnier) => void;
+  onDeductCard?: (cardId: string, memberName: string, trainingThema: string) => Promise<void>;
 }
 
 type TypFilter = 'Alle' | 'Trainings' | 'Turniere' | 'Sonstiges';
@@ -76,6 +77,7 @@ export function TermineView({
   onSaveAbwesenheit,
   onDeleteAbwesenheit,
   onStartLive,
+  onDeductCard,
 }: TermineViewProps) {
   const [typFilter, setTypFilter] = useState<TypFilter>('Alle');
   const [zeitFilter, setZeitFilter] = useState<'aktuell' | 'alle'>('aktuell');
@@ -592,6 +594,43 @@ export function TermineView({
                           </button>
                         </div>
                       )}
+                      {isAdmin && onDeductCard && zugesagt.length > 0 && (() => {
+                        const cards = (data.trainingskarten || []).filter(
+                          (c) => c.remainingUnits > 0
+                        );
+                        const matching = zugesagt
+                          .map((z) => ({
+                            z,
+                            card: cards.find(
+                              (c) =>
+                                c.memberName.trim().toLowerCase() ===
+                                z.hundefuehrer.trim().toLowerCase()
+                            ),
+                          }))
+                          .filter((x) => x.card);
+                        if (matching.length === 0) return null;
+                        return (
+                          <div className="rounded-xl bg-emerald-50/70 p-2.5 ring-1 ring-emerald-200/70">
+                            <div className="mb-1.5 text-[10px] font-bold uppercase tracking-wide text-emerald-800">
+                              🎟️ Trainingskarte direkt abbuchen (-1 Einheit)
+                            </div>
+                            <div className="flex flex-wrap gap-1.5">
+                              {matching.map(({ z, card }) => (
+                                <button
+                                  key={`${tr.id}-${card!.cardId}`}
+                                  type="button"
+                                  onClick={() =>
+                                    void onDeductCard(card!.cardId, card!.memberName, tr.thema)
+                                  }
+                                  className="inline-flex items-center gap-1 rounded-lg bg-white px-2.5 py-1 text-[11px] font-bold text-emerald-800 shadow-sm ring-1 ring-emerald-200 transition hover:bg-emerald-600 hover:text-white active:scale-95"
+                                >
+                                  {z.hundefuehrer} · Rest: {card!.remainingUnits} (-1)
+                                </button>
+                              ))}
+                            </div>
+                          </div>
+                        );
+                      })()}
                     </div>
                   )}
                 </div>

@@ -4,6 +4,12 @@ export type AppTab = 'termine' | 'eingabe' | 'auswertung' | 'parcours' | 'kasse'
 
 export type UserRole = 'admin' | 'trainer' | 'member' | 'member_own' | 'temp';
 
+export interface DogMeta {
+  chipnummer?: string;
+  luNummer?: string;
+  tollwutBis?: string; // YYYY-MM-DD
+}
+
 export interface UserSettings {
   hunde: string[];
   standardHund: string;
@@ -11,6 +17,7 @@ export interface UserSettings {
   standardThsDisziplin: string;
   standardRoKlasse: string;
   startTab: AppTab;
+  hundeMeta?: Record<string, DogMeta>;
 }
 
 export interface UserAccount {

@@ -74,6 +74,7 @@ import { TermineView } from './components/TermineView';
 import { EingabeView } from './components/EingabeView';
 import { AuswertungView } from './components/AuswertungView';
 import { AushangBanner } from './components/AushangBanner';
+import { WetterWidget } from './components/WetterWidget';
 import { DiensteSection } from './components/DiensteSection';
 import { GastAdminView } from './components/GastAdminView';
 import { GastPortalView } from './components/GastPortalView';
@@ -543,12 +544,56 @@ export default function App() {
 
         {tab === 'termine' && (
           <>
+          <div className="mb-3 space-y-2.5">
+            <WetterWidget />
+            {(() => {
+              const meta = activeUser.settings.hundeMeta || {};
+              const today = new Date();
+              today.setHours(0, 0, 0, 0);
+              const alerts = activeUser.settings.hunde
+                .map((h) => {
+                  const bis = meta[h]?.tollwutBis;
+                  if (!bis) return null;
+                  const m = bis.match(/^(\d{4})-(\d{2})-(\d{2})$/);
+                  if (!m) return null;
+                  const exp = new Date(+m[1], +m[2] - 1, +m[3]);
+                  const diff = Math.round((exp.getTime() - today.getTime()) / (1000 * 60 * 60 * 24));
+                  if (diff > 30) return null;
+                  return { hund: h, bis, diff };
+                })
+                .filter(Boolean) as Array<{ hund: string; bis: string; diff: number }>;
+              if (alerts.length === 0) return null;
+              return (
+                <div className="rounded-2xl border border-amber-200 bg-amber-50 px-3.5 py-2.5 text-xs text-amber-900">
+                  <div className="font-bold">💉 Impfpass-Erinnerung (Tollwut)</div>
+                  {alerts.map((a) => (
+                    <div key={a.hund} className="mt-0.5">
+                      <strong>{a.hund}:</strong>{' '}
+                      {a.diff < 0
+                        ? `abgelaufen am ${a.bis}`
+                        : `läuft in ${a.diff} Tag(en) ab (${a.bis})`}
+                    </div>
+                  ))}
+                </div>
+              );
+            })()}
+          </div>
           <TermineView
             key={`termine-${activeUser.id}-${activeUser.settings.standardSportart}`}
             data={data}
             profile={profile}
             teams={userOwnTeams}
             isAdmin={canManageTermine(activeUser.role)}
+            onDeductCard={async (cardId, memberName, trainingThema) => {
+              const next = await deductTrainingskarte({
+                cardId,
+                memberName,
+                courseName: trainingThema,
+                unitCost: 1,
+              });
+              setData(next);
+              setOfflineCount(getOfflineQueueCount());
+            }}
             defaultSportart={activeUser.settings.standardSportart}
             defaultThsDisziplin={activeUser.settings.standardThsDisziplin}
             defaultRoKlasse={activeUser.settings.standardRoKlasse}

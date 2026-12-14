@@ -3,7 +3,7 @@ import { Cloud, Database, LogOut, PawPrint, Plus, ShieldCheck, X } from 'lucide-
 import { RO_KLASSEN, THS_DISZIPLINEN } from '../data/mockData';
 import { getSavedLiveApiUrl } from '../lib/api';
 import { getRoleLabel } from '../lib/auth';
-import type { AppTab, Sportart, UserAccount, UserSettings } from '../types';
+import type { AppTab, DogMeta, Sportart, UserAccount, UserSettings } from '../types';
 
 interface SettingsModalProps {
   user: UserAccount;
@@ -43,6 +43,9 @@ export function SettingsModal({
     user.settings.standardRoKlasse
   );
   const [startTab, setStartTab] = useState<AppTab>(user.settings.startTab);
+  const [hundeMeta, setHundeMeta] = useState<Record<string, DogMeta>>(
+    user.settings.hundeMeta || {}
+  );
   const [url, setUrl] = useState(apiUrl);
   const [clientId, setClientId] = useState(googleClientId);
 
@@ -74,6 +77,7 @@ export function SettingsModal({
         standardThsDisziplin,
         standardRoKlasse,
         startTab,
+        hundeMeta,
       },
       url,
       clientId,
@@ -191,6 +195,48 @@ export function SettingsModal({
                 Neu
               </button>
             </div>
+
+            {/* Impfpass, Chip & Leistungsurkunde pro Hund */}
+            {hunde.length > 0 && (
+              <div className="space-y-2 border-t border-slate-200/80 pt-2.5">
+                <div className="text-[11px] font-semibold text-slate-500">
+                  💉 Impfpass (Tollwut), Chip &amp; LU-Nr. (optional)
+                </div>
+                {hunde.map((h) => {
+                  const meta = hundeMeta[h] || {};
+                  const patch = (p: Partial<DogMeta>) =>
+                    setHundeMeta((prev) => ({ ...prev, [h]: { ...(prev[h] || {}), ...p } }));
+                  return (
+                    <div key={h} className="rounded-xl bg-white p-2.5 ring-1 ring-slate-200/70">
+                      <div className="mb-1.5 text-xs font-bold text-slate-800">{h}</div>
+                      <div className="grid grid-cols-3 gap-1.5">
+                        <input
+                          type="date"
+                          title="Tollwut-Impfung gültig bis"
+                          value={meta.tollwutBis || ''}
+                          onChange={(e) => patch({ tollwutBis: e.target.value })}
+                          className="rounded-lg border border-slate-200 px-2 py-1 text-[11px]"
+                        />
+                        <input
+                          type="text"
+                          placeholder="Chip-Nr."
+                          value={meta.chipnummer || ''}
+                          onChange={(e) => patch({ chipnummer: e.target.value })}
+                          className="rounded-lg border border-slate-200 px-2 py-1 text-[11px]"
+                        />
+                        <input
+                          type="text"
+                          placeholder="LU-Nr."
+                          value={meta.luNummer || ''}
+                          onChange={(e) => patch({ luNummer: e.target.value })}
+                          className="rounded-lg border border-slate-200 px-2 py-1 text-[11px]"
+                        />
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            )}
           </div>
 
           {/* Persönliche Voreinstellungen */}
