@@ -8,12 +8,16 @@ import {
   PawPrint,
   RefreshCw,
   Settings,
+  Ticket,
+  X,
 } from 'lucide-react';
 import { RoIcon, ThsIcon } from './components/SportIcons';
 import {
   addCustomTeam,
+  assignTrainingskarte,
   createTraining,
   createTurnier,
+  deductTrainingskarte,
   deleteAbwesenheit,
   deleteErgebnis,
   deleteKasseBuchung,
@@ -32,11 +36,13 @@ import {
   saveParcours,
   setApiUrl,
   setTrainingZusage,
+  submitGastMeldung,
   syncGoogleLogin,
   syncTokenLogin,
   syncUserSettings,
   toggleDienstHelfer,
   updateErgebnis,
+  updateGastStatus,
 } from './lib/api';
 import {
   canManageTermine,
@@ -65,7 +71,10 @@ import { EingabeView } from './components/EingabeView';
 import { AuswertungView } from './components/AuswertungView';
 import { AushangBanner } from './components/AushangBanner';
 import { DiensteSection } from './components/DiensteSection';
+import { GastAdminView } from './components/GastAdminView';
+import { GastPortalView } from './components/GastPortalView';
 import { RoHubView } from './components/RoHubView';
+import { TrainingskartenView } from './components/TrainingskartenView';
 import { KasseView } from './components/KasseView';
 import { SettingsModal } from './components/SettingsModal';
 import { TeamLoginModal } from './components/TeamLoginModal';
@@ -104,6 +113,12 @@ export default function App() {
   const [apiUrl, setApiUrlState] = useState<string>(() => getApiUrl());
   const [googleClientId, setGoogleClientIdState] = useState<string>(() => getGoogleClientId());
   const [showSettings, setShowSettings] = useState(false);
+  const [showKartenModal, setShowKartenModal] = useState(false);
+  const isDirectGuestUrl = useMemo(() => {
+    const p = new URLSearchParams(window.location.search);
+    return p.get('gast') === '1' || p.get('guest') === '1';
+  }, []);
+  const [guestMode, setGuestMode] = useState<boolean>(isDirectGuestUrl);
 
   const profile: UserProfile = useMemo(
     () => ({
@@ -227,6 +242,22 @@ export default function App() {
     setShowSettings(false);
   }
 
+  if (guestMode) {
+    return (
+      <GastPortalView
+        turniere={data.turniere}
+        seminare={data.seminare || []}
+        gastMeldungen={data.gastMeldungen || []}
+        onSubmitGastMeldung={async (input) => {
+          const res = await submitGastMeldung(input);
+          if (res.data) setData(res.data);
+          return { registrationId: res.registrationId };
+        }}
+        onBackToLogin={isDirectGuestUrl ? undefined : () => setGuestMode(false)}
+      />
+    );
+  }
+
   if (!activeUser) {
     return (
       <LoginScreen
@@ -236,6 +267,7 @@ export default function App() {
         onLogin={handleLogin}
         onGoogleLogin={handleGoogleLogin}
         onTokenLogin={handleTokenLogin}
+        onOpenGuestPortal={() => setGuestMode(true)}
       />
     );
   }
@@ -323,6 +355,14 @@ export default function App() {
           </div>
 
           <div className="flex items-center gap-1">
+            <button
+              onClick={() => setShowKartenModal(true)}
+              aria-label="Trainingskarten & Gastportal"
+              title="Trainingskarten & Gast-Check-in"
+              className="rounded-xl p-2 text-teal-700 hover:bg-teal-50 active:scale-95"
+            >
+              <Ticket className="h-4 w-4" />
+            </button>
             <button
               onClick={() => void loadData()}
               aria-label="Aktualisieren"
@@ -535,6 +575,54 @@ export default function App() {
           })}
         </div>
       </nav>
+
+      {showKartenModal && (
+        <div className="fixed inset-0 z-50 flex items-end justify-center bg-slate-900/60 p-0 sm:items-center sm:p-4">
+          <div className="flex max-h-[90dvh] w-full max-w-lg flex-col rounded-t-3xl bg-slate-50 p-4 shadow-2xl sm:rounded-3xl">
+            <div className="mb-3 flex items-center justify-between">
+              <span className="text-sm font-extrabold text-slate-900">
+                Trainingskarten {canManageTermine(activeUser.role) ? '& Gast-Check-in' : ''}
+              </span>
+              <button
+                type="button"
+                onClick={() => setShowKartenModal(false)}
+                className="rounded-full bg-white p-1.5 text-slate-500 shadow-sm ring-1 ring-slate-200"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+            <div className="flex-1 space-y-5 overflow-y-auto pb-4">
+              <TrainingskartenView
+                karten={data.trainingskarten || []}
+                katalog={data.kursKatalog || []}
+                log={data.kartenLog || []}
+                currentUserName={profile.hundefuehrer}
+                isAdmin={canManageTermine(activeUser.role)}
+                onAssignCard={async (input) => {
+                  const next = await assignTrainingskarte(input);
+                  setData(next);
+                  setOfflineCount(getOfflineQueueCount());
+                }}
+                onDeductCard={async (input) => {
+                  const next = await deductTrainingskarte(input);
+                  setData(next);
+                  setOfflineCount(getOfflineQueueCount());
+                }}
+              />
+              {canManageTermine(activeUser.role) && (
+                <GastAdminView
+                  meldungen={data.gastMeldungen || []}
+                  onUpdateStatus={async (regId, status) => {
+                    const next = await updateGastStatus(regId, status);
+                    setData(next);
+                    setOfflineCount(getOfflineQueueCount());
+                  }}
+                />
+              )}
+            </div>
+          </div>
+        </div>
+      )}
 
       {showSettings && (
         <SettingsModal

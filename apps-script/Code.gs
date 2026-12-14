@@ -82,6 +82,14 @@ function doPost(e) {
         return jsonResponse({ ok: true, data: saveKasseBuchung_(payload) });
       case 'deleteKasseBuchung':
         return jsonResponse({ ok: true, data: deleteKasseBuchung_(payload) });
+      case 'assignTrainingskarte':
+        return jsonResponse({ ok: true, data: assignTrainingskarte_(payload) });
+      case 'deductTrainingskarte':
+        return jsonResponse({ ok: true, data: deductTrainingskarte_(payload) });
+      case 'submitGastMeldung':
+        return jsonResponse({ ok: true, data: submitGastMeldung_(payload) });
+      case 'updateGastStatus':
+        return jsonResponse({ ok: true, data: updateGastStatus_(payload) });
       case 'saveUserSettings':
         return jsonResponse({ ok: true, data: saveUserSettings_(body.idToken, payload, body.loginToken) });
       default:
@@ -160,6 +168,11 @@ function getBootstrapData() {
     abwesenheiten: readSheetObjects(SHEETS.ABWESENHEITEN),
     aushaenge: readSheetObjects('Aushang'),
     dienste: readSheetObjects('Dienste'),
+    trainingskarten: readSheetObjects('Trainingskarten'),
+    kursKatalog: readKursKatalog_(),
+    kartenLog: readSheetObjects('Karten_Log'),
+    seminare: readSheetObjects('Seminare'),
+    gastMeldungen: readSheetObjects('Gast_Meldungen'),
     kasseArtikel: ensureKasseArtikelSheet_(),
     kasseBuchungen: readSheetObjects('Kasse_Buchungen'),
     kasseZahlungInfo: PropertiesService.getScriptProperties().getProperty('KASSE_ZAHLUNG_INFO') || '',
@@ -690,4 +703,91 @@ function deleteAbwesenheit_(p) {
     }
   }
   return { deleted: false };
+}
+
+
+// ---------- Modul 1: Elektronische Trainingskarten & Modul 2: Externes Gastportal ----------
+
+const TK_HEADERS = ['card_id', 'member_id', 'member_name', 'card_type', 'initial_units', 'remaining_units', 'created_at'];
+const KURS_HEADERS = ['course_id', 'course_name', 'unit_cost'];
+const LOG_HEADERS = ['log_id', 'card_id', 'member_id', 'member_name', 'date', 'units_deducted', 'course_name'];
+const SEMINAR_HEADERS = ['seminar_id', 'thema', 'datum', 'max_teilnehmer', 'beschreibung'];
+const GAST_HEADERS = ['registration_id', 'event_type', 'event_title', 'event_date', 'handler_name', 'email', 'dog_name', 'chip_number', 'disziplinen', 'status', 'created_at'];
+
+function readKursKatalog_() {
+  const sheet = getOrCreateSheet('Kurs_Katalog', KURS_HEADERS);
+  if (sheet.getLastRow() < 2) {
+    sheet.appendRow(['K-1', 'Standard-Training (THS / RO)', 1]);
+    sheet.appendRow(['K-2', 'Intensiv- / Spezialtraining', 2]);
+    sheet.appendRow(['K-3', 'Kurztraining / Junghunde', 0.5]);
+  }
+  return readSheetObjects('Kurs_Katalog');
+}
+
+function assignTrainingskarte_(p) {
+  const sheet = getOrCreateSheet('Trainingskarten', TK_HEADERS);
+  const memberName = String(p.memberName || '').trim();
+  if (!memberName) throw new Error('Bitte ein Mitglied angeben.');
+  const cardType = p.cardType === '5er-Karte' ? '5er-Karte' : '10er-Karte';
+  const initialUnits = Number(p.initialUnits) || (cardType === '5er-Karte' ? 5 : 10);
+  const cardId = 'TK-' + Utilities.getUuid().slice(0, 8).toUpperCase();
+  const now = Utilities.formatDate(new Date(), Session.getScriptTimeZone(), 'dd.MM.yyyy');
+  sheet.appendRow([cardId, memberName, memberName, cardType, initialUnits, initialUnits, now]);
+  return { cardId: cardId };
+}
+
+function deductTrainingskarte_(p) {
+  const cardSheet = getOrCreateSheet('Trainingskarten', TK_HEADERS);
+  const logSheet = getOrCreateSheet('Karten_Log', LOG_HEADERS);
+  const cardId = String(p.cardId || '').trim();
+  const cost = Number(String(p.unitCost || '1').replace(',', '.')) || 1;
+  const values = cardSheet.getDataRange().getDisplayValues();
+
+  for (let i = 1; i < values.length; i++) {
+    if (String(values[i][0] || '').trim() === cardId) {
+      const current = Number(String(values[i][5] || '0').replace(',', '.')) || 0;
+      const nextUnits = Math.max(0, Math.round((current - cost) * 100) / 100);
+      cardSheet.getRange(i + 1, 6).setValue(nextUnits);
+
+      const now = Utilities.formatDate(new Date(), Session.getScriptTimeZone(), 'dd.MM.yyyy HH:mm');
+      const logId = 'LOG-' + Utilities.getUuid().slice(0, 8).toUpperCase();
+      logSheet.appendRow([logId, cardId, values[i][1], values[i][2], now, cost, p.courseName || 'Training']);
+      return { remainingUnits: nextUnits, lowBalance: nextUnits <= 1 };
+    }
+  }
+  throw new Error('Trainingskarte nicht gefunden: ' + cardId);
+}
+
+function submitGastMeldung_(p) {
+  const sheet = getOrCreateSheet('Gast_Meldungen', GAST_HEADERS);
+  const regId = 'GAST-' + Utilities.getUuid().slice(0, 6).toUpperCase();
+  const now = Utilities.formatDate(new Date(), Session.getScriptTimeZone(), 'dd.MM.yyyy HH:mm');
+  sheet.appendRow([
+    regId,
+    p.eventType || 'THS-Turnier',
+    p.eventTitle || '',
+    p.eventDate || '',
+    p.handlerName || '',
+    p.email || '',
+    p.dogName || '',
+    p.chipNumber || '',
+    p.disziplinen || '',
+    'wartend',
+    now,
+  ]);
+  return { registrationId: regId };
+}
+
+function updateGastStatus_(p) {
+  const sheet = getOrCreateSheet('Gast_Meldungen', GAST_HEADERS);
+  const regId = String(p.registrationId || '').trim();
+  const status = String(p.status || 'wartend').trim();
+  const values = sheet.getDataRange().getDisplayValues();
+  for (let i = 1; i < values.length; i++) {
+    if (String(values[i][0] || '').trim() === regId) {
+      sheet.getRange(i + 1, 10).setValue(status);
+      return { updated: true };
+    }
+  }
+  throw new Error('Gast-Meldung nicht gefunden: ' + regId);
 }

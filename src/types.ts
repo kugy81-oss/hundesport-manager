@@ -189,6 +189,57 @@ export interface KasseBuchung {
   bezahlt: boolean;
 }
 
+export interface Trainingskarte {
+  cardId: string;
+  memberId: string;
+  memberName: string;
+  cardType: '5er-Karte' | '10er-Karte';
+  initialUnits: number;
+  remainingUnits: number;
+  createdAt: string;
+}
+
+export interface KursKatalogItem {
+  courseId: string;
+  courseName: string;
+  unitCost: number;
+}
+
+export interface KartenLogEntry {
+  logId: string;
+  cardId: string;
+  memberId: string;
+  memberName: string;
+  date: string;
+  unitsDeducted: number;
+  courseName: string;
+}
+
+export type GastEventType = 'THS-Turnier' | 'Rally Obedience' | 'Seminar';
+export type GastStatus = 'wartend' | 'bestätigt' | 'eingecheckt' | 'abgelehnt';
+
+export interface SeminarEvent {
+  seminarId: string;
+  thema: string;
+  datum: string;
+  maxTeilnehmer: number;
+  beschreibung?: string;
+}
+
+export interface GastMeldung {
+  registrationId: string;
+  eventType: GastEventType;
+  eventTitle: string;
+  eventDate: string;
+  handlerName: string;
+  email: string;
+  dogName: string;
+  chipNumber: string;
+  disziplinen: string;
+  status: GastStatus;
+  createdAt: string;
+}
+
 export interface AppData {
   trainings: Training[];
   zusagen: TrainingZusage[];
@@ -202,4 +253,9 @@ export interface AppData {
   kasseArtikel?: KasseArtikel[];
   kasseBuchungen?: KasseBuchung[];
   kasseZahlungInfo?: string;
+  trainingskarten?: Trainingskarte[];
+  kursKatalog?: KursKatalogItem[];
+  kartenLog?: KartenLogEntry[];
+  seminare?: SeminarEvent[];
+  gastMeldungen?: GastMeldung[];
 }

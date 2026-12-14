@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { ChevronRight, KeyRound, PawPrint, QrCode, ShieldCheck, User } from 'lucide-react';
+import { ChevronRight, Globe, KeyRound, PawPrint, QrCode, ShieldCheck, User } from 'lucide-react';
 import { decodeGoogleJwt, getRoleLabel, setGoogleClientId } from '../lib/auth';
 import type { GoogleJwtPayload } from '../lib/auth';
 import type { UserAccount } from '../types';
@@ -30,6 +30,7 @@ interface LoginScreenProps {
   onLogin: (user: UserAccount) => void;
   onGoogleLogin: (token: string, payload: GoogleJwtPayload) => void;
   onTokenLogin: (loginToken: string) => Promise<void>;
+  onOpenGuestPortal: () => void;
 }
 
 export function LoginScreen({
@@ -39,6 +40,7 @@ export function LoginScreen({
   onLogin,
   onGoogleLogin,
   onTokenLogin,
+  onOpenGuestPortal,
 }: LoginScreenProps) {
   const googleBtnRef = useRef<HTMLDivElement | null>(null);
   const [gsiError, setGsiError] = useState<string | null>(null);
@@ -193,7 +195,15 @@ export function LoginScreen({
         </div>
 
         {/* QR / Einladungs-Code Login */}
-        <div className="mt-3">
+        <div className="mt-3 space-y-2">
+          <button
+            type="button"
+            onClick={onOpenGuestPortal}
+            className="flex w-full items-center justify-center gap-2 rounded-2xl bg-teal-50 py-2.5 text-xs font-bold text-teal-800 ring-1 ring-teal-200 hover:bg-teal-100"
+          >
+            <Globe className="h-4 w-4 text-teal-700" />
+            Externes Gastportal (Turniere &amp; Seminare)
+          </button>
           {!showQrInput ? (
             <button
               type="button"

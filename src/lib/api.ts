@@ -5,9 +5,16 @@ import type {
   Aushang,
   Dienst,
   Ergebnis,
+  GastEventType,
+  GastMeldung,
+  GastStatus,
+  KartenLogEntry,
+  KursKatalogItem,
   Meldung,
   ParcoursItem,
+  SeminarEvent,
   Training,
+  Trainingskarte,
   TrainingZusage,
   Turnier,
   UserProfile,
@@ -326,6 +333,53 @@ function parseNum(val: string | undefined): number | undefined {
       abwesenheiten,
       aushaenge,
       dienste,
+      trainingskarten: (d.trainingskarten || []).map((r: Record<string, string>, idx: number): Trainingskarte => ({
+        cardId: r.card_id || `TK-${r._row || idx}`,
+        memberId: r.member_id || '',
+        memberName: r.member_name || r.member_id || '',
+        cardType: (r.card_type === '5er-Karte' ? '5er-Karte' : '10er-Karte'),
+        initialUnits: parseNum(r.initial_units) ?? 10,
+        remainingUnits: parseNum(r.remaining_units) ?? 0,
+        createdAt: r.created_at || '',
+      })),
+      kursKatalog: (d.kursKatalog || []).map((r: Record<string, string>, idx: number): KursKatalogItem => ({
+        courseId: r.course_id || `K-${r._row || idx}`,
+        courseName: r.course_name || '',
+        unitCost: parseNum(r.unit_cost) ?? 1,
+      })),
+      kartenLog: (d.kartenLog || []).map((r: Record<string, string>, idx: number): KartenLogEntry => ({
+        logId: r.log_id || `LOG-${r._row || idx}`,
+        cardId: r.card_id || '',
+        memberId: r.member_id || '',
+        memberName: r.member_name || r.member_id || '',
+        date: r.date || '',
+        unitsDeducted: parseNum(r.units_deducted) ?? 1,
+        courseName: r.course_name || '',
+      })),
+      seminare: (d.seminare || []).map((r: Record<string, string>, idx: number): SeminarEvent => ({
+        seminarId: r.seminar_id || `SEM-${r._row || idx}`,
+        thema: r.thema || '',
+        datum: normalizeDate(r.datum),
+        maxTeilnehmer: parseNum(r.max_teilnehmer) ?? 12,
+        beschreibung: r.beschreibung || '',
+      })),
+      gastMeldungen: (d.gastMeldungen || []).map((r: Record<string, string>, idx: number): GastMeldung => ({
+        registrationId: r.registration_id || `GAST-${r._row || idx}`,
+        eventType: (['THS-Turnier', 'Rally Obedience', 'Seminar'].includes(r.event_type)
+          ? r.event_type
+          : 'THS-Turnier') as GastEventType,
+        eventTitle: r.event_title || '',
+        eventDate: normalizeDate(r.event_date),
+        handlerName: r.handler_name || '',
+        email: r.email || '',
+        dogName: r.dog_name || '',
+        chipNumber: r.chip_number || '',
+        disziplinen: r.disziplinen || '',
+        status: (['wartend', 'bestätigt', 'eingecheckt', 'abgelehnt'].includes(r.status)
+          ? r.status
+          : 'wartend') as GastStatus,
+        createdAt: r.created_at || '',
+      })),
       kasseArtikel: (d.kasseArtikel || []).map((r: Record<string, string>, idx: number) => ({
         id: r.ID || `KA-${r._row || idx}`,
         name: r.Name || '',
@@ -653,6 +707,115 @@ export async function saveAbwesenheit(
           erstelltAm: now,
         },
       ],
+    };
+    saveLocalData(next);
+    return next;
+  });
+}
+
+export async function assignTrainingskarte(input: {
+  memberName: string;
+  cardType: '5er-Karte' | '10er-Karte';
+}): Promise<AppData> {
+  const initialUnits = input.cardType === '5er-Karte' ? 5 : 10;
+  return syncOrQueue('assignTrainingskarte', { ...input, initialUnits }, () => {
+    const data = loadLocalData();
+    const now = new Date().toLocaleDateString('de-DE');
+    const card: Trainingskarte = {
+      cardId: `TK-${Date.now().toString(36).toUpperCase()}`,
+      memberId: input.memberName,
+      memberName: input.memberName,
+      cardType: input.cardType,
+      initialUnits,
+      remainingUnits: initialUnits,
+      createdAt: now,
+    };
+    const next: AppData = {
+      ...data,
+      trainingskarten: [card, ...(data.trainingskarten || [])],
+    };
+    saveLocalData(next);
+    return next;
+  });
+}
+
+export async function deductTrainingskarte(input: {
+  cardId: string;
+  memberName: string;
+  courseName: string;
+  unitCost: number;
+}): Promise<AppData> {
+  return syncOrQueue('deductTrainingskarte', input, () => {
+    const data = loadLocalData();
+    const now = new Date().toLocaleString('de-DE');
+    const nextCards = (data.trainingskarten || []).map((c) =>
+      c.cardId === input.cardId
+        ? {
+            ...c,
+            remainingUnits: Math.max(0, Math.round((c.remainingUnits - input.unitCost) * 100) / 100),
+          }
+        : c
+    );
+    const logEntry: KartenLogEntry = {
+      logId: `LOG-${Date.now().toString(36).toUpperCase()}`,
+      cardId: input.cardId,
+      memberId: input.memberName,
+      memberName: input.memberName,
+      date: now,
+      unitsDeducted: input.unitCost,
+      courseName: input.courseName,
+    };
+    const next: AppData = {
+      ...data,
+      trainingskarten: nextCards,
+      kartenLog: [logEntry, ...(data.kartenLog || [])],
+    };
+    saveLocalData(next);
+    return next;
+  });
+}
+
+export async function submitGastMeldung(
+  input: Omit<GastMeldung, 'registrationId' | 'status' | 'createdAt'>
+): Promise<{ registrationId: string; data?: AppData }> {
+  const apiUrl = getApiUrl();
+  if (apiUrl && navigator.onLine) {
+    const res = await fetch(apiUrl, {
+      method: 'POST',
+      headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+      body: JSON.stringify({ action: 'submitGastMeldung', payload: input }),
+    });
+    const json = await res.json();
+    if (!json.ok) throw new Error(json.error || 'Gast-Meldung fehlgeschlagen');
+    return { registrationId: json.data?.registrationId || 'GAST-OK' };
+  }
+  const data = loadLocalData();
+  const registrationId = `GAST-${Date.now().toString(36).toUpperCase().slice(-6)}`;
+  const entry: GastMeldung = {
+    ...input,
+    registrationId,
+    status: 'wartend',
+    createdAt: new Date().toLocaleString('de-DE'),
+  };
+  const next: AppData = {
+    ...data,
+    gastMeldungen: [entry, ...(data.gastMeldungen || [])],
+  };
+  saveLocalData(next);
+  return { registrationId, data: next };
+}
+
+export async function updateGastStatus(
+  registrationId: string,
+  status: GastStatus
+): Promise<AppData> {
+  return syncOrQueue('updateGastStatus', { registrationId, status }, () => {
+    const data = loadLocalData();
+    const next: AppData = {
+      ...data,
+      gastMeldungen: (data.gastMeldungen || []).map((g) =>
+        g.registrationId === registrationId ? { ...g, status } : g
+      ),
     };
     saveLocalData(next);
     return next;
