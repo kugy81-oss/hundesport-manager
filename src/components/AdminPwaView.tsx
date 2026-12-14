@@ -515,8 +515,8 @@ export function AdminPwaView({
           </button>
         </div>
 
-        {/* Navigation Tabs (Mobile-First 3x2 Grid, kein horizontales Scrollen) */}
-        <div className="mx-auto grid max-w-6xl grid-cols-3 gap-1.5 px-3 pb-2.5 sm:grid-cols-6">
+        {/* Navigation Tabs (6 große Icons ohne Textumbruch am Handy) */}
+        <div className="mx-auto grid max-w-6xl grid-cols-6 gap-1.5 px-3 pb-2.5">
           {navItems.map((item) => {
             const Icon = item.icon;
             const active = activeTab === item.id;
@@ -524,18 +524,20 @@ export function AdminPwaView({
               <button
                 key={item.id}
                 type="button"
+                title={item.label}
+                aria-label={item.label}
                 onClick={() => setActiveTab(item.id)}
-                className={`relative flex flex-col items-center justify-center gap-1 rounded-xl px-2 py-2 text-[11px] font-semibold transition sm:flex-row sm:gap-1.5 sm:text-xs ${
+                className={`relative flex items-center justify-center gap-1.5 rounded-xl py-2.5 text-xs font-semibold transition sm:px-3 ${
                   active
                     ? 'bg-teal-600 text-white shadow-sm'
                     : 'bg-slate-800/70 text-slate-300 hover:bg-slate-800 hover:text-white'
                 }`}
               >
-                <Icon className="h-4 w-4 shrink-0" />
-                <span className="truncate">{item.label}</span>
+                <Icon className="h-5 w-5 shrink-0" />
+                <span className="hidden truncate sm:inline">{item.label}</span>
                 {item.badge ? (
                   <span
-                    className={`absolute right-1.5 top-1 rounded-full px-1.5 py-0.5 text-[9px] font-bold sm:static sm:text-[10px] ${
+                    className={`absolute right-1 top-1 rounded-full px-1.5 py-0.5 text-[9px] font-bold sm:static sm:text-[10px] ${
                       active ? 'bg-white/25 text-white' : 'bg-teal-500/20 text-teal-300'
                     }`}
                   >
@@ -545,6 +547,10 @@ export function AdminPwaView({
               </button>
             );
           })}
+        </div>
+        {/* Aktiver Bereichsname am Handy klar sichtbar */}
+        <div className="border-t border-slate-800 bg-slate-900/80 px-4 py-1 text-center text-[11px] font-bold tracking-wide text-teal-300 sm:hidden">
+          {navItems.find((i) => i.id === activeTab)?.label}
         </div>
       </header>
 

@@ -199,10 +199,22 @@ export function LoginScreen({
           <button
             type="button"
             onClick={onOpenGuestPortal}
-            className="flex w-full items-center justify-center gap-2 rounded-2xl bg-teal-50 py-2.5 text-xs font-bold text-teal-800 ring-1 ring-teal-200 hover:bg-teal-100"
+            className="flex w-full items-center justify-between gap-3 rounded-2xl bg-gradient-to-r from-teal-700 to-emerald-700 px-4 py-3.5 text-left text-white shadow-md transition hover:shadow-lg active:scale-[0.98]"
           >
-            <Globe className="h-4 w-4 text-teal-700" />
-            Externes Gastportal (Turniere &amp; Seminare)
+            <div className="flex items-center gap-3">
+              <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-white/15 ring-1 ring-white/25">
+                <Globe className="h-5 w-5 text-white" />
+              </div>
+              <div>
+                <div className="text-sm font-extrabold leading-tight">
+                  Turnier- &amp; Seminaranmeldung
+                </div>
+                <div className="mt-0.5 text-[11px] font-medium text-teal-100">
+                  Gastportal für externe Starter &amp; Vereine (ohne Login)
+                </div>
+              </div>
+            </div>
+            <span className="text-base font-bold text-teal-100">→</span>
           </button>
           {!showQrInput ? (
             <button
