@@ -413,7 +413,8 @@ export default function App() {
               <h1 className="text-lg font-extrabold tracking-tight text-slate-900">
                 Hundesport Manager
               </h1>
-              {isSystemAdmin(activeUser.role) ? (
+              {isSystemAdmin(activeUser.role) &&
+              (activeUser.authProvider === 'google' || activeUser.id.startsWith('qr-')) ? (
                 <button
                   type="button"
                   onClick={() => {
