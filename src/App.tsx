@@ -309,7 +309,61 @@ export default function App() {
     setOfflineCount(getOfflineQueueCount());
   }
 
-  if (adminMode && (isDirectAdminUrl || (activeUser && isSystemAdmin(activeUser.role)))) {
+  if (adminMode) {
+    if (!activeUser) {
+      return (
+        <LoginScreen
+          users={users}
+          googleClientId={googleClientId}
+          onGoogleClientIdChange={(id) => setGoogleClientIdState(id)}
+          onLogin={handleLogin}
+          onGoogleLogin={handleGoogleLogin}
+          onTokenLogin={handleTokenLogin}
+          onOpenGuestPortal={() => setGuestMode(true)}
+        />
+      );
+    }
+
+    if (!isSystemAdmin(activeUser.role)) {
+      return (
+        <div className="mx-auto flex min-h-dvh max-w-md flex-col items-center justify-center bg-slate-50 px-6 text-center">
+          <div className="w-full rounded-3xl bg-white p-6 shadow-sm ring-1 ring-slate-200">
+            <div className="mx-auto mb-3 flex h-12 w-12 items-center justify-center rounded-2xl bg-rose-50 text-2xl">
+              🔒
+            </div>
+            <h1 className="text-lg font-extrabold text-slate-900">Kein Admin-Zugriff</h1>
+            <p className="mt-1.5 text-xs text-slate-500">
+              Angemeldet als <strong>{activeUser.name}</strong> ({getRoleLabel(activeUser.role)}).
+              Dieser Bereich ist ausschließlich für Administratoren freigegeben.
+            </p>
+            <div className="mt-5 flex flex-col gap-2">
+              <button
+                type="button"
+                onClick={() => {
+                  setAdminMode(false);
+                  if (isDirectAdminUrl) {
+                    const url = new URL(window.location.href);
+                    url.searchParams.delete('admin');
+                    window.history.replaceState({}, '', url.pathname.replace(/\/admin\/?$/, '/') + url.search);
+                  }
+                }}
+                className="w-full rounded-2xl bg-teal-700 py-2.5 text-xs font-bold text-white transition active:scale-95"
+              >
+                Zurück zur Mitglieder-App
+              </button>
+              <button
+                type="button"
+                onClick={handleLogout}
+                className="w-full rounded-2xl bg-slate-100 py-2.5 text-xs font-bold text-slate-700 transition hover:bg-slate-200 active:scale-95"
+              >
+                Mit anderem Konto anmelden
+              </button>
+            </div>
+          </div>
+        </div>
+      );
+    }
+
     return (
       <AdminPwaView
         data={data}

@@ -2,6 +2,17 @@ import type { UserAccount, UserRole, UserSettings } from '../types';
 
 const STORAGE_USERS_KEY = 'hm_dev_users_v4';
 
+export const MARCO_ADMIN_EMAILS = [
+  'marco.spuhler@hsv-lichtenfels.de',
+  'kugy81@gmail.com',
+  'marco@verein.example',
+];
+
+export function isMarcoAdminEmail(email?: string | null): boolean {
+  const e = String(email || '').trim().toLowerCase();
+  return Boolean(e) && MARCO_ADMIN_EMAILS.includes(e);
+}
+
 export function isSystemAdmin(role: UserRole): boolean {
   return role === 'admin';
 }
@@ -224,6 +235,7 @@ export function upsertGoogleUser(payload: GoogleJwtPayload): {
     const updated: UserAccount = {
       ...users[existingIdx],
       name: users[existingIdx].name || displayName,
+      role: isMarcoAdminEmail(emailLower) ? 'admin' : users[existingIdx].role,
       picture: payload.picture || users[existingIdx].picture,
       authProvider: 'google',
     };
@@ -237,7 +249,7 @@ export function upsertGoogleUser(payload: GoogleJwtPayload): {
     id: `google-${payload.sub}`,
     name: displayName,
     email: payload.email,
-    role: 'member',
+    role: isMarcoAdminEmail(emailLower) ? 'admin' : 'member',
     avatarColor: 'bg-teal-700',
     picture: payload.picture,
     authProvider: 'google',

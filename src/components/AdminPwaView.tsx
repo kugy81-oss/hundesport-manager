@@ -31,7 +31,7 @@ import { TrainingskartenView } from './TrainingskartenView';
 
 type AdminTab = 'dashboard' | 'benutzer' | 'infos' | 'anmeldungen' | 'karten' | 'termine';
 
-const SUPER_ADMIN_EMAIL = 'marco.spuhler@hsv-lichtenfels.de';
+import { isMarcoAdminEmail } from '../lib/auth';
 
 interface AdminPwaViewProps {
   data: AppData;
@@ -164,9 +164,7 @@ export function AdminPwaView({
   const [infoSendMail, setInfoSendMail] = useState(true);
   const [sendingInfo, setSendingInfo] = useState(false);
 
-  const isSuperAdmin =
-    (currentUserEmail || '').trim().toLowerCase() === SUPER_ADMIN_EMAIL ||
-    (mode === 'demo' && !currentUserEmail);
+  const isSuperAdmin = isMarcoAdminEmail(currentUserEmail);
 
   const showToast = (msg: string) => {
     setToast(msg);
