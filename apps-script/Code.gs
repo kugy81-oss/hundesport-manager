@@ -352,17 +352,17 @@ function setTrainingZusage(p, actor) {
       String(values[i][1]).trim().toLowerCase() === String(hf).trim().toLowerCase() &&
       String(values[i][2]).trim().toLowerCase() === String(p.hund || '').trim().toLowerCase()
     ) {
-      sheet.getRange(i + 1, 4, 1, 3).setValues([[p.status || 'Zugesagt', p.kommentar || '', now]]);
+      sheet.getRange(i + 1, 4, 1, 3).setValues([[p.status || 'Zugesagt', safeSheetCell_(p.kommentar || ''), now]]);
       return { updated: true };
     }
   }
 
   sheet.appendRow([
     p.trainingId || '',
-    hf,
-    p.hund || '',
+    safeSheetCell_(hf),
+    safeSheetCell_(p.hund || ''),
     p.status || 'Zugesagt',
-    p.kommentar || '',
+    safeSheetCell_(p.kommentar || ''),
     now,
   ]);
   return { created: true };
@@ -427,6 +427,9 @@ function saveParcours(p) {
   let bildUrl = '';
 
   if (p.bildBase64) {
+    if (String(p.bildBase64).length > 7 * 1024 * 1024) {
+      throw new Error('Bilddatei zu groß (max. 5 MB).');
+    }
     const match = String(p.bildBase64).match(/^data:(image\/[a-zA-Z0-9.+-]+);base64,(.+)$/);
     const mimeType = match ? match[1] : 'image/jpeg';
     const b64 = match ? match[2] : String(p.bildBase64);
@@ -449,10 +452,10 @@ function saveParcours(p) {
 
   sheet.appendRow([
     now,
-    p.turnier || '',
-    p.klasse || '',
-    p.richter || '',
-    p.notiz || '',
+    safeSheetCell_(p.turnier || ''),
+    safeSheetCell_(p.klasse || ''),
+    safeSheetCell_(p.richter || ''),
+    safeSheetCell_(p.notiz || ''),
     bildUrl,
   ]);
   return { created: true, bildUrl: bildUrl };
@@ -568,6 +571,9 @@ function saveParcours(p) {
   let bildUrl = '';
 
   if (p.bildBase64) {
+    if (String(p.bildBase64).length > 7 * 1024 * 1024) {
+      throw new Error('Bilddatei zu groß (max. 5 MB).');
+    }
     const match = String(p.bildBase64).match(/^data:(image\/[a-zA-Z0-9.+-]+);base64,(.+)$/);
     const mimeType = match ? match[1] : 'image/jpeg';
     const b64 = match ? match[2] : String(p.bildBase64);
@@ -590,10 +596,10 @@ function saveParcours(p) {
 
   sheet.appendRow([
     now,
-    p.turnier || '',
-    p.klasse || '',
-    p.richter || '',
-    p.notiz || '',
+    safeSheetCell_(p.turnier || ''),
+    safeSheetCell_(p.klasse || ''),
+    safeSheetCell_(p.richter || ''),
+    safeSheetCell_(p.notiz || ''),
     bildUrl,
   ]);
   return { created: true, bildUrl: bildUrl };
@@ -929,7 +935,7 @@ function saveAbwesenheit_(p) {
   const sheet = getOrCreateSheet(SHEETS.ABWESENHEITEN, ABWESENHEIT_HEADERS);
   const id = 'ABW-' + Utilities.getUuid().slice(0, 8).toUpperCase();
   const now = Utilities.formatDate(new Date(), Session.getScriptTimeZone(), 'dd.MM.yyyy HH:mm:ss');
-  sheet.appendRow([id, p.hundefuehrer || '', p.von || '', p.bis || '', p.notiz || '', now]);
+  sheet.appendRow([id, safeSheetCell_(p.hundefuehrer || ''), p.von || '', p.bis || '', safeSheetCell_(p.notiz || ''), now]);
   return { id: id };
 }
 
@@ -1010,11 +1016,16 @@ function submitGastMeldung_(p) {
     throw new Error('Ungültige Anfrage.');
   }
   const cache = CacheService.getScriptCache();
+  const globalCount = Number(cache.get('gast_rl_global') || '0');
+  if (globalCount >= 30) {
+    throw new Error('Aktuell sehr viele Anmeldungen. Bitte versuche es in 10 Minuten erneut.');
+  }
   const mailKey = 'gast_rl_' + String(p.email || 'anon').trim().toLowerCase().slice(0, 60);
   const count = Number(cache.get(mailKey) || '0');
   if (count >= 5) {
     throw new Error('Zu viele Anmeldungen in kurzer Zeit. Bitte warte 10 Minuten.');
   }
+  cache.put('gast_rl_global', String(globalCount + 1), 600);
   cache.put(mailKey, String(count + 1), 600);
 
   const sheet = getOrCreateSheet('Gast_Meldungen', GAST_HEADERS);

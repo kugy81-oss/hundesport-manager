@@ -114,9 +114,15 @@ function assertAdmin_() {
     .filter(String)
     .concat(SUPER_ADMIN_EMAILS);
   const email = String(_CURRENT_API_ACTOR_EMAIL || Session.getActiveUser().getEmail() || '').trim().toLowerCase();
-  if (!email || allowed.indexOf(email) === -1) {
-    throw new Error('Keine Admin-Berechtigung' + (email ? ' für ' + email : '') + '.');
+  if (email && allowed.indexOf(email) !== -1) return;
+  if (email) {
+    const benutzer = readBenutzer_();
+    const isSheetAdmin = benutzer.some(
+      (u) => !u.gesperrt && !u.abgelaufen && u.role === 'admin' && u.email.toLowerCase() === email
+    );
+    if (isSheetAdmin) return;
   }
+  throw new Error('Keine Admin-Berechtigung' + (email ? ' für ' + email : '') + '.');
 }
 
 // ---------- Lesen ----------
@@ -1438,12 +1444,12 @@ function saveKasseBuchung_(p, actor) {
     datum,
     monat,
     zeitpunkt,
-    mitglied,
-    artikelName,
+    safeSheetCell_(mitglied),
+    safeSheetCell_(artikelName),
     menge,
     einzel.toFixed(2).replace('.', ','),
     gesamt.toFixed(2).replace('.', ','),
-    gebuchtVon,
+    safeSheetCell_(gebuchtVon),
     'Nein',
   ]);
   return { id: id, gesamt: gesamt };
