@@ -229,6 +229,12 @@ function readBenutzer_() {
       eventRef: r.EventRef || '',
       gesperrt: gesperrt,
       abgelaufen: abgelaufen,
+      titel: r.Titel
+        ? String(r.Titel)
+            .split(',')
+            .map((s) => s.trim())
+            .filter(Boolean)
+        : [],
     };
   });
 }
@@ -308,6 +314,7 @@ function adminSaveBenutzer(u) {
     gueltigBis,
     eventRef,
     gesperrt,
+    String(u.titel || '').trim(),
   ]);
   return { token: token, overview: adminGetOverview() };
 }
@@ -338,7 +345,7 @@ function adminUpdateBenutzer(u) {
 
   if (email) sheet.getRange(row, 1).setValue(email);
   sheet.getRange(row, 2, 1, 4).setValues([[name, role, hunde, firstHund]]);
-  sheet.getRange(row, 12, 1, 3).setValues([[gueltigBis, eventRef, gesperrt]]);
+  sheet.getRange(row, 12, 1, 4).setValues([[gueltigBis, eventRef, gesperrt, String(u.titel || '').trim()]]);
   return { updated: true, overview: adminGetOverview() };
 }
 

@@ -44,15 +44,28 @@ function doGet(e) {
     return jsonResponse({ ok: false, error: 'Unbekannte GET-Aktion: ' + action });
   } catch (err) {
     return jsonResponse({ ok: false, error: String(err) });
+  } finally {
+    if (hasLock) {
+      try { lock.releaseLock(); } catch (e) {}
+    }
   }
 }
 
 function doPost(e) {
+  const lock = LockService.getScriptLock();
+  let hasLock = false;
   try {
     const raw = (e && e.postData && e.postData.contents) || '{}';
     const body = JSON.parse(raw);
     const action = body.action;
     const payload = body.payload || {};
+
+    // Schreib-Operationen per ScriptLock gegen Race-Conditions absichern
+    const readOnlyActions = ['authBootstrap', 'getGastByToken', 'googleLogin', 'tokenLogin'];
+    if (readOnlyActions.indexOf(action) === -1) {
+      lock.waitLock(10000);
+      hasLock = true;
+    }
 
     switch (action) {
       // Öffentlich (ohne Login)
@@ -139,6 +152,10 @@ function doPost(e) {
     }
   } catch (err) {
     return jsonResponse({ ok: false, error: String(err) });
+  } finally {
+    if (hasLock) {
+      try { lock.releaseLock(); } catch (e) {}
+    }
   }
 }
 
@@ -240,9 +257,14 @@ function requireAuth_(body, allowedRoles) {
   throw new Error('Ungültiger oder abgelaufener Zugang.');
 }
 
-/** Öffentlicher Bootstrap ohne Login (nur für Gastportal & Login-Screen: Turniere & Seminare). */
+/** Öffentlicher Bootstrap ohne Login (nur für Gastportal & Login-Screen: Turniere & Seminare, 20s Cache). */
 function getPublicBootstrapData_() {
-  return {
+  const cache = CacheService.getScriptCache();
+  const cached = cache.get('public_bootstrap_v1');
+  if (cached) {
+    try { return JSON.parse(cached); } catch (e) {}
+  }
+  const data = {
     trainings: [],
     zusagen: [],
     turniereTHS: readSheetObjects(SHEETS.TURNIERE_THS),
@@ -262,6 +284,8 @@ function getPublicBootstrapData_() {
     kasseBuchungen: [],
     kasseZahlungInfo: '',
   };
+  try { cache.put('public_bootstrap_v1', JSON.stringify(data), 20); } catch (e) {}
+  return data;
 }
 
 /** Authentifizierter Bootstrap mit rollenbasierter Filterung. */
@@ -366,99 +390,6 @@ function setTrainingZusage(p, actor) {
     now,
   ]);
   return { created: true };
-}
-
-function saveErgebnis(p) {
-  const sheet = SpreadsheetApp.getActiveSpreadsheet().getSheetByName(SHEETS.DATENBANK);
-  if (!sheet) throw new Error('Blatt Datenbank nicht gefunden');
-  const now = Utilities.formatDate(new Date(), Session.getScriptTimeZone(), 'dd.MM.yyyy HH:mm:ss');
-  const isRO = p.sportart === 'RO';
-
-  sheet.appendRow([
-    now,
-    p.datum || '',
-    p.ort || '',
-    p.hund || '',
-    p.hundefuehrer || '',
-    isRO ? 'RO' : p.disziplin || '',
-    isRO ? '' : p.punkte != null ? String(p.punkte).replace('.', ',') : '',
-    !isRO && (p.disziplin === 'CSC Team' || p.disziplin === 'Shorty') ? p.zeit || '' : '',
-    p.teamname || '',
-    p.uo != null ? String(p.uo).replace('.', ',') : '',
-    p.gl1000m || '',
-    p.disziplin === 'GL 2000m' ? p.zeit || '' : '',
-    p.disziplin === 'GL 5000m' ? p.zeit || '' : '',
-    p.huerden != null ? String(p.huerden).replace('.', ',') : '',
-    '',
-    p.fehlerHuerden != null ? String(p.fehlerHuerden) : '',
-    p.slalom != null ? String(p.slalom).replace('.', ',') : '',
-    p.fehlerSlalom != null ? String(p.fehlerSlalom) : '',
-    p.hindernis != null ? String(p.hindernis).replace('.', ',') : '',
-    p.fehlerHindernis != null ? String(p.fehlerHindernis) : '',
-    isRO ? '' : p.poVersion || 'THS 2025',
-    isRO ? p.disziplin || '' : '',
-    isRO && p.punkte != null ? String(p.punkte) : '',
-    isRO ? p.zeit || '' : '',
-    isRO ? p.roBewertung || '' : '',
-    '',
-    '',
-    '',
-    'abgeschlossen',
-  ]);
-  return { created: true };
-}
-
-function getOrCreateParcoursFolder_() {
-  try {
-    return DriveApp.getFolderById('1XUxTxIEj35WWzcv-QzaL6DbHt9dMba3n');
-  } catch (e) {
-    const folderName = 'Hundesport_Parcours';
-    const it = DriveApp.getFoldersByName(folderName);
-    if (it.hasNext()) return it.next();
-    return DriveApp.createFolder(folderName);
-  }
-}
-
-function saveParcours(p) {
-  const sheet = getOrCreateSheet(SHEETS.PARCOURS, [
-    'Zeitstempel', 'Turnier', 'Klasse', 'Richter', 'Notiz', 'Bild-URL',
-  ]);
-  const now = Utilities.formatDate(new Date(), Session.getScriptTimeZone(), 'dd.MM.yyyy HH:mm:ss');
-  let bildUrl = '';
-
-  if (p.bildBase64) {
-    if (String(p.bildBase64).length > 7 * 1024 * 1024) {
-      throw new Error('Bilddatei zu groß (max. 5 MB).');
-    }
-    const match = String(p.bildBase64).match(/^data:(image\/[a-zA-Z0-9.+-]+);base64,(.+)$/);
-    const mimeType = match ? match[1] : 'image/jpeg';
-    const b64 = match ? match[2] : String(p.bildBase64);
-    const bytes = Utilities.base64Decode(b64);
-    const todayIso = Utilities.formatDate(new Date(), Session.getScriptTimeZone(), 'yyyy-MM-dd');
-    const ext = mimeType.indexOf('png') >= 0 ? 'png' : 'jpg';
-    const rawLabel = ['RO', todayIso, p.turnier || 'Parcours', p.klasse || ''].filter(Boolean).join('_');
-    const safeName = rawLabel
-      .replace(/ä/g, 'ae').replace(/ö/g, 'oe').replace(/ü/g, 'ue')
-      .replace(/Ä/g, 'Ae').replace(/Ö/g, 'Oe').replace(/Ü/g, 'Ue').replace(/ß/g, 'ss')
-      .replace(/[^a-zA-Z0-9._-]+/g, '_').replace(/_+/g, '_').replace(/^_|_$/g, '').slice(0, 90) + '.' + ext;
-    const blob = Utilities.newBlob(bytes, mimeType, safeName);
-    const rootFolder = getOrCreateParcoursFolder_();
-    const yearIt = rootFolder.getFoldersByName(todayIso.slice(0, 4));
-    const folder = yearIt.hasNext() ? yearIt.next() : rootFolder.createFolder(todayIso.slice(0, 4));
-    const file = folder.createFile(blob);
-    file.setSharing(DriveApp.Access.ANYONE_WITH_LINK, DriveApp.Permission.VIEW);
-    bildUrl = 'https://drive.google.com/thumbnail?id=' + file.getId() + '&sz=w1600';
-  }
-
-  sheet.appendRow([
-    now,
-    safeSheetCell_(p.turnier || ''),
-    safeSheetCell_(p.klasse || ''),
-    safeSheetCell_(p.richter || ''),
-    safeSheetCell_(p.notiz || ''),
-    bildUrl,
-  ]);
-  return { created: true, bildUrl: bildUrl };
 }
 
 function createTurnier(p) {
@@ -664,6 +595,17 @@ function ensureBenutzerExtraHeaders_(sheet) {
   if (sheet.getLastColumn() < 14 || !sheet.getRange(1, 14).getDisplayValue()) {
     sheet.getRange(1, 14).setValue('Gesperrt').setFontWeight('bold');
   }
+  if (sheet.getLastColumn() < 15 || !sheet.getRange(1, 15).getDisplayValue()) {
+    sheet.getRange(1, 15).setValue('Titel').setFontWeight('bold');
+  }
+  if (sheet.getLastColumn() < 16 || !sheet.getRange(1, 16).getDisplayValue()) {
+    sheet.getRange(1, 16).setValue('HundeMeta').setFontWeight('bold');
+  }
+}
+
+function parseHundeMeta_(raw) {
+  if (!raw) return undefined;
+  try { return JSON.parse(String(raw)); } catch (e) { return undefined; }
 }
 
 function checkBenutzerAccess_(row) {
@@ -719,6 +661,7 @@ function handleGoogleLogin_(idToken) {
           standardThsDisziplin: row[6] || 'VK 1',
           standardRoKlasse: row[7] || 'Klasse 1',
           startTab: row[8] || 'termine',
+          hundeMeta: parseHundeMeta_(row[15]),
         },
       };
     }
@@ -818,6 +761,7 @@ function handleTokenLogin_(loginToken) {
           standardThsDisziplin: row[6] || 'VK 1',
           standardRoKlasse: row[7] || 'Klasse 1',
           startTab: row[8] || 'termine',
+          hundeMeta: parseHundeMeta_(row[15]),
         },
       };
     }
@@ -827,7 +771,7 @@ function handleTokenLogin_(loginToken) {
 
 function saveUserSettings_(idToken, s, loginToken) {
   const sheet = getOrCreateSheet(SHEETS.BENUTZER, BENUTZER_HEADERS);
-  ensureBenutzerTokenHeader_(sheet);
+  ensureBenutzerExtraHeaders_(sheet);
   const values = sheet.getDataRange().getDisplayValues();
   const hundeStr = Array.isArray(s.hunde) ? s.hunde.join(', ') : String(s.hunde || 'Mein Hund');
 
@@ -856,6 +800,9 @@ function saveUserSettings_(idToken, s, loginToken) {
         s.standardRoKlasse || 'Klasse 1',
         s.startTab || 'termine',
       ]]);
+      if (s.hundeMeta) {
+        sheet.getRange(i + 1, 16).setValue(JSON.stringify(s.hundeMeta));
+      }
       return { updated: true };
     }
   }
