@@ -120,7 +120,11 @@ export function loadUsers(): UserAccount[] {
     const raw = localStorage.getItem(STORAGE_USERS_KEY);
     if (raw) {
       const parsed = JSON.parse(raw) as UserAccount[];
-      if (Array.isArray(parsed) && parsed.length > 0) return parsed;
+      if (Array.isArray(parsed) && parsed.length > 0) {
+        return parsed.map((u) =>
+          isMarcoAdminEmail(u.email) ? { ...u, role: 'admin' as UserRole } : u
+        );
+      }
     }
   } catch {
     // ignore

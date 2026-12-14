@@ -54,6 +54,7 @@ import {
   getGoogleIdToken,
   getQrLoginToken,
   getRoleLabel,
+  isMarcoAdminEmail,
   isSystemAdmin,
   isTempUser,
   loadUsers,
@@ -212,7 +213,7 @@ export default function App() {
           ? {
               ...u,
               name: serverUser.name || u.name,
-              role: serverUser.role,
+              role: isMarcoAdminEmail(u.email) ? 'admin' : serverUser.role,
               picture: serverUser.picture || u.picture,
               settings: serverUser.settings,
             }
