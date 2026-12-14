@@ -415,20 +415,28 @@ export function GastPortalView({
                     disziplinen: t.disziplinen,
                   });
                 }}
-                className="group flex flex-col items-start rounded-3xl bg-white p-5 text-left shadow-sm ring-1 ring-teal-200 transition hover:bg-teal-50/40 active:scale-[0.98]"
+                className="group flex flex-col justify-between rounded-3xl bg-gradient-to-br from-teal-700 to-emerald-800 p-5 text-left text-white shadow-md transition hover:shadow-lg active:scale-[0.98]"
               >
-                <div className="flex h-14 w-14 items-center justify-center rounded-2xl bg-teal-100 text-teal-800">
-                  <ThsIcon className="h-8 w-8" />
+                <div>
+                  <div className="flex items-center justify-between">
+                    <div className="flex h-14 w-14 items-center justify-center rounded-2xl bg-white/15 text-white ring-1 ring-white/25 backdrop-blur-sm">
+                      <ThsIcon className="h-8 w-8" />
+                    </div>
+                    <span className="rounded-full bg-white/15 px-2.5 py-1 text-[10px] font-extrabold uppercase tracking-wider text-teal-50 ring-1 ring-white/20">
+                      THS-Turnier
+                    </span>
+                  </div>
+                  <div className="mt-4 text-lg font-extrabold leading-snug text-white">
+                    {t.name || t.verein}
+                  </div>
+                  <div className="mt-1.5 flex items-center gap-1.5 text-xs font-semibold text-teal-100">
+                    <Calendar className="h-3.5 w-3.5" />
+                    {fmtDatum(t.datum)}
+                  </div>
                 </div>
-                <span className="mt-3 rounded-full bg-teal-50 px-2.5 py-0.5 text-[10px] font-bold uppercase tracking-wide text-teal-800">
-                  THS-Heimturnier
-                </span>
-                <div className="mt-1.5 text-base font-extrabold text-slate-900">
-                  {t.name || t.verein}
-                </div>
-                <div className="mt-1 flex items-center gap-1 text-xs font-semibold text-teal-700">
-                  <Calendar className="h-3.5 w-3.5" />
-                  {fmtDatum(t.datum)}
+                <div className="mt-4 inline-flex w-full items-center justify-between rounded-2xl bg-white/15 px-3.5 py-2 text-xs font-bold text-white transition group-hover:bg-white/25">
+                  <span>Jetzt für THS anmelden</span>
+                  <ChevronRight className="h-4 w-4 transition group-hover:translate-x-0.5" />
                 </div>
               </button>
             ))}
@@ -448,20 +456,28 @@ export function GastPortalView({
                     disziplinen: t.disziplinen,
                   });
                 }}
-                className="group flex flex-col items-start rounded-3xl bg-white p-5 text-left shadow-sm ring-1 ring-violet-200 transition hover:bg-violet-50/40 active:scale-[0.98]"
+                className="group flex flex-col justify-between rounded-3xl bg-gradient-to-br from-violet-700 to-purple-900 p-5 text-left text-white shadow-md transition hover:shadow-lg active:scale-[0.98]"
               >
-                <div className="flex h-14 w-14 items-center justify-center rounded-2xl bg-violet-100 text-violet-800">
-                  <RoIcon className="h-8 w-8" />
+                <div>
+                  <div className="flex items-center justify-between">
+                    <div className="flex h-14 w-14 items-center justify-center rounded-2xl bg-white/15 text-white ring-1 ring-white/25 backdrop-blur-sm">
+                      <RoIcon className="h-8 w-8" />
+                    </div>
+                    <span className="rounded-full bg-white/15 px-2.5 py-1 text-[10px] font-extrabold uppercase tracking-wider text-violet-50 ring-1 ring-white/20">
+                      RO-Turnier
+                    </span>
+                  </div>
+                  <div className="mt-4 text-lg font-extrabold leading-snug text-white">
+                    {t.name || t.verein}
+                  </div>
+                  <div className="mt-1.5 flex items-center gap-1.5 text-xs font-semibold text-violet-100">
+                    <Calendar className="h-3.5 w-3.5" />
+                    {fmtDatum(t.datum)}
+                  </div>
                 </div>
-                <span className="mt-3 rounded-full bg-violet-50 px-2.5 py-0.5 text-[10px] font-bold uppercase tracking-wide text-violet-800">
-                  Rally Obedience
-                </span>
-                <div className="mt-1.5 text-base font-extrabold text-slate-900">
-                  {t.name || t.verein}
-                </div>
-                <div className="mt-1 flex items-center gap-1 text-xs font-semibold text-violet-700">
-                  <Calendar className="h-3.5 w-3.5" />
-                  {fmtDatum(t.datum)}
+                <div className="mt-4 inline-flex w-full items-center justify-between rounded-2xl bg-white/15 px-3.5 py-2 text-xs font-bold text-white transition group-hover:bg-white/25">
+                  <span>Jetzt für RO anmelden</span>
+                  <ChevronRight className="h-4 w-4 transition group-hover:translate-x-0.5" />
                 </div>
               </button>
             ))}
