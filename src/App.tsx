@@ -194,10 +194,15 @@ export default function App() {
   }, [loadData]);
 
   function handleLogin(user: UserAccount) {
+    const isDevUser = user.authProvider !== 'google' && !user.id.startsWith('qr-');
+    const nextUrl = isDevUser ? '' : getSavedLiveApiUrl();
+    setApiUrl(nextUrl);
+    setApiUrlState(nextUrl);
     setActiveUserId(user.id);
     setActiveUserIdState(user.id);
     setActiveHund(user.settings.standardHund);
     setTab('termine');
+    void loadData();
   }
 
   function handleGoogleLogin(token: string, payload: GoogleJwtPayload) {

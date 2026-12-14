@@ -1,6 +1,6 @@
 import type { UserAccount, UserRole, UserSettings } from '../types';
 
-const STORAGE_USERS_KEY = 'hm_dev_users_v4';
+const STORAGE_USERS_KEY = 'hm_dev_users_v5';
 
 export const MARCO_ADMIN_EMAILS = [
   'marco.spuhler@hsv-lichtenfels.de',
@@ -72,7 +72,7 @@ export const DEFAULT_DEV_USERS: UserAccount[] = [
     id: 'user-kevin',
     name: 'Kevin',
     email: 'kevin@verein.example',
-    role: 'trainer',
+    role: 'admin',
     avatarColor: 'bg-amber-600',
     settings: {
       hunde: ['Amy', 'Fae'],
