@@ -34,6 +34,7 @@ function fmtShortDay(iso: string): string {
 
 export function WetterWidget() {
   const [weather, setWeather] = useState<WeatherData | null>(null);
+  const [expanded, setExpanded] = useState(false);
 
   useEffect(() => {
     let cancelled = false;
@@ -91,47 +92,48 @@ export function WetterWidget() {
   const glHeatWarning = weather.currentTemp >= 22 || (weather.days[0]?.max ?? 0) >= 24;
 
   return (
-    <div className="rounded-2xl bg-white p-3.5 shadow-sm ring-1 ring-slate-200/80">
+    <button
+      type="button"
+      onClick={() => setExpanded((v) => !v)}
+      className="w-full rounded-2xl bg-white px-3.5 py-2.5 text-left shadow-sm ring-1 ring-slate-200/80 transition hover:bg-slate-50/70"
+    >
       <div className="flex items-center justify-between gap-2">
-        <div className="flex items-center gap-2.5">
-          <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-sky-50 ring-1 ring-sky-100">
-            {weatherIcon(weather.currentCode, 'h-5 w-5')}
-          </div>
-          <div>
-            <div className="flex items-center gap-1.5 text-xs font-extrabold text-slate-900">
-              <span>Platzwetter Lichtenfels</span>
-              <span className="inline-flex items-center gap-0.5 rounded-full bg-slate-100 px-2 py-0.5 text-[11px] font-bold text-slate-700">
-                <Thermometer className="h-3 w-3 text-teal-700" />
-                {weather.currentTemp} °C
-              </span>
-            </div>
-            <div className="mt-0.5 flex items-center gap-2 text-[11px] text-slate-500">
-              <span className="inline-flex items-center gap-0.5">
-                <Wind className="h-3 w-3" /> {weather.currentWind} km/h
-              </span>
-              {glHeatWarning && (
-                <span className="font-semibold text-amber-700">
-                  ⚠️ Warm – Geländelauf / Wasser beachten!
-                </span>
-              )}
-            </div>
-          </div>
+        <div className="flex items-center gap-2 text-xs font-bold text-slate-800">
+          {weatherIcon(weather.currentCode, 'h-4 w-4')}
+          <span>Lichtenfels</span>
+          <span className="inline-flex items-center gap-0.5 rounded-full bg-slate-100 px-2 py-0.5 text-[11px] font-bold text-slate-700">
+            <Thermometer className="h-3 w-3 text-teal-700" />
+            {weather.currentTemp} °C
+          </span>
+          <span className="inline-flex items-center gap-0.5 text-[11px] font-medium text-slate-500">
+            <Wind className="h-3 w-3" /> {weather.currentWind} km/h
+          </span>
+          {glHeatWarning && (
+            <span className="rounded-full bg-amber-100 px-2 py-0.5 text-[10px] font-bold text-amber-800">
+              ⚠️ Warm
+            </span>
+          )}
         </div>
+        <span className="text-[11px] font-semibold text-slate-400">
+          {expanded ? '▲' : '3 Tage ▾'}
+        </span>
+      </div>
 
-        <div className="flex items-center gap-1.5">
+      {expanded && (
+        <div className="mt-2.5 grid grid-cols-3 gap-1.5 border-t border-slate-100 pt-2.5">
           {weather.days.map((d) => (
             <div
               key={d.date}
-              className="flex flex-col items-center rounded-xl bg-slate-50 px-2 py-1 text-[10px] ring-1 ring-slate-100"
+              className="flex items-center justify-between rounded-xl bg-slate-50 px-2.5 py-1.5 text-[11px] ring-1 ring-slate-100"
             >
-              <span className="font-bold text-slate-500">{fmtShortDay(d.date)}</span>
-              {weatherIcon(d.code, 'my-0.5 h-3.5 w-3.5')}
+              <span className="font-bold text-slate-600">{fmtShortDay(d.date)}</span>
+              {weatherIcon(d.code, 'h-3.5 w-3.5')}
               <span className="font-extrabold text-slate-800">{d.max}°</span>
-              <span className="text-[9px] text-sky-600">{d.rainProb}%</span>
+              <span className="text-[10px] text-sky-600">{d.rainProb}%</span>
             </div>
           ))}
         </div>
-      </div>
-    </div>
+      )}
+    </button>
   );
 }

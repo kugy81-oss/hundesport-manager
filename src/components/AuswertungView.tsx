@@ -198,6 +198,8 @@ export function AuswertungView({
     });
   }, [sportErgebnisse, query, hfFilter, hundFilter, disziplinFilter, jahrFilter]);
 
+  const [showFilters, setShowFilters] = useState(false);
+
   const personalBestIds = useMemo(() => {
     const bestByTeamDisz = new Map<string, { id: string; pts: number }>();
     sportErgebnisse.forEach((e) => {
@@ -567,14 +569,37 @@ export function AuswertungView({
         </div>
       )}
 
-      {/* Multi-Filter */}
+      {/* Multi-Filter (standardmäßig kompakt eingeklappt) */}
       <div className="space-y-2 rounded-2xl bg-white p-3 shadow-sm ring-1 ring-slate-200/80">
         {!canViewAllStats && (
           <div className="rounded-xl bg-slate-100 px-3 py-1.5 text-[11px] font-semibold text-slate-600">
             🔒 Ansicht eingeschränkt: Du siehst nur deine eigenen Ergebnisse ({currentUserName}).
           </div>
         )}
-        <div className="grid grid-cols-2 gap-2">
+        <button
+          type="button"
+          onClick={() => setShowFilters((v) => !v)}
+          className="flex w-full items-center justify-between text-xs font-bold text-slate-700"
+        >
+          <span>
+            🔍 Filter &amp; Suche
+            {(hfFilter !== 'Alle' ||
+              hundFilter !== 'Alle' ||
+              disziplinFilter !== 'Alle' ||
+              jahrFilter !== 'Alle' ||
+              query.trim() !== '') && (
+              <span className="ml-1.5 rounded-full bg-teal-100 px-2 py-0.5 text-[10px] font-extrabold text-teal-800">
+                Aktiv
+              </span>
+            )}
+          </span>
+          <span className="text-[11px] font-semibold text-slate-400">
+            {showFilters ? '▲ Einklappen' : '▾ Aufklappen'}
+          </span>
+        </button>
+        {showFilters && (
+          <div className="space-y-2 pt-1">
+            <div className="grid grid-cols-2 gap-2">
           {canViewAllStats && (
             <select
               aria-label="Hundeführer filtern"
@@ -661,6 +686,8 @@ export function AuswertungView({
             </button>
           )}
         </div>
+          </div>
+        )}
       </div>
 
       {/* Results List */}
