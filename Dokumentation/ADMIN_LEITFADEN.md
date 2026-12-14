@@ -22,8 +22,9 @@ Dieser Leitfaden richtet sich an **Super-Admin, Admins und Trainer** für die Ve
 
 ## 2. Mitglieder, QR-Codes & temporäre Zugänge
 
-- **Mitglieder anlegen & bearbeiten:** Name, Hunde, E-Mail (optional) und Rolle verwalten.
-- **QR-Login erzeugen:** Für Mitglieder ohne Google-Konto einen persönlichen **QR-Code** oder Login-Link erstellen (jederzeit per **„↻ Neuer Code“** erneuerbar).
+- **Mitglieder anlegen & bearbeiten:** Name, Hunde, E-Mail (optional), Rolle und **Mehrfach-Titel** (`Vorstand`, `Trainer`, `Mitglied`, `Gast`) verwalten.
+- **QR-Login & Versand:** Für Mitglieder ohne Google-Konto einen persönlichen **QR-Code** oder Login-Link erstellen und direkt per **„📧 Zugang senden“** mailen.
+- **Strikte Trennung:** Dev-Konten laufen ausschließlich im Demo-Modus; echte Google-/QR-Logins nutzen immer das Live-Vereins-Sheet. Unbefugte sehen auf `/admin/` keinen Inhalt.
 - **Temporäre Zugänge:** Befristete Gast- oder Probe-Zugänge anlegen, ohne dauerhafte Mitglieder zu vermischen.
 
 ---
@@ -63,13 +64,14 @@ Dieser Leitfaden richtet sich an **Super-Admin, Admins und Trainer** für die Ve
 - **Preisliste pflegen:** Artikel (Standard: **Bier**, **Limo**, **Wasser**) mit Preis & Kategorie anlegen/löschen (`Kasse_Artikel`).
 - **Abrechnung:** Offene Beträge pro Mitglied einsehen und nach Zahlungseingang per **„✓ Bezahlt“** abhaken.
 - **IBAN / PayPal & Monats-Mail:** Zahlungsinfos hinterlegen und auf Wunsch die **Monats-Automatik** (1. des Monats, 09:00 Uhr) aktivieren – jedes Mitglied mit offenem Betrag erhält automatisch eine Einzelaufstellung per E-Mail.
-- **Trainingskarten (10er-Karten):** Guthaben/Stempel für Trainingskarten digital verwalten.
+- **Trainingskarten (5er-/10er-Karten):** Guthaben/Stempel digital verwalten – und im Training direkt per **1-Klick (-1 Einheit)** von der Karte der zugesagten Teilnehmer abbuchen.
 
 ---
 
-## 7. Gastportal (`/gast/`) für Heimturniere
+## 7. Gastportal (`/gast/`) & THS-Einheiten-Rechner
 
-- Externe Starter können sich über `/gast/` direkt für eure **Heimturniere** anmelden, Vereinsdaten angeben, per **Edit-QR** ihre Meldung später noch anpassen oder als Verein mehrere Starter per **CSV-Bulk** melden.
+- Externe Starter können sich über `/gast/` (mit farbigen Auswahl-Kacheln für **THS**, **RO** und **Seminare**) direkt für eure **Heimturniere** anmelden, per **Edit-QR / Bearbeiten-Button** ihre Meldung anpassen oder als Verein mehrere Starter per **CSV-Bulk** melden.
+- Im Admin-Tab **Meldungen** zeigt der **🧮 THS-Einheiten-Rechner** automatisch die Auslastung pro Leistungsrichter (`max. 60 Einheiten / Tag`).
 
 ---
 

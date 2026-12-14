@@ -24,7 +24,7 @@ Willkommen im **Hundesport Manager**! Mit der App hast du alle **Trainings, Turn
 ## 3. Profil, Hunde & Voreinstellungen (`⚙️`)
 
 Tippe oben rechts auf das **Zahnrad (⚙️)**:
-- **Name & Meine Hunde:** Trage deinen Namen und alle deine Hunde ein. Markiere deinen **Standard-Hund (★)**.
+- **Name & Meine Hunde:** Trage deinen Namen und alle deine Hunde ein. Markiere deinen **Standard-Hund (★)**. Optional kannst du pro Hund auch **Tollwut-Ablaufdatum**, **Chip-Nr.** und **LU-Nr.** hinterlegen – 30 Tage vor Ablauf erscheint automatisch eine **💉 Impfpass-Erinnerung** auf der Startseite.
 - **Voreinstellungen:** Wähle deine Standard-Sportart (*Alle*, *THS*, *RO*), Standard-Disziplin und RO-Klasse.
 - **Schnellwechsel:** Tippe oben links auf `Name & Hund ▾`, um vor einer Meldung oder Eingabe blitzschnell den Hund zu wechseln.
 
@@ -32,7 +32,7 @@ Tippe oben rechts auf das **Zahnrad (⚙️)**:
 
 ## 4. Termine, Meldungen & Verein (`Termine`)
 
-- **Schwarzes Brett:** Wichtige Vereinsinfos (z. B. Platzsperrung, Wetterhinweise) stehen direkt ganz oben.
+- **Schwarzes Brett & Platzwetter:** Wichtige Vereinsinfos (z. B. Platzsperrung) sowie die **3-Tage-Wettervorschau für Lichtenfels** (inkl. Hitze-Hinweis für Geländelauf) stehen direkt ganz oben.
 - **Trainings zu-/absagen:** Tippe auf **✓ Bin dabei**, **? Unsicher** oder **✗ Absagen** – du siehst sofort, wer noch dabei ist.
 - **Urlaub / Abwesenheit:** Trage längere Abwesenheiten ein, damit Trainer direkt Bescheid wissen.
 - **Für Turniere melden:**

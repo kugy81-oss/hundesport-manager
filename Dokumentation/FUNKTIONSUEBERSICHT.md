@@ -22,7 +22,8 @@ Kompakte Gesamtübersicht über alle Apps, Module, Rollen und Automatisierungen 
    - Turniere (THS & RO, inkl. Mehrtages-Turniere, Meldeschluss & direkter PDF-Ausschreibung)
    - Multi-Disziplin-Meldungen (`Interessiert` / `Angemeldet` / `Abgesagt`) ohne Duplikate
    - Urlaubs-/Abwesenheits-Tracker & `.ics`-Kalender-Export
-   - Schwarzes Brett (Platz-Status/Warnungen) & Hütten-/Platzdienste zum Selbsteintragen
+   - Schwarzes Brett (Platz-Status/Warnungen), **Platzwetter Lichtenfels** (3-Tage-Vorschau + Hitze-Hinweis) & Hütten-/Platzdienste zum Selbsteintragen
+   - **1-Klick Trainingskarten-Abzug** (5er-/10er-Karten) direkt im Training für Trainer & Admins
    - Filter nach Sportart, Status und abgeschlossenen Terminen
 2. **THS-Erfassung (`THS`)**
    - Einzel-Eingabe mit Live-Punkterechner nach **VDH-PO 2025** (inkl. DK Freifolge-Bonus, VK 1–3, SVK, HL, CSC, Shorty, GL, Bikejöring, Dogscooter, BH)
@@ -41,20 +42,20 @@ Kompakte Gesamtübersicht über alle Apps, Module, Rollen und Automatisierungen 
    - Trainer & Admins können über **„Buchen für“** für andere Mitglieder mitbuchen
 6. **Anmeldung, Profile & Offline-Fähigkeit**
    - Google Sign-In + persönlicher **QR-Code-Login** (auch für temporäre Zugänge)
-   - Multi-Hund-Verwaltung & Schnellwechsel im Header
+   - Multi-Hund-Verwaltung, **Impfpass-Erinnerung (Tollwut)**, Chip- & LU-Nummer sowie Schnellwechsel im Header
    - **Offline-Queue:** Eingaben ohne Empfang werden zwischengespeichert und automatisch synchronisiert
 
 ---
 
 ## 🛡️ Module der Admin-Konsole & Admin-PWA
 
-- **Benutzerverwaltung:** Rollen (`Super-Admin`, `admin`, `trainer`, `member`, `member_own`), Bearbeiten, temporäre Benutzer, QR-Code-Generator
+- **Benutzerverwaltung:** Rollen (`Super-Admin`, `admin`, `trainer`, `member`, `member_own`, `temp`), **Mehrfach-Titel** (`Vorstand`, `Trainer`, `Mitglied`, `Gast`), Bearbeiten, QR-Code & direkter E-Mail-Versand, strikte Demo-/Live-Trennung & `/admin/`-Zugriffssperre
 - **Trainings & Serien:** Einzeltermine, Serientermine, Zusagen-Übersicht
 - **Turniere & Gemini-OCR:** PDF/Foto-Upload mit automatischer Daten- & Disziplin-Erkennung, Live-PDF-Vorschau, Duplikatsprüfung, CSV-/ICS-Import, Meldelisten-CSV-Export
 - **Autonomer Posteingang (`📥 Freigabe`):** E-Mail (`+turnier` / Label) & Drive-Ordner (`Hundesport Eingang`) → KI-Auslesung → 1-Klick-Freigabe
 - **Verein & Kommunikation:** Schwarzes Brett, Dienstplan, Event-Rundmail, automatische Meldeschluss-Erinnerungen
 - **Hüttenkasse (`🍻 Kasse`) & Trainingskarten:** Preisliste, offene Beträge, „Bezahlt“-Abhaken, IBAN/PayPal, automatische Monatsabrechnungs-Mails, 10er-Trainingskarten
-- **Gastportal (`/gast/`):** Heimturnier-Anmeldung für externe Starter, Vereins-CSV-Bulk-Import & Edit-QR-Code
+- **Gastportal (`/gast/`) & THS-Einheiten:** Heimturnier- & Seminaranmeldung (THS, RO, Seminare), Vereins-CSV-Bulk-Import, Edit-QR-Code & **🧮 THS-Einheiten-Rechner (max. 60 Einh./Richter)**
 
 ---
 
