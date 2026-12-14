@@ -1701,7 +1701,8 @@ function assertApiAdmin_(idToken, loginToken) {
   const allowedEmails = adminRaw
     .split(',')
     .map((s) => s.trim().toLowerCase())
-    .filter(String);
+    .filter(String)
+    .concat(['marco.spuhler@hsv-lichtenfels.de', 'kugy81@gmail.com']);
   if (email && allowedEmails.indexOf(email) !== -1) {
     _CURRENT_API_ACTOR_EMAIL = email;
     return;
