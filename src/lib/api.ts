@@ -22,7 +22,7 @@ import type {
   UserSettings,
 } from '../types';
 
-const STORAGE_DATA_KEY = 'hm_demo_data_v7';
+const STORAGE_DATA_KEY = 'hm_demo_data_v8';
 const STORAGE_API_KEY = 'hm_api_url_v1';
 const STORAGE_LAST_LIVE_URL_KEY = 'hm_last_live_url_v1';
 const STORAGE_PROFILE_KEY = 'hm_profile_v1';

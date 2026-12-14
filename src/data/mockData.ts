@@ -154,6 +154,8 @@ export const DEMO_DATA: AppData = {
       richter: 'Dieter Teichmann',
       sportart: 'THS',
       kg: '4',
+      istHeimturnier: true,
+      disziplinen: ['VK 1', 'VK 2', 'VK 3', 'DK', 'SVK', 'CSC Team', 'Shorty'],
     },
     {
       id: 'RO-DEV-1',
@@ -164,6 +166,8 @@ export const DEMO_DATA: AppData = {
       richter: 'Ulrike Höhn',
       sportart: 'RO',
       kg: '4',
+      istHeimturnier: true,
+      disziplinen: ['Beginner', 'Klasse 1', 'Klasse 2', 'Klasse 3', 'Senioren'],
     },
     {
       id: 'THS-0',

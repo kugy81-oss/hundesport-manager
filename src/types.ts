@@ -86,6 +86,7 @@ export interface Turnier {
   sportart: 'THS' | 'RO';
   kg?: string;
   abgesagt?: boolean;
+  istHeimturnier?: boolean;
   ausschreibungUrl?: string;
   disziplinen?: string[];
 }

@@ -232,6 +232,9 @@ function adminGetOverview() {
     kasseBuchungen: readKasseBuchungen_(),
     kasseZahlungInfo: PropertiesService.getScriptProperties().getProperty('KASSE_ZAHLUNG_INFO') || '',
     kasseTriggerActive: isKasseTriggerActive_(),
+    trainingskarten: readSheetObjects('Trainingskarten'),
+    kursKatalog: readKursKatalog_(),
+    gastMeldungen: readSheetObjects('Gast_Meldungen'),
   };
 }
 
@@ -1492,4 +1495,36 @@ function adminToggleKasseTrigger(enable) {
     ScriptApp.newTrigger('sendKasseMonthlyBilling').timeBased().onMonthDay(1).atHour(9).create();
   }
   return adminGetOverview();
+}
+
+
+// ---------- Admin: Trainingskarten & Gastmeldungen (inkl. CSV-Massenimport) ----------
+
+function adminAssignTrainingskarte(p) {
+  assertAdmin_();
+  assignTrainingskarte_(p);
+  return adminGetOverview();
+}
+
+function adminDeductTrainingskarte(p) {
+  assertAdmin_();
+  const res = deductTrainingskarte_(p);
+  return Object.assign({}, res, { overview: adminGetOverview() });
+}
+
+function adminUpdateGastStatus(regId, status) {
+  assertAdmin_();
+  updateGastStatus_({ registrationId: regId, status: status });
+  return adminGetOverview();
+}
+
+function adminImportGastMeldungen(items) {
+  assertAdmin_();
+  let created = 0;
+  (items || []).forEach((it) => {
+    if (!it.handlerName || !it.dogName) return;
+    submitGastMeldung_(it);
+    created++;
+  });
+  return { created: created, overview: adminGetOverview() };
 }

@@ -25,6 +25,13 @@
     nav.tabs button { border: 0; background: transparent; padding: 7px 14px; border-radius: 9px;
       font-weight: 600; color: var(--slate-600); cursor: pointer; font-size: 13px; }
     nav.tabs button.active { background: #fff; color: var(--teal-800); box-shadow: 0 1px 2px rgba(0,0,0,.08); }
+    .subtabs { background: #fff; border-bottom: 1px solid var(--slate-200); padding: 8px 20px; display: none; gap: 6px; flex-wrap: wrap; }
+    .subtabs.show { display: flex; }
+    .subtabs button { border: 1px solid var(--slate-200); background: var(--slate-50); padding: 5px 12px; border-radius: 999px; font-weight: 600; color: var(--slate-600); cursor: pointer; font-size: 12px; }
+    .subtabs button.active { background: var(--teal); color: #fff; border-color: var(--teal); }
+    .kpi-card { cursor: pointer; transition: transform .12s, border-color .12s, box-shadow .12s; text-align: left; }
+    .kpi-card:hover { border-color: var(--teal); box-shadow: 0 4px 12px rgba(15,118,110,.08); transform: translateY(-1px); }
+    .kpi-card .hint-go { font-size: 11px; color: var(--teal); font-weight: 600; margin-top: 6px; }
     main { max-width: 1200px; margin: 0 auto; padding: 20px; }
     .panel { display: none; } .panel.active { display: block; }
     .grid { display: grid; gap: 16px; }
@@ -106,17 +113,16 @@
       <div class="sub" id="userInfo">Lade…</div>
     </div>
     <nav class="tabs" id="tabs">
-      <button data-tab="overview" class="active">Übersicht</button>
-      <button data-tab="trainings">Trainings</button>
-      <button data-tab="turniere">Turniere & Meldungen</button>
-      <button data-tab="import">Import</button>
-      <button data-tab="freigabe" id="tabBtnFreigabe">📥 Freigabe</button>
-      <button data-tab="verein">📢 Verein &amp; Dienste</button>
-      <button data-tab="kasse">🍻 Kasse</button>
-      <button data-tab="users">Mitglieder &amp; QR</button>
+      <button data-main="overview" class="active">📊 Dashboard</button>
+      <button data-main="termine" id="tabBtnTermine">📅 Termine &amp; Import</button>
+      <button data-main="anmeldungen" id="tabBtnAnmeldungen">📋 Anmeldungen</button>
+      <button data-main="karten" id="tabBtnKarten">🎟️ Trainingskarten</button>
+      <button data-main="verein">📢 Verein &amp; Kasse</button>
+      <button data-main="users">👥 Mitglieder &amp; QR</button>
     </nav>
     <button class="btn sec sm" data-action="reload">↻ Aktualisieren</button>
   </header>
+  <div id="subtabs" class="subtabs"></div>
 
   <main>
     <!-- ÜBERSICHT -->
@@ -441,6 +447,65 @@
       </div>
     </section>
 
+    <!-- TRAININGSKARTEN -->
+    <section class="panel" id="panel-karten">
+      <div class="grid two">
+        <div class="card">
+          <h2>🎟️ Neue Trainingskarte zuweisen</h2>
+          <p class="hint">5er- oder 10er-Guthabenkarte ohne Ablaufdatum. Abbuchung erfolgt über den Kurs-Katalog.</p>
+          <div class="row2">
+            <label>Mitglied<input type="text" id="tkMember" placeholder="z. B. Daniela"></label>
+            <label>Kartentyp
+              <select id="tkType">
+                <option value="10er-Karte">10er-Karte</option>
+                <option value="5er-Karte">5er-Karte</option>
+              </select>
+            </label>
+          </div>
+          <button class="btn full" data-action="tk-assign">Neue Karte zuweisen</button>
+          <label style="margin-top:14px;">Aktiver Kurstyp für Abbuchung
+            <select id="tkCourse"></select>
+          </label>
+        </div>
+        <div class="card">
+          <h2>Aktive Trainingskarten</h2>
+          <div id="tkList"></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- GASTMELDUNGEN (Turniere & Seminare) -->
+    <section class="panel" id="panel-gastmeldungen">
+      <div class="card">
+        <div class="toolbar">
+          <h2 style="margin:0">📋 Wartende &amp; bestätigte Anmeldungen (Turniere / Seminare)</h2>
+          <div class="left">
+            <select id="gmFilterStatus">
+              <option value="">Alle Stati</option>
+              <option value="wartend">wartend</option>
+              <option value="bestätigt">bestätigt</option>
+              <option value="eingecheckt">eingecheckt</option>
+              <option value="abgelehnt">abgelehnt</option>
+            </select>
+            <button class="btn sec sm" data-action="gm-export">📥 CSV-Export</button>
+          </div>
+        </div>
+
+        <div style="background:var(--slate-50); border:1px solid var(--slate-200); border-radius:12px; padding:10px; margin-bottom:12px;">
+          <div style="font-size:12px; font-weight:700; margin-bottom:6px;">📊 CSV-Massenimport (Gastvereine)</div>
+          <div class="row2">
+            <label style="margin-bottom:6px;">Veranstaltung<input type="text" id="gmImpEvent" placeholder="z. B. Frühjahrs-THS Turnier"></label>
+            <label style="margin-bottom:6px;">Datum<input type="date" id="gmImpDate"></label>
+          </div>
+          <label style="margin-bottom:6px;">CSV-Datei (<code>Hundefuehrer;Verein;Email;Hund;Chipnummer;Disziplinen</code>)
+            <input type="file" id="gmImpFile" accept=".csv,.txt">
+          </label>
+        </div>
+
+        <div id="gmList"></div>
+      </div>
+    </section>
+
     <!-- MITGLIEDER & QR -->
     <section class="panel" id="panel-users">
       <div class="grid two">
@@ -583,14 +648,25 @@
         .sort((a, b) => (a.datum + a.uhrzeit).localeCompare(b.datum + b.uhrzeit));
       const upcomingTu = d.turniere.filter((t) => t.datum >= today && !t.abgesagt)
         .sort((a, b) => a.datum.localeCompare(b.datum));
-      const offeneMeldungen = d.meldungen.filter((m) => m.datum >= today && m.status === 'Interessiert');
+      const offeneFreigaben = (d.vorschlaege || []).length;
+      const wartendeGaeste = (d.gastMeldungen || []).filter((g) => g.status === 'wartend').length;
+      const lowCards = (d.trainingskarten || []).filter((k) => (Number(String(k.remaining_units || '0').replace(',', '.')) || 0) <= 1).length;
+      const offeneKasse = (d.kasseBuchungen || []).filter((b) => !b.bezahlt).length;
 
       $('#kpis').innerHTML = [
-        ['Trainings (14 Tage)', upcomingTr.filter((t) => t.datum <= in14).length],
-        ['Kommende Turniere', upcomingTu.length],
-        ['Aktive Meldungen', d.meldungen.filter((m) => m.datum >= today && m.status !== 'Abgesagt').length],
-        ['Offen (Interessiert)', offeneMeldungen.length],
-      ].map(([l, v]) => `<div class="card"><div class="lbl">${l}</div><div class="val">${v}</div></div>`).join('');
+        ['📥 Import-Freigaben', offeneFreigaben, 'termine', 'freigabe', 'Zur Freigabe →'],
+        ['⏳ Wartende Anmeldungen (Turniere / Seminare)', wartendeGaeste, 'anmeldungen', 'gastmeldungen', 'Zu den Anmeldungen →'],
+        ['🎟️ Karten mit Rest ≤ 1', lowCards, 'karten', 'karten', 'Zu Trainingskarten →'],
+        ['📅 Trainings (14 Tage)', upcomingTr.filter((t) => t.datum <= in14).length, 'termine', 'trainings', 'Zu Trainings →'],
+        ['🏆 Kommende Turniere', upcomingTu.length, 'termine', 'turniere', 'Zu Turnieren →'],
+        ['🍻 Offene Kassen-Posten', offeneKasse, 'verein', 'kasse', 'Zur Kasse →'],
+      ].map(([l, v, m, p, go]) =>
+        `<div class="card kpi-card" data-jump-main="${m}" data-jump-panel="${p}">
+          <div class="lbl">${l}</div>
+          <div class="val" style="color:${v > 0 && (p === 'freigabe' || p === 'gastmeldungen' || p === 'karten') ? 'var(--rose)' : 'var(--slate-900)'}">${v}</div>
+          <div class="hint-go">${go}</div>
+        </div>`
+      ).join('');
 
       $('#ovTrainings').innerHTML = upcomingTr.slice(0, 6).map((t) => {
         const z = zusagenFor(t);
@@ -864,6 +940,49 @@
       `).join('') || '<div class="empty">Noch keine Artikel in der Preisliste.</div>';
     }
 
+    function renderKartenUndGaeste() {
+      const katalog = (state.data && state.data.kursKatalog) || [];
+      const cSel = $('#tkCourse');
+      if (cSel && cSel.options.length === 0 && katalog.length) {
+        cSel.innerHTML = katalog.map((c) =>
+          `<option value="${esc(c.course_name)}" data-cost="${esc(c.unit_cost)}">${esc(c.course_name)} (−${esc(c.unit_cost)})</option>`
+        ).join('');
+      }
+      const karten = (state.data && state.data.trainingskarten) || [];
+      $('#tkList').innerHTML = karten.map((k) => {
+        const rem = Number(String(k.remaining_units || '0').replace(',', '.')) || 0;
+        return `<div class="list-item">
+          <div class="li-head">
+            <div>
+              <div class="li-title">${esc(k.member_name || k.member_id)} <span class="badge b-grey">${esc(k.card_type)}</span></div>
+              <div class="li-meta">Rest: <strong style="color:${rem <= 1 ? 'var(--rose)' : 'var(--teal)'}">${rem} / ${esc(k.initial_units)}</strong></div>
+            </div>
+            <button class="btn sm" data-action="tk-deduct" data-id="${esc(k.card_id)}" data-member="${esc(k.member_name || k.member_id)}" ${rem <= 0 ? 'disabled' : ''}>− Abbuchen</button>
+          </div>
+        </div>`;
+      }).join('') || '<div class="empty">Noch keine Trainingskarten.</div>';
+
+      const stFilter = $('#gmFilterStatus') ? $('#gmFilterStatus').value : '';
+      const gm = ((state.data && state.data.gastMeldungen) || []).filter((g) => !stFilter || g.status === stFilter);
+      $('#gmList').innerHTML = gm.map((g) => `
+        <div class="list-item">
+          <div class="li-head">
+            <div>
+              <div class="li-title">${esc(g.handler_name)} &amp; ${esc(g.dog_name)}
+                <span class="badge ${g.status === 'eingecheckt' ? 'b-ok' : g.status === 'bestätigt' ? 'b-alle' : g.status === 'abgelehnt' ? 'b-no' : 'b-maybe'}">${esc(g.status)}</span>
+              </div>
+              <div class="li-meta">${esc(g.event_date)} · ${esc(g.event_title)} (${esc(g.disziplinen)}) · ${esc(g.club_name || '')} · Chip: ${esc(g.chip_number)}</div>
+            </div>
+            <div class="li-actions">
+              ${g.status === 'wartend' ? `<button class="btn sm" data-action="gm-st" data-id="${esc(g.registration_id)}" data-st="bestätigt">✓ Bestätigen</button>` : ''}
+              ${g.status !== 'eingecheckt' && g.status !== 'abgelehnt' ? `<button class="btn sec sm" data-action="gm-st" data-id="${esc(g.registration_id)}" data-st="eingecheckt">✓✓ Check-in</button>` : ''}
+              ${g.status !== 'abgelehnt' ? `<button class="btn danger sm" data-action="gm-st" data-id="${esc(g.registration_id)}" data-st="abgelehnt">✗</button>` : ''}
+            </div>
+          </div>
+        </div>
+      `).join('') || '<div class="empty">Keine Gastmeldungen vorhanden.</div>';
+    }
+
     function renderUsers() {
       const list = (state.data && state.data.benutzer) || [];
       $('#usList').innerHTML = list.map((u) => {
@@ -908,6 +1027,7 @@
       renderFreigabe();
       renderVerein();
       renderKasse();
+      renderKartenUndGaeste();
       renderUsers();
     }
 
@@ -1351,17 +1471,52 @@
       }
     }
 
+    const NAV_CONFIG = {
+      overview: [{ panel: 'overview', label: 'Dashboard' }],
+      termine: [
+        { panel: 'trainings', label: '📅 Trainings' },
+        { panel: 'turniere', label: '🏆 Turniere' },
+        { panel: 'import', label: '📤 Import (CSV / ICS / PDF)' },
+        { panel: 'freigabe', label: '📥 Freigabe (Drive & Mail)' },
+      ],
+      anmeldungen: [
+        { panel: 'gastmeldungen', label: '🌐 Wartende Anmeldungen (Turniere / Seminare)' },
+        { panel: 'turniere', label: '📋 Vereins-Meldelisten' },
+      ],
+      karten: [{ panel: 'karten', label: 'Trainingskarten' }],
+      verein: [
+        { panel: 'verein', label: '📢 Schwarzes Brett & Dienste' },
+        { panel: 'kasse', label: '🍻 Vereinskasse' },
+      ],
+      users: [{ panel: 'users', label: 'Mitglieder & QR' }],
+    };
+
+    function switchNav(mainKey, targetPanel) {
+      const subs = NAV_CONFIG[mainKey] || NAV_CONFIG.overview;
+      const panel = targetPanel || subs[0].panel;
+      state.tab = panel;
+      $$('#tabs button').forEach((b) => b.classList.toggle('active', b.dataset.main === mainKey));
+      const subBar = $('#subtabs');
+      if (subs.length > 1) {
+        subBar.className = 'subtabs show';
+        subBar.innerHTML = subs.map((s) =>
+          `<button type="button" data-sub-main="${mainKey}" data-sub-panel="${s.panel}" class="${s.panel === panel ? 'active' : ''}">${s.label}</button>`
+        ).join('');
+      } else {
+        subBar.className = 'subtabs';
+        subBar.innerHTML = '';
+      }
+      $$('.panel').forEach((p) => p.classList.toggle('active', p.id === 'panel-' + panel));
+    }
+
     // ================= Events =================
     document.addEventListener('click', async (e) => {
-      const el = e.target.closest('[data-action], [data-tab], [data-mode]');
+      const el = e.target.closest('[data-action], [data-main], [data-sub-panel], [data-jump-main], [data-mode]');
       if (!el) return;
 
-      if (el.dataset.tab) {
-        state.tab = el.dataset.tab;
-        $$('#tabs button').forEach((b) => b.classList.toggle('active', b === el));
-        $$('.panel').forEach((p) => p.classList.toggle('active', p.id === 'panel-' + state.tab));
-        return;
-      }
+      if (el.dataset.main) return switchNav(el.dataset.main);
+      if (el.dataset.subPanel) return switchNav(el.dataset.subMain, el.dataset.subPanel);
+      if (el.dataset.jumpMain) return switchNav(el.dataset.jumpMain, el.dataset.jumpPanel);
       if (el.dataset.mode && !el.dataset.action) return setTfMode(el.dataset.mode);
 
       const a = el.dataset.action;
@@ -1522,6 +1677,34 @@
         return;
       }
       if (a === 'di-del') return act('adminDeleteDienst', [Number(el.dataset.row)], 'Dienst gelöscht.');
+      if (a === 'tk-assign') {
+        const memberName = $('#tkMember').value.trim();
+        if (!memberName) return toast('Bitte Mitglied angeben.', 'error');
+        const res = await act('adminAssignTrainingskarte', [{ memberName, cardType: $('#tkType').value }], 'Trainingskarte zugewiesen!');
+        if (res) $('#tkMember').value = '';
+        return;
+      }
+      if (a === 'tk-deduct') {
+        const opt = $('#tkCourse').selectedOptions[0];
+        const courseName = opt ? opt.value : 'Standard-Training';
+        const unitCost = opt ? Number(opt.dataset.cost || '1') : 1;
+        return act('adminDeductTrainingskarte', [{ cardId: el.dataset.id, memberName: el.dataset.member, courseName, unitCost }],
+          (r) => r.lowBalance ? 'Abgebucht! Hinweis: Restguthaben ≤ 1 Einheit.' : 'Einheit abgebucht!');
+      }
+      if (a === 'gm-st') {
+        return act('adminUpdateGastStatus', [el.dataset.id, el.dataset.st], 'Gast-Status aktualisiert.');
+      }
+      if (a === 'gm-export') {
+        const stFilter = $('#gmFilterStatus').value;
+        const rows = ((state.data && state.data.gastMeldungen) || []).filter((g) => !stFilter || g.status === stFilter);
+        const head = ['Anmelde-ID','Typ','Veranstaltung','Datum','Hundeführer','Verein','E-Mail','Hund','Chipnummer','Disziplinen','Status'];
+        const csv = '\uFEFF' + [head.join(';'), ...rows.map((g) => [g.registration_id,g.event_type,g.event_title,g.event_date,g.handler_name,g.club_name,g.email,g.dog_name,g.chip_number,g.disziplinen,g.status].map((v) => '"' + String(v || '').replace(/"/g, '""') + '"').join(';'))].join('\n');
+        const aEl = document.createElement('a');
+        aEl.href = URL.createObjectURL(new Blob([csv], { type: 'text/csv;charset=utf-8;' }));
+        aEl.download = 'gastmeldungen.csv';
+        aEl.click();
+        return;
+      }
       if (a === 'kasse-mail') {
         return act('adminRunKasseBilling', [], (r) => `${r.sent || 0} Abrechnungs-Mail(s) gesendet` + (r.skippedNoEmail ? ` (${r.skippedNoEmail} ohne E-Mail)` : '') + '.');
       }
@@ -1557,6 +1740,33 @@
       if (a === 'im-typ') { state.preview[+el.dataset.i].typ = el.value; markDuplicates(); return renderPreview(); }
       if (['trShowPast', 'trFilterSport'].includes(el.id)) return renderTrainings();
       if (['tuShowPast', 'tuFilterSport', 'tuOnlyMeldungen'].includes(el.id)) return renderTurniere();
+      if (el.id === 'gmFilterStatus') return renderKartenUndGaeste();
+      if (el.id === 'gmImpFile' && el.files[0]) {
+        const reader = new FileReader();
+        reader.onload = () => {
+          const lines = String(reader.result || '').replace(/\r/g, '').split('\n').map((l) => l.trim()).filter(Boolean);
+          if (lines.length < 2) return toast('CSV leer.', 'error');
+          const delim = lines[0].includes(';') ? ';' : ',';
+          const items = lines.slice(1).map((l) => {
+            const c = l.split(delim).map((s) => s.replace(/^"|"$/g, '').trim());
+            return {
+              eventType: 'THS-Turnier',
+              eventTitle: $('#gmImpEvent').value.trim() || 'Heimturnier',
+              eventDate: $('#gmImpDate').value || '',
+              handlerName: c[0] || '',
+              clubName: c[1] || '',
+              email: c[2] || '',
+              dogName: c[3] || '',
+              chipNumber: c[4] || '',
+              disziplinen: c[5] || '',
+            };
+          }).filter((x) => x.handlerName && x.dogName);
+          if (!items.length) return toast('Keine Starter in CSV erkannt.', 'error');
+          if (!confirm(items.length + ' Gastmeldungen importieren?')) return;
+          act('adminImportGastMeldungen', [items], (r) => `${r.created} Gastmeldungen importiert!`);
+        };
+        reader.readAsText(el.files[0], 'utf-8');
+      }
       if (el.id === 'tuSportart') return renderTurnierDisziplinen([]);
       if (el.id === 'tuFile' && el.files[0]) return handleAusschreibungUpload(el.files[0]);
       if (el.id === 'imFile' && el.files[0]) {

@@ -117,7 +117,14 @@ export default function App() {
   const [showKartenModal, setShowKartenModal] = useState(false);
   const isDirectGuestUrl = useMemo(() => {
     const p = new URLSearchParams(window.location.search);
-    return p.get('gast') === '1' || p.get('guest') === '1';
+    const path = window.location.pathname.toLowerCase();
+    return (
+      p.get('gast') === '1' ||
+      p.get('guest') === '1' ||
+      Boolean(p.get('edit')) ||
+      path.endsWith('/gast') ||
+      path.endsWith('/gast/')
+    );
   }, []);
   const [guestMode, setGuestMode] = useState<boolean>(isDirectGuestUrl);
 

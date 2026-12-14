@@ -1,16 +1,20 @@
 import { useEffect, useMemo, useState } from 'react';
 import {
   ArrowLeft,
+  Calendar,
   CheckCircle2,
+  ChevronRight,
   Copy,
   Download,
   FileSpreadsheet,
   Globe,
+  GraduationCap,
   HelpCircle,
   Send,
   Upload,
 } from 'lucide-react';
 import { RO_KLASSEN, THS_DISZIPLINEN } from '../data/mockData';
+import { RoIcon, ThsIcon } from './SportIcons';
 import type { GastEventType, GastMeldung, SeminarEvent, Turnier } from '../types';
 
 interface GastPortalViewProps {
@@ -29,6 +33,16 @@ interface GastPortalViewProps {
   onBackToLogin?: () => void;
 }
 
+interface SelectedEvent {
+  type: GastEventType;
+  key: string;
+  title: string;
+  date: string;
+  meta: string;
+  disziplinen?: string[];
+  full?: boolean;
+}
+
 interface CsvBulkRow {
   handlerName: string;
   clubName: string;
@@ -36,6 +50,11 @@ interface CsvBulkRow {
   dogName: string;
   chipNumber: string;
   disziplinen: string;
+}
+
+function fmtDatum(iso: string): string {
+  const m = iso.match(/^(\d{4})-(\d{2})-(\d{2})$/);
+  return m ? `${m[3]}.${m[2]}.${m[1]}` : iso;
 }
 
 function downloadBulkTemplate() {
@@ -63,17 +82,20 @@ function parseBulkCsv(text: string): CsvBulkRow[] {
     .filter(Boolean);
   if (lines.length < 2) return [];
   const delim = lines[0].includes(';') ? ';' : lines[0].includes('\t') ? '\t' : ',';
-  return lines.slice(1).map((line) => {
-    const cols = line.split(delim).map((c) => c.replace(/^"|"$/g, '').trim());
-    return {
-      handlerName: cols[0] || '',
-      clubName: cols[1] || '',
-      email: cols[2] || '',
-      dogName: cols[3] || '',
-      chipNumber: cols[4] || '',
-      disziplinen: cols[5] || '',
-    };
-  }).filter((r) => r.handlerName && r.dogName);
+  return lines
+    .slice(1)
+    .map((line) => {
+      const cols = line.split(delim).map((c) => c.replace(/^"|"$/g, '').trim());
+      return {
+        handlerName: cols[0] || '',
+        clubName: cols[1] || '',
+        email: cols[2] || '',
+        dogName: cols[3] || '',
+        chipNumber: cols[4] || '',
+        disziplinen: cols[5] || '',
+      };
+    })
+    .filter((r) => r.handlerName && r.dogName);
 }
 
 export function GastPortalView({
@@ -93,9 +115,8 @@ export function GastPortalView({
     [editTokenParam, gastMeldungen]
   );
 
+  const [selectedEvent, setSelectedEvent] = useState<SelectedEvent | null>(null);
   const [mode, setMode] = useState<'einzel' | 'sammel'>('einzel');
-  const [eventType, setEventType] = useState<GastEventType>('THS-Turnier');
-  const [selectedEventKey, setSelectedEventKey] = useState('');
   const [handlerName, setHandlerName] = useState('');
   const [clubName, setClubName] = useState('');
   const [email, setEmail] = useState('');
@@ -117,7 +138,13 @@ export function GastPortalView({
   // Wenn über ?edit=<token> geöffnet: bestehende Daten vorbelegen
   useEffect(() => {
     if (!existingToEdit) return;
-    setEventType(existingToEdit.eventType);
+    setSelectedEvent({
+      type: existingToEdit.eventType,
+      key: existingToEdit.registrationId,
+      title: existingToEdit.eventTitle,
+      date: existingToEdit.eventDate,
+      meta: 'Bestehende Meldung bearbeiten',
+    });
     setHandlerName(existingToEdit.handlerName);
     setClubName(existingToEdit.clubName);
     setEmail(existingToEdit.email);
@@ -131,43 +158,54 @@ export function GastPortalView({
     );
   }, [existingToEdit]);
 
-  // Nur unsere eigenen Heimturniere (HSV Lichtenfels) & Seminare!
-  const eventOptions = useMemo(() => {
-    if (eventType === 'Seminar') {
-      return seminare.map((s) => {
-        const belegt = gastMeldungen.filter(
-          (g) => g.eventType === 'Seminar' && g.eventTitle === s.thema && g.status !== 'abgelehnt'
-        ).length;
-        const frei = Math.max(0, s.maxTeilnehmer - belegt);
-        return {
-          key: s.seminarId,
-          title: s.thema,
-          date: s.datum,
-          meta: `${frei} von ${s.maxTeilnehmer} Plätzen frei`,
-          full: frei <= 0,
-        };
-      });
-    }
-    const targetSport = eventType === 'Rally Obedience' ? 'RO' : 'THS';
-    return turniere
-      .filter(
-        (t) =>
-          t.sportart === targetSport &&
-          !t.abgesagt &&
-          t.verein.toLowerCase().includes('lichtenfels')
-      )
-      .sort((a, b) => a.datum.localeCompare(b.datum))
-      .map((t) => ({
-        key: t.id,
-        title: t.name || t.verein,
-        date: t.datum,
-        meta: 'Heimturnier · ' + t.verein,
-        full: false,
-      }));
-  }, [eventType, turniere, seminare, gastMeldungen]);
+  // Nur unsere eigenen Heimturniere (HSV Lichtenfels)
+  const thsHeimturniere = useMemo(
+    () =>
+      turniere
+        .filter(
+          (t) =>
+            t.sportart === 'THS' &&
+            !t.abgesagt &&
+            (t.istHeimturnier || t.verein.toLowerCase().includes('lichtenfels'))
+        )
+        .sort((a, b) => a.datum.localeCompare(b.datum)),
+    [turniere]
+  );
 
-  const activeEvent =
-    eventOptions.find((o) => o.key === selectedEventKey) || eventOptions[0] || null;
+  const roHeimturniere = useMemo(
+    () =>
+      turniere
+        .filter(
+          (t) =>
+            t.sportart === 'RO' &&
+            !t.abgesagt &&
+            (t.istHeimturnier || t.verein.toLowerCase().includes('lichtenfels'))
+        )
+        .sort((a, b) => a.datum.localeCompare(b.datum)),
+    [turniere]
+  );
+
+  const seminarList = useMemo(
+    () =>
+      seminare
+        .map((s) => {
+          const belegt = gastMeldungen.filter(
+            (g) => g.eventType === 'Seminar' && g.eventTitle === s.thema && g.status !== 'abgelehnt'
+          ).length;
+          const frei = Math.max(0, s.maxTeilnehmer - belegt);
+          return { ...s, frei };
+        })
+        .sort((a, b) => a.datum.localeCompare(b.datum)),
+    [seminare, gastMeldungen]
+  );
+
+  const availableDisziplinen = useMemo(() => {
+    if (!selectedEvent || selectedEvent.type === 'Seminar') return [];
+    if (selectedEvent.disziplinen && selectedEvent.disziplinen.length > 0) {
+      return selectedEvent.disziplinen;
+    }
+    return selectedEvent.type === 'Rally Obedience' ? RO_KLASSEN : THS_DISZIPLINEN;
+  }, [selectedEvent]);
 
   function toggleDisz(d: string) {
     setDisziplinen((prev) => (prev.includes(d) ? prev.filter((x) => x !== d) : [...prev, d]));
@@ -175,9 +213,9 @@ export function GastPortalView({
 
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
+    if (!selectedEvent) return;
     setError(null);
 
-    // Nachbessern einer bestehenden Meldung über ?edit=<token>
     if (existingToEdit && editTokenParam) {
       setSaving(true);
       try {
@@ -187,7 +225,7 @@ export function GastPortalView({
           email: email.trim(),
           dogName: dogName.trim(),
           chipNumber: chipNumber.trim(),
-          disziplinen: eventType === 'Seminar' ? 'Seminar' : disziplinen.join(', '),
+          disziplinen: selectedEvent.type === 'Seminar' ? 'Seminar' : disziplinen.join(', '),
         });
         setConfirmed({ registrationId: existingToEdit.registrationId, editToken: editTokenParam });
       } catch (err) {
@@ -198,13 +236,11 @@ export function GastPortalView({
       return;
     }
 
-    if (!activeEvent) return;
-    if (activeEvent.full) {
+    if (selectedEvent.full) {
       setError('Dieses Seminar ist leider bereits ausgebucht.');
       return;
     }
 
-    // Sammelanmeldung per CSV
     if (mode === 'sammel') {
       if (bulkRows.length === 0) {
         setError('Bitte zuerst eine ausgefüllte CSV-Datei hochladen.');
@@ -215,15 +251,15 @@ export function GastPortalView({
         let lastRes = { registrationId: 'SAMMEL', editToken: '' };
         for (const r of bulkRows) {
           lastRes = await onSubmitGastMeldung({
-            eventType,
-            eventTitle: activeEvent.title,
-            eventDate: activeEvent.date,
+            eventType: selectedEvent.type,
+            eventTitle: selectedEvent.title,
+            eventDate: selectedEvent.date,
             handlerName: r.handlerName,
             clubName: r.clubName || clubName.trim() || 'Gastverein',
             email: r.email || email.trim(),
             dogName: r.dogName,
             chipNumber: r.chipNumber,
-            disziplinen: eventType === 'Seminar' ? 'Seminar' : r.disziplinen || 'VK 1',
+            disziplinen: selectedEvent.type === 'Seminar' ? 'Seminar' : r.disziplinen || availableDisziplinen[0] || 'VK 1',
           });
         }
         setConfirmed({
@@ -240,23 +276,22 @@ export function GastPortalView({
       return;
     }
 
-    // Einzelmeldung
-    if (eventType !== 'Seminar' && disziplinen.length === 0) {
+    if (selectedEvent.type !== 'Seminar' && disziplinen.length === 0) {
       setError('Bitte mindestens eine Disziplin / Startklasse auswählen.');
       return;
     }
     setSaving(true);
     try {
       const res = await onSubmitGastMeldung({
-        eventType,
-        eventTitle: activeEvent.title,
-        eventDate: activeEvent.date,
+        eventType: selectedEvent.type,
+        eventTitle: selectedEvent.title,
+        eventDate: selectedEvent.date,
         handlerName: handlerName.trim(),
         clubName: clubName.trim(),
         email: email.trim(),
         dogName: dogName.trim(),
         chipNumber: chipNumber.trim(),
-        disziplinen: eventType === 'Seminar' ? 'Seminar' : disziplinen.join(', '),
+        disziplinen: selectedEvent.type === 'Seminar' ? 'Seminar' : disziplinen.join(', '),
       });
       setConfirmed(res);
     } catch (err) {
@@ -291,6 +326,7 @@ export function GastPortalView({
         </span>
       </div>
 
+      {/* Bestätigung */}
       {confirmed ? (
         <div className="rounded-3xl bg-white p-6 text-center shadow-sm ring-1 ring-slate-200/80">
           <CheckCircle2 className="mx-auto h-12 w-12 text-emerald-600" />
@@ -342,95 +378,200 @@ export function GastPortalView({
             type="button"
             onClick={() => {
               setConfirmed(null);
+              setSelectedEvent(null);
               setDisziplinen([]);
             }}
             className="mt-5 w-full rounded-2xl bg-teal-700 py-3 text-sm font-bold text-white"
           >
-            Weitere Meldung abgeben
+            Zur Veranstaltungsübersicht
           </button>
         </div>
+      ) : !selectedEvent ? (
+        /* SCHRITT 1: Große Auswahl-Kacheln (THS, RO, Seminare) */
+        <div className="space-y-5">
+          <div>
+            <h1 className="text-2xl font-extrabold tracking-tight text-slate-900">
+              Turnier- &amp; Seminaranmeldung
+            </h1>
+            <p className="mt-1 text-xs text-slate-500">
+              Wähle zuerst die gewünschte Heimveranstaltung beim HSV Lichtenfels aus.
+            </p>
+          </div>
+
+          {/* Große THS & RO Turnier-Kacheln */}
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+            {thsHeimturniere.map((t) => (
+              <button
+                key={t.id}
+                type="button"
+                onClick={() => {
+                  setDisziplinen([]);
+                  setSelectedEvent({
+                    type: 'THS-Turnier',
+                    key: t.id,
+                    title: t.name || t.verein,
+                    date: t.datum,
+                    meta: t.verein,
+                    disziplinen: t.disziplinen,
+                  });
+                }}
+                className="group flex flex-col items-start rounded-3xl bg-white p-5 text-left shadow-sm ring-1 ring-teal-200 transition hover:bg-teal-50/40 active:scale-[0.98]"
+              >
+                <div className="flex h-14 w-14 items-center justify-center rounded-2xl bg-teal-100 text-teal-800">
+                  <ThsIcon className="h-8 w-8" />
+                </div>
+                <span className="mt-3 rounded-full bg-teal-50 px-2.5 py-0.5 text-[10px] font-bold uppercase tracking-wide text-teal-800">
+                  THS-Heimturnier
+                </span>
+                <div className="mt-1.5 text-base font-extrabold text-slate-900">
+                  {t.name || t.verein}
+                </div>
+                <div className="mt-1 flex items-center gap-1 text-xs font-semibold text-teal-700">
+                  <Calendar className="h-3.5 w-3.5" />
+                  {fmtDatum(t.datum)}
+                </div>
+              </button>
+            ))}
+
+            {roHeimturniere.map((t) => (
+              <button
+                key={t.id}
+                type="button"
+                onClick={() => {
+                  setDisziplinen([]);
+                  setSelectedEvent({
+                    type: 'Rally Obedience',
+                    key: t.id,
+                    title: t.name || t.verein,
+                    date: t.datum,
+                    meta: t.verein,
+                    disziplinen: t.disziplinen,
+                  });
+                }}
+                className="group flex flex-col items-start rounded-3xl bg-white p-5 text-left shadow-sm ring-1 ring-violet-200 transition hover:bg-violet-50/40 active:scale-[0.98]"
+              >
+                <div className="flex h-14 w-14 items-center justify-center rounded-2xl bg-violet-100 text-violet-800">
+                  <RoIcon className="h-8 w-8" />
+                </div>
+                <span className="mt-3 rounded-full bg-violet-50 px-2.5 py-0.5 text-[10px] font-bold uppercase tracking-wide text-violet-800">
+                  Rally Obedience
+                </span>
+                <div className="mt-1.5 text-base font-extrabold text-slate-900">
+                  {t.name || t.verein}
+                </div>
+                <div className="mt-1 flex items-center gap-1 text-xs font-semibold text-violet-700">
+                  <Calendar className="h-3.5 w-3.5" />
+                  {fmtDatum(t.datum)}
+                </div>
+              </button>
+            ))}
+          </div>
+
+          {thsHeimturniere.length === 0 && roHeimturniere.length === 0 && (
+            <div className="rounded-2xl bg-white p-5 text-center text-xs text-slate-500 ring-1 ring-slate-200">
+              Aktuell sind keine offenen Heimturniere eingetragen.
+            </div>
+          )}
+
+          {/* Seminare als Liste */}
+          <div className="rounded-3xl bg-white p-4 shadow-sm ring-1 ring-slate-200/80">
+            <div className="flex items-center gap-2 text-sm font-extrabold text-slate-900">
+              <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-amber-100 text-amber-800">
+                <GraduationCap className="h-5 w-5" />
+              </div>
+              Seminare &amp; Workshops
+            </div>
+
+            {seminarList.length === 0 ? (
+              <div className="mt-3 text-xs text-slate-500">Aktuell keine Seminare geplant.</div>
+            ) : (
+              <div className="mt-3 space-y-2">
+                {seminarList.map((s) => (
+                  <button
+                    key={s.seminarId}
+                    type="button"
+                    disabled={s.frei <= 0}
+                    onClick={() => {
+                      setDisziplinen([]);
+                      setSelectedEvent({
+                        type: 'Seminar',
+                        key: s.seminarId,
+                        title: s.thema,
+                        date: s.datum,
+                        meta: `${s.frei} von ${s.maxTeilnehmer} Plätzen frei`,
+                        full: s.frei <= 0,
+                      });
+                    }}
+                    className="flex w-full items-center justify-between gap-3 rounded-2xl bg-slate-50 p-3.5 text-left ring-1 ring-slate-200/70 transition hover:bg-amber-50/50 active:scale-[0.99] disabled:opacity-50"
+                  >
+                    <div className="min-w-0 flex-1">
+                      <div className="text-sm font-bold text-slate-900">{s.thema}</div>
+                      <div className="mt-0.5 flex flex-wrap items-center gap-2 text-xs text-slate-500">
+                        <span>📅 {fmtDatum(s.datum)}</span>
+                        <span
+                          className={`rounded-full px-2 py-0.5 text-[10px] font-bold ${
+                            s.frei > 0 ? 'bg-emerald-100 text-emerald-800' : 'bg-rose-100 text-rose-700'
+                          }`}
+                        >
+                          {s.frei > 0 ? `${s.frei} Plätze frei` : 'Ausgebucht'}
+                        </span>
+                      </div>
+                    </div>
+                    <ChevronRight className="h-4 w-4 shrink-0 text-slate-400" />
+                  </button>
+                ))}
+              </div>
+            )}
+          </div>
+        </div>
       ) : (
+        /* SCHRITT 2: Anmeldung für die gewählte Veranstaltung */
         <form
           onSubmit={handleSubmit}
           className="space-y-4 rounded-3xl bg-white p-5 shadow-sm ring-1 ring-slate-200/80"
         >
           <div>
-            <h1 className="text-xl font-extrabold text-slate-900">
-              {existingToEdit
-                ? `Meldung nachbessern (${existingToEdit.registrationId})`
-                : 'Gast-Anmeldung (Heimturniere & Seminare)'}
-            </h1>
-            <p className="mt-1 text-xs text-slate-500">
-              {existingToEdit
-                ? `${existingToEdit.eventDate} · ${existingToEdit.eventTitle}`
-                : 'Offizielle Anmeldung für externe Starter zu Heimturnieren & Seminaren des HSV Lichtenfels.'}
+            {!existingToEdit && (
+              <button
+                type="button"
+                onClick={() => {
+                  setSelectedEvent(null);
+                  setError(null);
+                }}
+                className="mb-2 inline-flex items-center gap-1 text-xs font-bold text-teal-700 hover:underline"
+              >
+                <ArrowLeft className="h-3.5 w-3.5" />
+                Andere Veranstaltung wählen
+              </button>
+            )}
+            <h1 className="text-lg font-extrabold text-slate-900">{selectedEvent.title}</h1>
+            <p className="mt-0.5 text-xs text-slate-500">
+              {selectedEvent.type} · {fmtDatum(selectedEvent.date)} · {selectedEvent.meta}
             </p>
           </div>
 
           {!existingToEdit && (
-            <>
-              {/* Einzel vs. Sammelanmeldung */}
-              <div className="grid grid-cols-2 gap-1.5 rounded-2xl bg-slate-100 p-1">
-                <button
-                  type="button"
-                  onClick={() => setMode('einzel')}
-                  className={`rounded-xl py-2 text-xs font-bold transition ${
-                    mode === 'einzel' ? 'bg-white text-teal-800 shadow-sm' : 'text-slate-600'
-                  }`}
-                >
-                  Einzelmeldung
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setMode('sammel')}
-                  className={`flex items-center justify-center gap-1 rounded-xl py-2 text-xs font-bold transition ${
-                    mode === 'sammel' ? 'bg-white text-teal-800 shadow-sm' : 'text-slate-600'
-                  }`}
-                >
-                  <FileSpreadsheet className="h-3.5 w-3.5" />
-                  Sammelanmeldung (CSV)
-                </button>
-              </div>
-
-              {/* Event-Typ */}
-              <div className="grid grid-cols-3 gap-1.5 rounded-2xl bg-slate-100 p-1">
-                {(['THS-Turnier', 'Rally Obedience', 'Seminar'] as GastEventType[]).map((t) => (
-                  <button
-                    key={t}
-                    type="button"
-                    onClick={() => {
-                      setEventType(t);
-                      setSelectedEventKey('');
-                      setDisziplinen([]);
-                    }}
-                    className={`rounded-xl py-2 text-[11px] font-bold transition ${
-                      eventType === t ? 'bg-white text-teal-800 shadow-sm' : 'text-slate-600'
-                    }`}
-                  >
-                    {t}
-                  </button>
-                ))}
-              </div>
-
-              <label className="block text-xs font-semibold text-slate-600">
-                Heimveranstaltung auswählen
-                <select
-                  value={activeEvent?.key || ''}
-                  onChange={(e) => setSelectedEventKey(e.target.value)}
-                  className="mt-1 w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-2.5 text-sm font-semibold text-slate-900"
-                >
-                  {eventOptions.length === 0 ? (
-                    <option value="">Aktuell keine offenen Heimturniere</option>
-                  ) : (
-                    eventOptions.map((o) => (
-                      <option key={o.key} value={o.key} disabled={o.full}>
-                        {o.date} · {o.title} ({o.meta})
-                      </option>
-                    ))
-                  )}
-                </select>
-              </label>
-            </>
+            <div className="grid grid-cols-2 gap-1.5 rounded-2xl bg-slate-100 p-1">
+              <button
+                type="button"
+                onClick={() => setMode('einzel')}
+                className={`rounded-xl py-2 text-xs font-bold transition ${
+                  mode === 'einzel' ? 'bg-white text-teal-800 shadow-sm' : 'text-slate-600'
+                }`}
+              >
+                Einzelmeldung
+              </button>
+              <button
+                type="button"
+                onClick={() => setMode('sammel')}
+                className={`flex items-center justify-center gap-1 rounded-xl py-2 text-xs font-bold transition ${
+                  mode === 'sammel' ? 'bg-white text-teal-800 shadow-sm' : 'text-slate-600'
+                }`}
+              >
+                <FileSpreadsheet className="h-3.5 w-3.5" />
+                Sammelanmeldung (CSV)
+              </button>
+            </div>
           )}
 
           {mode === 'sammel' && !existingToEdit ? (
@@ -459,8 +600,7 @@ export function GastPortalView({
                       <code>Hundefuehrer;Verein;Email;Hund;Chipnummer;Disziplinen</code>.
                     </li>
                     <li>
-                      Mehrere Disziplinen mit Komma trennen (z. B. <code>VK 1, DK</code> oder{' '}
-                      <code>Klasse 1</code>).
+                      Erlaubte Disziplinen hier: <code>{availableDisziplinen.join(', ') || 'Seminar'}</code>.
                     </li>
                     <li>Als <code>.csv</code> speichern und unten hochladen.</li>
                   </ol>
@@ -510,14 +650,16 @@ export function GastPortalView({
             </div>
           ) : (
             <>
-              {/* Disziplinen / Klassen */}
-              {eventType !== 'Seminar' && (
+              {/* Nur die für dieses Turnier angebotenen Disziplinen */}
+              {selectedEvent.type !== 'Seminar' && (
                 <div>
                   <div className="text-xs font-semibold text-slate-600">
-                    {eventType === 'Rally Obedience' ? 'Startklasse(n)' : 'THS-Disziplin(en)'}
+                    {selectedEvent.type === 'Rally Obedience'
+                      ? 'Angebotene Startklassen'
+                      : 'Angebotene THS-Disziplinen'}
                   </div>
                   <div className="mt-1.5 flex flex-wrap gap-1.5">
-                    {(eventType === 'Rally Obedience' ? RO_KLASSEN : THS_DISZIPLINEN).map((d) => {
+                    {availableDisziplinen.map((d) => {
                       const sel = disziplinen.includes(d);
                       return (
                         <button
@@ -537,7 +679,6 @@ export function GastPortalView({
                 </div>
               )}
 
-              {/* Stammdaten */}
               <div className="grid grid-cols-2 gap-3">
                 <label className="block text-xs font-semibold text-slate-600">
                   Hundeführer *
@@ -610,7 +751,7 @@ export function GastPortalView({
 
           <button
             type="submit"
-            disabled={saving || (!existingToEdit && (!activeEvent || activeEvent.full))}
+            disabled={saving}
             className="flex w-full items-center justify-center gap-2 rounded-2xl bg-teal-700 py-3 text-sm font-bold text-white shadow-sm disabled:opacity-50"
           >
             <Send className="h-4 w-4" />
