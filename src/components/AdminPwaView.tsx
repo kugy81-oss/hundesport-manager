@@ -49,7 +49,7 @@ interface AdminPwaViewProps {
   onUpdateGastStatus: (registrationId: string, status: GastStatus) => Promise<void>;
 }
 
-const DEMO_ADMIN_USERS_KEY = 'hm_demo_admin_users_v1';
+const DEMO_ADMIN_USERS_KEY = 'hm_demo_admin_users_v2';
 const DEMO_ADMIN_AUSHANG_KEY = 'hm_demo_admin_aushaenge_v1';
 
 function addDaysIso(days: number): string {
@@ -77,15 +77,17 @@ function loadDemoUsers(): AdminUserRecord[] {
       hunde: 'Ella, Aslan, Bambam',
       letzterLogin: 'Heute',
       loginToken: 'demo-token-marco',
+      titel: ['Vorstand', 'Trainer'],
     },
     {
       row: 3,
       email: 'kevin@verein.example',
       name: 'Kevin',
-      role: 'trainer',
+      role: 'admin',
       hunde: 'Amy, Fae',
       letzterLogin: 'Gestern',
       loginToken: 'demo-token-kevin',
+      titel: ['Trainer', 'Vorstand'],
     },
     {
       row: 4,
@@ -95,6 +97,7 @@ function loadDemoUsers(): AdminUserRecord[] {
       hunde: 'Bambam',
       letzterLogin: 'Gestern',
       loginToken: 'demo-token-daniela',
+      titel: ['Mitglied'],
     },
     {
       row: 5,
