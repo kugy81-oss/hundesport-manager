@@ -33,7 +33,10 @@ function doGet(e) {
   try {
     const action = params.action;
     if (action === 'bootstrap') {
-      return jsonResponse({ ok: true, data: getBootstrapData() });
+      return jsonResponse({ ok: true, data: getPublicBootstrapData_() });
+    }
+    if (action === 'getGastByToken') {
+      return jsonResponse({ ok: true, data: getGastMeldungByToken_(params.editToken) });
     }
     if (action === 'ping') {
       return jsonResponse({ ok: true, timestamp: new Date().toISOString() });
@@ -52,48 +55,77 @@ function doPost(e) {
     const payload = body.payload || {};
 
     switch (action) {
-      case 'createTraining':
-        return jsonResponse({ ok: true, data: createTraining(payload) });
-      case 'setTrainingZusage':
-        return jsonResponse({ ok: true, data: setTrainingZusage(payload) });
-      case 'createTurnier':
-        return jsonResponse({ ok: true, data: createTurnier(payload) });
-      case 'saveMeldung':
-        return jsonResponse({ ok: true, data: saveMeldung(payload) });
-      case 'saveErgebnis':
-        return jsonResponse({ ok: true, data: saveErgebnis(payload) });
-      case 'updateErgebnis':
-        return jsonResponse({ ok: true, data: updateErgebnis_(payload) });
-      case 'deleteErgebnis':
-        return jsonResponse({ ok: true, data: deleteErgebnis_(payload) });
-      case 'saveAbwesenheit':
-        return jsonResponse({ ok: true, data: saveAbwesenheit_(payload) });
-      case 'deleteAbwesenheit':
-        return jsonResponse({ ok: true, data: deleteAbwesenheit_(payload) });
-      case 'saveParcours':
-        return jsonResponse({ ok: true, data: saveParcours(payload) });
+      // Öffentlich (ohne Login)
       case 'googleLogin':
         return jsonResponse({ ok: true, data: handleGoogleLogin_(body.idToken) });
       case 'tokenLogin':
         return jsonResponse({ ok: true, data: handleTokenLogin_(body.loginToken) });
-      case 'toggleDienstHelfer':
-        return jsonResponse({ ok: true, data: toggleDienstHelfer_(payload) });
-      case 'saveKasseBuchung':
-        return jsonResponse({ ok: true, data: saveKasseBuchung_(payload) });
-      case 'deleteKasseBuchung':
-        return jsonResponse({ ok: true, data: deleteKasseBuchung_(payload) });
-      case 'assignTrainingskarte':
-        return jsonResponse({ ok: true, data: assignTrainingskarte_(payload) });
-      case 'deductTrainingskarte':
-        return jsonResponse({ ok: true, data: deductTrainingskarte_(payload) });
       case 'submitGastMeldung':
         return jsonResponse({ ok: true, data: submitGastMeldung_(payload) });
       case 'updateGastMeldungByToken':
         return jsonResponse({ ok: true, data: updateGastMeldungByToken_(payload) });
-      case 'updateGastStatus':
-        return jsonResponse({ ok: true, data: updateGastStatus_(payload) });
+      case 'getGastByToken':
+        return jsonResponse({ ok: true, data: getGastMeldungByToken_(payload.editToken) });
+
+      // Authentifiziert (alle gültigen Vereinsmitglieder)
+      case 'authBootstrap': {
+        const actor = requireAuth_(body);
+        return jsonResponse({ ok: true, data: getBootstrapDataForUser_(actor) });
+      }
+      case 'setTrainingZusage':
+        requireAuth_(body);
+        return jsonResponse({ ok: true, data: setTrainingZusage(payload) });
+      case 'saveMeldung':
+        requireAuth_(body, ['admin', 'trainer', 'member', 'member_own']);
+        return jsonResponse({ ok: true, data: saveMeldung(payload) });
+      case 'saveErgebnis':
+        requireAuth_(body, ['admin', 'trainer', 'member', 'member_own']);
+        return jsonResponse({ ok: true, data: saveErgebnis(payload) });
+      case 'updateErgebnis':
+        requireAuth_(body, ['admin', 'trainer', 'member', 'member_own']);
+        return jsonResponse({ ok: true, data: updateErgebnis_(payload) });
+      case 'saveAbwesenheit':
+        requireAuth_(body, ['admin', 'trainer', 'member', 'member_own']);
+        return jsonResponse({ ok: true, data: saveAbwesenheit_(payload) });
+      case 'deleteAbwesenheit':
+        requireAuth_(body, ['admin', 'trainer', 'member', 'member_own']);
+        return jsonResponse({ ok: true, data: deleteAbwesenheit_(payload) });
+      case 'saveParcours':
+        requireAuth_(body, ['admin', 'trainer', 'member', 'member_own']);
+        return jsonResponse({ ok: true, data: saveParcours(payload) });
+      case 'toggleDienstHelfer':
+        requireAuth_(body, ['admin', 'trainer', 'member', 'member_own']);
+        return jsonResponse({ ok: true, data: toggleDienstHelfer_(payload) });
+      case 'saveKasseBuchung':
+        requireAuth_(body, ['admin', 'trainer', 'member', 'member_own']);
+        return jsonResponse({ ok: true, data: saveKasseBuchung_(payload) });
+      case 'deleteKasseBuchung':
+        requireAuth_(body, ['admin', 'trainer', 'member', 'member_own']);
+        return jsonResponse({ ok: true, data: deleteKasseBuchung_(payload) });
       case 'saveUserSettings':
         return jsonResponse({ ok: true, data: saveUserSettings_(body.idToken, payload, body.loginToken) });
+
+      // Nur Trainer & Admin
+      case 'createTraining':
+        requireAuth_(body, ['admin', 'trainer']);
+        return jsonResponse({ ok: true, data: createTraining(payload) });
+      case 'createTurnier':
+        requireAuth_(body, ['admin', 'trainer']);
+        return jsonResponse({ ok: true, data: createTurnier(payload) });
+      case 'deleteErgebnis':
+        requireAuth_(body, ['admin', 'trainer']);
+        return jsonResponse({ ok: true, data: deleteErgebnis_(payload) });
+      case 'assignTrainingskarte':
+        requireAuth_(body, ['admin', 'trainer']);
+        return jsonResponse({ ok: true, data: assignTrainingskarte_(payload) });
+      case 'deductTrainingskarte':
+        requireAuth_(body, ['admin', 'trainer']);
+        return jsonResponse({ ok: true, data: deductTrainingskarte_(payload) });
+      case 'updateGastStatus':
+        requireAuth_(body, ['admin', 'trainer']);
+        return jsonResponse({ ok: true, data: updateGastStatus_(payload) });
+
+      // Admin-API
       case 'adminApi':
         return jsonResponse({ ok: true, data: handleAdminApi_(body) });
       default:
@@ -146,9 +178,108 @@ function readSheetObjects(name) {
   return rows;
 }
 
-function getBootstrapData() {
+/**
+ * Prüft Google ID-Token oder QR-Login-Token und gibt { email, name, role } zurück.
+ * Wirft einen Fehler, wenn kein gültiger Zugang vorliegt.
+ */
+function requireAuth_(body, allowedRoles) {
+  const idToken = body && body.idToken ? String(body.idToken).trim() : '';
+  const loginToken = body && body.loginToken ? String(body.loginToken).trim() : '';
+
+  let email = '';
+  if (idToken) {
+    email = verifyGoogleToken_(idToken).email;
+  } else if (!loginToken) {
+    throw new Error('Anmeldung erforderlich (kein Token übergeben).');
+  }
+
+  const sheet = getOrCreateSheet(SHEETS.BENUTZER, BENUTZER_HEADERS);
+  ensureBenutzerExtraHeaders_(sheet);
+  const values = sheet.getDataRange().getDisplayValues();
+
+  for (let i = 1; i < values.length; i++) {
+    const row = values[i];
+    const rowEmail = String(row[0] || '').trim().toLowerCase();
+    const rowToken = String(row[10] || '').trim();
+    if ((email && rowEmail === email) || (loginToken && rowToken === loginToken)) {
+      checkBenutzerAccess_(row);
+      const rawRole = String(row[2] || '').trim().toLowerCase();
+      let role =
+        rawRole === 'admin' || rawRole === 'trainer' || rawRole === 'member_own' || rawRole === 'temp'
+          ? rawRole
+          : 'member';
+      if (email && (email === 'marco.spuhler@hsv-lichtenfels.de' || email === 'kugy81@gmail.com')) {
+        role = 'admin';
+      }
+      if (allowedRoles && allowedRoles.indexOf(role) === -1) {
+        throw new Error('Keine Berechtigung für diese Aktion (Rolle: ' + role + ').');
+      }
+      return { email: rowEmail || email, name: String(row[1] || '').trim(), role: role };
+    }
+  }
+
+  // Falls Google-User noch nicht im Benutzer-Blatt steht, prüfen ob ADMIN_EMAILS
+  if (email) {
+    const adminRaw = PropertiesService.getScriptProperties().getProperty('ADMIN_EMAILS') || '';
+    const isAdmin =
+      email === 'marco.spuhler@hsv-lichtenfels.de' ||
+      email === 'kugy81@gmail.com' ||
+      adminRaw.split(',').map((s) => s.trim().toLowerCase()).indexOf(email) !== -1;
+    const role = isAdmin ? 'admin' : 'member';
+    if (allowedRoles && allowedRoles.indexOf(role) === -1) {
+      throw new Error('Keine Berechtigung für diese Aktion.');
+    }
+    return { email: email, name: email.split('@')[0], role: role };
+  }
+
+  throw new Error('Ungültiger oder abgelaufener Zugang.');
+}
+
+/** Öffentlicher Bootstrap ohne Login (nur für Gastportal & Login-Screen: Turniere & Seminare). */
+function getPublicBootstrapData_() {
+  return {
+    trainings: [],
+    zusagen: [],
+    turniereTHS: readSheetObjects(SHEETS.TURNIERE_THS),
+    turniereRO: readSheetObjects(SHEETS.TURNIERE_RO),
+    meldelisten: [],
+    datenbank: [],
+    parcours: [],
+    abwesenheiten: [],
+    aushaenge: [],
+    dienste: [],
+    trainingskarten: [],
+    kursKatalog: [],
+    kartenLog: [],
+    seminare: readSheetObjects('Seminare'),
+    gastMeldungen: [],
+    kasseArtikel: [],
+    kasseBuchungen: [],
+    kasseZahlungInfo: '',
+  };
+}
+
+/** Authentifizierter Bootstrap mit rollenbasierter Filterung. */
+function getBootstrapDataForUser_(actor) {
   getTrainingsSheet_();
   getOrCreateSheet(SHEETS.TRAININGS_ZUSAGEN, ZUSAGE_HEADERS);
+
+  const isPrivileged = actor.role === 'admin' || actor.role === 'trainer';
+  const isTemp = actor.role === 'temp';
+  const isMemberOwn = actor.role === 'member_own';
+
+  let datenbank = [];
+  if (!isTemp) {
+    const allDb = readSheetObjects(SHEETS.DATENBANK);
+    if (isMemberOwn) {
+      const actorNameLow = String(actor.name || '').trim().toLowerCase();
+      datenbank = allDb.filter(
+        (r) => String(r['Hundeführer'] || '').trim().toLowerCase() === actorNameLow
+      );
+    } else {
+      datenbank = allDb;
+    }
+  }
 
   return {
     trainings: readTrainings_().map((t) => ({
@@ -163,24 +294,36 @@ function getBootstrapData() {
       Status: t.status,
       _row: t.row,
     })),
-    zusagen: readSheetObjects(SHEETS.TRAININGS_ZUSAGEN),
+    zusagen: isTemp ? [] : readSheetObjects(SHEETS.TRAININGS_ZUSAGEN),
     turniereTHS: readSheetObjects(SHEETS.TURNIERE_THS),
     turniereRO: readSheetObjects(SHEETS.TURNIERE_RO),
-    meldelisten: readSheetObjects(SHEETS.MELDELISTEN),
-    datenbank: readSheetObjects(SHEETS.DATENBANK),
-    parcours: readSheetObjects(SHEETS.PARCOURS),
-    abwesenheiten: readSheetObjects(SHEETS.ABWESENHEITEN),
+    meldelisten: isTemp ? [] : readSheetObjects(SHEETS.MELDELISTEN),
+    datenbank: datenbank,
+    parcours: isTemp ? [] : readSheetObjects(SHEETS.PARCOURS),
+    abwesenheiten: isTemp ? [] : readSheetObjects(SHEETS.ABWESENHEITEN),
     aushaenge: readSheetObjects('Aushang'),
-    dienste: readSheetObjects('Dienste'),
-    trainingskarten: readSheetObjects('Trainingskarten'),
-    kursKatalog: readKursKatalog_(),
-    kartenLog: readSheetObjects('Karten_Log'),
+    dienste: isTemp ? [] : readSheetObjects('Dienste'),
+    trainingskarten: isTemp ? [] : readSheetObjects('Trainingskarten'),
+    kursKatalog: isTemp ? [] : readKursKatalog_(),
+    kartenLog: isTemp ? [] : readSheetObjects('Karten_Log'),
     seminare: readSheetObjects('Seminare'),
-    gastMeldungen: readSheetObjects('Gast_Meldungen'),
-    kasseArtikel: ensureKasseArtikelSheet_(),
-    kasseBuchungen: readSheetObjects('Kasse_Buchungen'),
-    kasseZahlungInfo: PropertiesService.getScriptProperties().getProperty('KASSE_ZAHLUNG_INFO') || '',
+    gastMeldungen: isPrivileged ? readSheetObjects('Gast_Meldungen') : [],
+    kasseArtikel: isTemp ? [] : ensureKasseArtikelSheet_(),
+    kasseBuchungen: isTemp ? [] : readSheetObjects('Kasse_Buchungen'),
+    kasseZahlungInfo: isTemp
+      ? ''
+      : PropertiesService.getScriptProperties().getProperty('KASSE_ZAHLUNG_INFO') || '',
   };
+}
+
+/** Einzelne Gast-Meldung per geheimem edit_token abrufen (für /gast/?edit=TOKEN). */
+function getGastMeldungByToken_(editToken) {
+  const token = String(editToken || '').trim();
+  if (!token) throw new Error('Kein Bearbeitungs-Token angegeben.');
+  const rows = readSheetObjects('Gast_Meldungen');
+  const match = rows.find((r) => String(r.edit_token || '').trim() === token);
+  if (!match) throw new Error('Meldung nicht gefunden oder Link ungültig.');
+  return match;
 }
 
 function createTraining(p) {

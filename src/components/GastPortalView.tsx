@@ -14,6 +14,7 @@ import {
   Upload,
 } from 'lucide-react';
 import { RO_KLASSEN, THS_DISZIPLINEN } from '../data/mockData';
+import { fetchGastMeldungByToken } from '../lib/api';
 import { RoIcon, ThsIcon } from './SportIcons';
 import type { GastEventType, GastMeldung, SeminarEvent, Turnier } from '../types';
 
@@ -110,10 +111,20 @@ export function GastPortalView({
     () => new URLSearchParams(window.location.search).get('edit') || '',
     []
   );
+  const [remoteEditItem, setRemoteEditItem] = useState<GastMeldung | null>(null);
   const existingToEdit = useMemo(
-    () => (editTokenParam ? gastMeldungen.find((g) => g.editToken === editTokenParam) || null : null),
-    [editTokenParam, gastMeldungen]
+    () =>
+      (editTokenParam ? gastMeldungen.find((g) => g.editToken === editTokenParam) || null : null) ||
+      remoteEditItem,
+    [editTokenParam, gastMeldungen, remoteEditItem]
   );
+
+  useEffect(() => {
+    if (!editTokenParam || existingToEdit) return;
+    void fetchGastMeldungByToken(editTokenParam).then((item) => {
+      if (item) setRemoteEditItem(item);
+    });
+  }, [editTokenParam, existingToEdit]);
 
   const [selectedEvent, setSelectedEvent] = useState<SelectedEvent | null>(null);
   const [mode, setMode] = useState<'einzel' | 'sammel'>('einzel');

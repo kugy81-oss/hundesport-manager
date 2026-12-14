@@ -1,4 +1,5 @@
 import { DEMO_DATA } from '../data/mockData';
+import { getGoogleIdToken, getQrLoginToken } from './auth';
 import type {
   Abwesenheit,
   AppData,
@@ -158,13 +159,58 @@ function normalizeDate(val: string): string {
   return val;
 }
 
+export async function fetchGastMeldungByToken(editToken: string): Promise<GastMeldung | null> {
+  const apiUrl = getApiUrl();
+  if (!apiUrl || !editToken) return null;
+  try {
+    const res = await fetch(`${apiUrl}?action=getGastByToken&editToken=${encodeURIComponent(editToken)}`);
+    const json = await res.json();
+    if (!json.ok || !json.data) return null;
+    const r = json.data as Record<string, string>;
+    return {
+      registrationId: r.registration_id || '',
+      eventType: (['THS-Turnier', 'Rally Obedience', 'Seminar'].includes(r.event_type)
+        ? r.event_type
+        : 'THS-Turnier') as GastEventType,
+      eventTitle: r.event_title || '',
+      eventDate: normalizeDate(r.event_date),
+      handlerName: r.handler_name || '',
+      clubName: r.club_name || '',
+      email: r.email || '',
+      dogName: r.dog_name || '',
+      chipNumber: r.chip_number || '',
+      disziplinen: r.disziplinen || '',
+      status: (['wartend', 'bestätigt', 'eingecheckt', 'abgelehnt'].includes(r.status)
+        ? r.status
+        : 'wartend') as GastStatus,
+      editToken: r.edit_token || editToken,
+      createdAt: r.created_at || '',
+    };
+  } catch {
+    return null;
+  }
+}
+
 export async function fetchAppData(): Promise<{ data: AppData; mode: 'api' | 'demo' }> {
   const apiUrl = getApiUrl();
   if (!apiUrl) {
     return { data: loadLocalData(), mode: 'demo' };
   }
 
-  const res = await fetch(`${apiUrl}?action=bootstrap`);
+  const idToken = getGoogleIdToken();
+  const loginToken = getQrLoginToken();
+  const res =
+    idToken || loginToken
+      ? await fetch(apiUrl, {
+          method: 'POST',
+          headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+          body: JSON.stringify({
+            action: 'authBootstrap',
+            idToken: idToken || undefined,
+            loginToken: loginToken || undefined,
+          }),
+        })
+      : await fetch(`${apiUrl}?action=bootstrap`);
   const json = await res.json();
   if (!json.ok) {
     throw new Error(json.error || 'Fehler beim Laden aus Google Sheets');
@@ -414,10 +460,17 @@ function parseNum(val: string | undefined): number | undefined {
 async function postToApi(action: string, payload: unknown): Promise<void> {
   const apiUrl = getApiUrl();
   if (!apiUrl) return;
+  const idToken = getGoogleIdToken();
+  const loginToken = getQrLoginToken();
   const res = await fetch(apiUrl, {
     method: 'POST',
     headers: { 'Content-Type': 'text/plain;charset=utf-8' },
-    body: JSON.stringify({ action, payload }),
+    body: JSON.stringify({
+      action,
+      payload,
+      idToken: idToken || undefined,
+      loginToken: loginToken || undefined,
+    }),
   });
   const json = await res.json();
   if (!json.ok) {
