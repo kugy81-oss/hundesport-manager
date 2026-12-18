@@ -296,18 +296,16 @@ function getBootstrapDataForUser_(actor) {
   const isPrivileged = actor.role === 'admin' || actor.role === 'trainer';
   const isTemp = actor.role === 'temp';
   const isMemberOwn = actor.role === 'member_own';
+  const actorNameLow = String(actor.name || '').trim().toLowerCase();
+  const ownFilter = (rows, field) =>
+    isPrivileged
+      ? rows
+      : rows.filter((r) => String(r[field] || '').trim().toLowerCase() === actorNameLow);
 
   let datenbank = [];
   if (!isTemp) {
     const allDb = readSheetObjects(SHEETS.DATENBANK);
-    if (isMemberOwn) {
-      const actorNameLow = String(actor.name || '').trim().toLowerCase();
-      datenbank = allDb.filter(
-        (r) => String(r['Hundeführer'] || '').trim().toLowerCase() === actorNameLow
-      );
-    } else {
-      datenbank = allDb;
-    }
+    datenbank = isMemberOwn ? ownFilter(allDb, 'Hundeführer') : allDb;
   }
 
   return {
@@ -329,29 +327,37 @@ function getBootstrapDataForUser_(actor) {
     meldelisten: isTemp ? [] : readSheetObjects(SHEETS.MELDELISTEN),
     datenbank: datenbank,
     parcours: isTemp ? [] : readSheetObjects(SHEETS.PARCOURS),
-    abwesenheiten: isTemp ? [] : readSheetObjects(SHEETS.ABWESENHEITEN),
+    abwesenheiten: isTemp ? [] : ownFilter(readSheetObjects(SHEETS.ABWESENHEITEN), 'Hundeführer'),
     aushaenge: readSheetObjects('Aushang'),
     dienste: isTemp ? [] : readSheetObjects('Dienste'),
-    trainingskarten: isTemp ? [] : readSheetObjects('Trainingskarten'),
+    trainingskarten: isTemp ? [] : ownFilter(readSheetObjects('Trainingskarten'), 'member_name'),
     kursKatalog: isTemp ? [] : readKursKatalog_(),
-    kartenLog: isTemp ? [] : readSheetObjects('Karten_Log'),
+    kartenLog: isTemp ? [] : ownFilter(readSheetObjects('Karten_Log'), 'member_name'),
     seminare: readSheetObjects('Seminare'),
     gastMeldungen: isPrivileged ? readSheetObjects('Gast_Meldungen') : [],
     kasseArtikel: isTemp ? [] : ensureKasseArtikelSheet_(),
-    kasseBuchungen: isTemp ? [] : readSheetObjects('Kasse_Buchungen'),
+    kasseBuchungen: isTemp ? [] : ownFilter(readSheetObjects('Kasse_Buchungen'), 'Mitglied'),
     kasseZahlungInfo: isTemp
       ? ''
       : PropertiesService.getScriptProperties().getProperty('KASSE_ZAHLUNG_INFO') || '',
   };
 }
 
-/** Einzelne Gast-Meldung per geheimem edit_token abrufen (für /gast/?edit=TOKEN). */
+/** Einzelne Gast-Meldung per geheimem edit_token abrufen (für /gast/?edit=TOKEN, mit Rate-Limit). */
 function getGastMeldungByToken_(editToken) {
   const token = String(editToken || '').trim();
   if (!token) throw new Error('Kein Bearbeitungs-Token angegeben.');
+  const cache = CacheService.getScriptCache();
+  const failCount = Number(cache.get('gast_tok_fail') || '0');
+  if (failCount >= 20) {
+    throw new Error('Zu viele ungültige Token-Anfragen. Bitte warte 5 Minuten.');
+  }
   const rows = readSheetObjects('Gast_Meldungen');
   const match = rows.find((r) => String(r.edit_token || '').trim() === token);
-  if (!match) throw new Error('Meldung nicht gefunden oder Link ungültig.');
+  if (!match) {
+    cache.put('gast_tok_fail', String(failCount + 1), 300);
+    throw new Error('Meldung nicht gefunden oder Link ungültig.');
+  }
   return match;
 }
 
@@ -447,40 +453,13 @@ function saveErgebnis(p) {
   const sheet = SpreadsheetApp.getActiveSpreadsheet().getSheetByName(SHEETS.DATENBANK);
   if (!sheet) throw new Error('Blatt Datenbank nicht gefunden');
   const now = Utilities.formatDate(new Date(), Session.getScriptTimeZone(), 'dd.MM.yyyy HH:mm:ss');
-  const isRO = p.sportart === 'RO';
-
-  sheet.appendRow([
-    now,
-    p.datum || '',
-    p.ort || '',
-    p.hund || '',
-    p.hundefuehrer || '',
-    isRO ? 'RO' : p.disziplin || '',
-    isRO ? '' : p.punkte != null ? String(p.punkte).replace('.', ',') : '',
-    !isRO && (p.disziplin === 'CSC Team' || p.disziplin === 'Shorty') ? p.zeit || '' : '',
-    p.teamname || '',
-    p.uo != null ? String(p.uo).replace('.', ',') : '',
-    p.gl1000m || '',
-    p.disziplin === 'GL 2000m' ? p.zeit || '' : '',
-    p.disziplin === 'GL 5000m' ? p.zeit || '' : '',
-    p.huerden != null ? String(p.huerden).replace('.', ',') : '',
-    '',
-    p.fehlerHuerden != null ? String(p.fehlerHuerden) : '',
-    p.slalom != null ? String(p.slalom).replace('.', ',') : '',
-    p.fehlerSlalom != null ? String(p.fehlerSlalom) : '',
-    p.hindernis != null ? String(p.hindernis).replace('.', ',') : '',
-    p.fehlerHindernis != null ? String(p.fehlerHindernis) : '',
-    isRO ? '' : p.poVersion || 'THS 2025',
-    isRO ? p.disziplin || '' : '',
-    isRO && p.punkte != null ? String(p.punkte) : '',
-    isRO ? p.zeit || '' : '',
-    isRO ? p.roBewertung || '' : '',
-    '',
-    '',
-    '',
-    'abgeschlossen',
-  ]);
-  return { created: true };
+  const values = buildErgebnisRow_(p, now);
+  const row = sheet.getLastRow() + 1;
+  sheet.getRange(row, 1, 1, values.length).setValues([values]);
+  const id = 'ERG-' + Utilities.getUuid().slice(0, 8).toUpperCase();
+  const idCol = ensureColumn_(sheet, 'Ergebnis_ID');
+  sheet.getRange(row, idCol).setValue(id);
+  return { created: true, id: id };
 }
 
 function getOrCreateParcoursFolder_() {
@@ -816,13 +795,13 @@ function buildErgebnisRow_(p, timestamp) {
   return [
     timestamp,
     p.datum || '',
-    p.ort || '',
-    p.hund || '',
-    p.hundefuehrer || '',
-    isRO ? 'RO' : p.disziplin || '',
+    safeSheetCell_(p.ort || ''),
+    safeSheetCell_(p.hund || ''),
+    safeSheetCell_(p.hundefuehrer || ''),
+    isRO ? 'RO' : safeSheetCell_(p.disziplin || ''),
     isRO ? '' : p.punkte != null ? String(p.punkte).replace('.', ',') : '',
     !isRO && (p.disziplin === 'CSC Team' || p.disziplin === 'Shorty') ? p.zeit || '' : '',
-    p.teamname || '',
+    safeSheetCell_(p.teamname || ''),
     p.uo != null ? String(p.uo).replace('.', ',') : '',
     p.gl1000m || '',
     p.disziplin === 'GL 2000m' ? p.zeit || '' : '',
@@ -846,12 +825,25 @@ function buildErgebnisRow_(p, timestamp) {
   ];
 }
 
+function findErgebnisRow_(sheet, id) {
+  const idStr = String(id || '').trim();
+  if (idStr.indexOf('ERG-') === 0) {
+    const idCol = ensureColumn_(sheet, 'Ergebnis_ID');
+    const colVals = sheet.getRange(1, idCol, sheet.getLastRow(), 1).getDisplayValues();
+    for (let i = 1; i < colVals.length; i++) {
+      if (String(colVals[i][0] || '').trim() === idStr) return i + 1;
+    }
+    throw new Error('Ergebnis-ID nicht gefunden: ' + idStr);
+  }
+  const m = idStr.match(/^E-(\d+)$/);
+  if (!m) throw new Error('Ungültige Ergebnis-ID: ' + idStr);
+  return Number(m[1]);
+}
+
 function updateErgebnis_(p, actor) {
-  const m = String(p.id || '').match(/^E-(\d+)$/);
-  if (!m) throw new Error('Ungültige Ergebnis-ID: ' + p.id);
-  const row = Number(m[1]);
   const sheet = SpreadsheetApp.getActiveSpreadsheet().getSheetByName(SHEETS.DATENBANK);
   if (!sheet) throw new Error('Blatt Datenbank nicht gefunden');
+  const row = findErgebnisRow_(sheet, p.id);
   const isPriv = actor && (actor.role === 'admin' || actor.role === 'trainer');
   if (!isPriv && actor && actor.name) {
     const owner = String(sheet.getRange(row, 5).getDisplayValue() || '').trim().toLowerCase();
@@ -867,11 +859,9 @@ function updateErgebnis_(p, actor) {
 }
 
 function deleteErgebnis_(p) {
-  const m = String(p.id || '').match(/^E-(\d+)$/);
-  if (!m) throw new Error('Ungültige Ergebnis-ID: ' + p.id);
-  const row = Number(m[1]);
   const sheet = SpreadsheetApp.getActiveSpreadsheet().getSheetByName(SHEETS.DATENBANK);
   if (!sheet) throw new Error('Blatt Datenbank nicht gefunden');
+  const row = findErgebnisRow_(sheet, p.id);
   sheet.deleteRow(row);
   return { deleted: true };
 }
