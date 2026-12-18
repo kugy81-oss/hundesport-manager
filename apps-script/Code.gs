@@ -264,11 +264,19 @@ function getPublicBootstrapData_() {
   if (cached) {
     try { return JSON.parse(cached); } catch (e) {}
   }
+  const cutoffDate = new Date();
+  cutoffDate.setMonth(cutoffDate.getMonth() - 3);
+  const cutoffIso = Utilities.formatDate(cutoffDate, Session.getScriptTimeZone(), 'yyyy-MM-dd');
+  const isRecentOrFuture = (d) => {
+    const iso = normDate_(d || '');
+    return !iso || iso >= cutoffIso;
+  };
+
   const data = {
     trainings: [],
     zusagen: [],
-    turniereTHS: readSheetObjects(SHEETS.TURNIERE_THS),
-    turniereRO: readSheetObjects(SHEETS.TURNIERE_RO),
+    turniereTHS: readSheetObjects(SHEETS.TURNIERE_THS).filter((r) => isRecentOrFuture(r['Datum bis:'] || r.Datum)),
+    turniereRO: readSheetObjects(SHEETS.TURNIERE_RO).filter((r) => isRecentOrFuture(r['Datum bis:'] || r.Datum)),
     meldelisten: [],
     datenbank: [],
     parcours: [],
@@ -308,23 +316,33 @@ function getBootstrapDataForUser_(actor) {
     datenbank = isMemberOwn ? ownFilter(allDb, 'Hundeführer') : allDb;
   }
 
+  const cutoffDate = new Date();
+  cutoffDate.setMonth(cutoffDate.getMonth() - 3);
+  const cutoffIso = Utilities.formatDate(cutoffDate, Session.getScriptTimeZone(), 'yyyy-MM-dd');
+  const isRecentOrFuture = (d) => {
+    const iso = normDate_(d || '');
+    return !iso || iso >= cutoffIso;
+  };
+
   return {
-    trainings: readTrainings_().map((t) => ({
-      ID: t.id,
-      Datum: t.datum,
-      Uhrzeit: t.uhrzeit,
-      Ende: t.ende,
-      Sportart: t.sportart,
-      Trainer: t.trainer,
-      Ort: t.ort,
-      Thema: t.thema,
-      Status: t.status,
-      _row: t.row,
-    })),
+    trainings: readTrainings_()
+      .filter((t) => isRecentOrFuture(t.datum))
+      .map((t) => ({
+        ID: t.id,
+        Datum: t.datum,
+        Uhrzeit: t.uhrzeit,
+        Ende: t.ende,
+        Sportart: t.sportart,
+        Trainer: t.trainer,
+        Ort: t.ort,
+        Thema: t.thema,
+        Status: t.status,
+        _row: t.row,
+      })),
     zusagen: isTemp ? [] : readSheetObjects(SHEETS.TRAININGS_ZUSAGEN),
-    turniereTHS: readSheetObjects(SHEETS.TURNIERE_THS),
-    turniereRO: readSheetObjects(SHEETS.TURNIERE_RO),
-    meldelisten: isTemp ? [] : readSheetObjects(SHEETS.MELDELISTEN),
+    turniereTHS: readSheetObjects(SHEETS.TURNIERE_THS).filter((r) => isRecentOrFuture(r['Datum bis:'] || r.Datum)),
+    turniereRO: readSheetObjects(SHEETS.TURNIERE_RO).filter((r) => isRecentOrFuture(r['Datum bis:'] || r.Datum)),
+    meldelisten: isTemp ? [] : readSheetObjects(SHEETS.MELDELISTEN).filter((r) => isRecentOrFuture(r.Datum)),
     datenbank: datenbank,
     parcours: isTemp ? [] : readSheetObjects(SHEETS.PARCOURS),
     abwesenheiten: isTemp ? [] : ownFilter(readSheetObjects(SHEETS.ABWESENHEITEN), 'Hundeführer'),
