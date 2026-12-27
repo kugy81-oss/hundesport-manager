@@ -43,7 +43,11 @@ export function VereinHomepageView({
   onOpenGuestPortal,
   onOpenMemberApp,
 }: VereinHomepageViewProps) {
-  const [page, setPage] = useState<'start' | 'events'>('start');
+  const [page, setPage] = useState<'start' | 'events' | 'impressum' | 'datenschutz'>('start');
+  const openPage = (next: 'start' | 'events' | 'impressum' | 'datenschutz') => {
+    setPage(next);
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  };
   const [kName, setKName] = useState('');
   const [kEmail, setKEmail] = useState('');
   const [kTelefon, setKTelefon] = useState('');
@@ -193,7 +197,189 @@ export function VereinHomepageView({
         </div>
       </header>
 
-      {page === 'events' ? (
+      {page === 'impressum' ? (
+        <main className="mx-auto max-w-4xl space-y-6 px-5 py-12">
+          <button
+            type="button"
+            onClick={() => openPage('start')}
+            className="text-xs font-bold text-blue-700 hover:underline"
+          >
+            ← Zurück zur Startseite
+          </button>
+          <article className="space-y-5 rounded-3xl bg-white p-6 text-sm leading-relaxed text-slate-700 shadow-sm ring-1 ring-slate-200/70 sm:p-8">
+            <h1 className="text-3xl font-extrabold tracking-tight text-slate-900">Impressum</h1>
+
+            <section>
+              <h2 className="text-base font-extrabold text-slate-900">Angaben gemäß § 5 DDG</h2>
+              <p className="mt-1">
+                <strong>Hundesportverein Lichtenfels e.V.</strong>
+                <br />
+                Hangleite
+                <br />
+                96215 Schönsreuth / Lichtenfels
+              </p>
+            </section>
+
+            <section>
+              <h2 className="text-base font-extrabold text-slate-900">Kontakt</h2>
+              <p className="mt-1">
+                Telefon: <a href="tel:+491708446604" className="text-blue-700 hover:underline">0170 8446604</a>
+                <br />
+                E-Mail: <a href="mailto:info@hsv-lichtenfels.de" className="text-blue-700 hover:underline">info@hsv-lichtenfels.de</a>
+              </p>
+            </section>
+
+            <section>
+              <h2 className="text-base font-extrabold text-slate-900">Registereintrag</h2>
+              <p className="mt-1">
+                Eintragung im Vereinsregister.
+                <br />
+                Registergericht: Amtsgericht Lichtenfels
+                <br />
+                Registernummer: VR 107
+              </p>
+            </section>
+
+            <section>
+              <h2 className="text-base font-extrabold text-slate-900">
+                Verantwortlich für den Inhalt nach § 18 Abs. 2 MStV
+              </h2>
+              <p className="mt-1">Vorstand in Vertretung: Isabella-Maria Pillath (Bella)</p>
+            </section>
+
+            <section>
+              <h2 className="text-base font-extrabold text-slate-900">Haftung für Inhalte</h2>
+              <p className="mt-1">
+                Die Inhalte unserer Seiten wurden mit größter Sorgfalt erstellt. Für die Richtigkeit,
+                Vollständigkeit und Aktualität der Inhalte können wir jedoch keine Gewähr übernehmen.
+                Als Diensteanbieter sind wir gemäß § 7 Abs. 1 DDG für eigene Inhalte auf diesen Seiten
+                nach den allgemeinen Gesetzen verantwortlich. Nach §§ 8 bis 10 DDG sind wir als
+                Diensteanbieter jedoch nicht verpflichtet, übermittelte oder gespeicherte fremde
+                Informationen zu überwachen oder nach Umständen zu forschen, die auf eine rechtswidrige
+                Tätigkeit hinweisen. Bei Bekanntwerden von Rechtsverletzungen werden wir entsprechende
+                Inhalte umgehend entfernen.
+              </p>
+            </section>
+
+            <section>
+              <h2 className="text-base font-extrabold text-slate-900">Haftung für Links</h2>
+              <p className="mt-1">
+                Unser Angebot enthält Links zu externen Websites Dritter, auf deren Inhalte wir keinen
+                Einfluss haben. Deshalb können wir für diese fremden Inhalte auch keine Gewähr
+                übernehmen. Für die Inhalte der verlinkten Seiten ist stets der jeweilige Anbieter
+                oder Betreiber der Seiten verantwortlich. Bei Bekanntwerden von Rechtsverletzungen
+                werden wir derartige Links umgehend entfernen.
+              </p>
+            </section>
+
+            <section>
+              <h2 className="text-base font-extrabold text-slate-900">Urheberrecht</h2>
+              <p className="mt-1">
+                Die durch den Seitenbetreiber erstellten Inhalte und Werke auf diesen Seiten unterliegen
+                dem deutschen Urheberrecht. Downloads und Kopien dieser Seite sind nur für den privaten,
+                nicht kommerziellen Gebrauch gestattet. Sollten Sie trotzdem auf eine
+                Urheberrechtsverletzung aufmerksam werden, bitten wir um einen entsprechenden Hinweis.
+              </p>
+            </section>
+          </article>
+        </main>
+      ) : page === 'datenschutz' ? (
+        <main className="mx-auto max-w-4xl space-y-6 px-5 py-12">
+          <button
+            type="button"
+            onClick={() => openPage('start')}
+            className="text-xs font-bold text-blue-700 hover:underline"
+          >
+            ← Zurück zur Startseite
+          </button>
+          <article className="space-y-5 rounded-3xl bg-white p-6 text-sm leading-relaxed text-slate-700 shadow-sm ring-1 ring-slate-200/70 sm:p-8">
+            <h1 className="text-3xl font-extrabold tracking-tight text-slate-900">
+              Datenschutzerklärung
+            </h1>
+
+            <section>
+              <h2 className="text-base font-extrabold text-slate-900">1. Verantwortlicher</h2>
+              <p className="mt-1">
+                <strong>Hundesportverein Lichtenfels e.V.</strong>
+                <br />
+                Hangleite, 96215 Schönsreuth / Lichtenfels
+                <br />
+                Telefon: 0170 8446604
+                <br />
+                E-Mail: <a href="mailto:info@hsv-lichtenfels.de" className="text-blue-700 hover:underline">info@hsv-lichtenfels.de</a>
+              </p>
+            </section>
+
+            <section>
+              <h2 className="text-base font-extrabold text-slate-900">2. Allgemeines &amp; Hosting</h2>
+              <p className="mt-1">
+                Wir behandeln Ihre personenbezogenen Daten vertraulich und entsprechend den gesetzlichen
+                Datenschutzvorschriften (DSGVO, BDSG, TDDDG). Diese Website wird über{' '}
+                <strong>GitHub Pages</strong> (GitHub, Inc., USA; EU-US Data Privacy Framework)
+                bereitgestellt. Beim Aufruf der Seite werden technisch notwendige Zugriffsdaten
+                (z. B. IP-Adresse, Zeitpunkt, abgerufene Seite, Browsertyp, Betriebssystem) kurzzeitig
+                in Server-Logfiles verarbeitet (Art. 6 Abs. 1 lit. f DSGVO).
+              </p>
+            </section>
+
+            <section>
+              <h2 className="text-base font-extrabold text-slate-900">
+                3. Cookies &amp; lokale Speicherung
+              </h2>
+              <p className="mt-1">
+                Diese öffentliche Homepage verwendet <strong>keine Tracking-, Analyse- oder Werbe-Cookies</strong>{' '}
+                und bindet keine externen Social-Media-Plugins oder Kartendienste ein. Soweit im
+                angeschlossenen Mitglieder- oder Gastportal technisch notwendige Speicherungen im Browser
+                (z. B. für Einstellungen oder Anmelde-Status) erfolgen, geschieht dies ausschließlich auf
+                Grundlage von § 25 Abs. 2 Nr. 2 TDDDG i.V.m. Art. 6 Abs. 1 lit. b bzw. f DSGVO.
+              </p>
+            </section>
+
+            <section>
+              <h2 className="text-base font-extrabold text-slate-900">
+                4. Kontaktformular, Terminabruf &amp; E-Mail
+              </h2>
+              <p className="mt-1">
+                Wenn Sie uns per Kontaktformular oder E-Mail eine Anfrage senden, werden Ihre Angaben
+                (Name, E-Mail-Adresse, optional Telefonnummer, Thema und Nachricht) zur Bearbeitung Ihrer
+                Anfrage und für eventuelle Rückfragen verarbeitet (Art. 6 Abs. 1 lit. b bzw. f DSGVO).
+                Die technische Verarbeitung der Anfragen sowie die Anzeige aktueller Trainings-, Turnier-
+                und Seminartermine erfolgt über <strong>Google Workspace / Google Apps Script</strong>{' '}
+                (Google Ireland Limited, Dublin). Eine Weitergabe an sonstige Dritte erfolgt nicht ohne
+                Ihre ausdrückliche Einwilligung. Anfragen werden nach abschließender Bearbeitung gelöscht,
+                sofern keine gesetzlichen Aufbewahrungspflichten entgegenstehen.
+              </p>
+            </section>
+
+            <section>
+              <h2 className="text-base font-extrabold text-slate-900">
+                5. Onlinepräsenzen in sozialen Medien
+              </h2>
+              <p className="mt-1">
+                Soweit wir Präsenzen in sozialen Netzwerken unterhalten, gelten beim Aufruf der
+                jeweiligen Plattformen die Datenschutzhinweise des jeweiligen Betreibers. Es werden auf
+                dieser Homepage keine Social-Plugins automatisch geladen.
+              </p>
+            </section>
+
+            <section>
+              <h2 className="text-base font-extrabold text-slate-900">6. Ihre Rechte nach der DSGVO</h2>
+              <ul className="mt-1 list-disc space-y-1 pl-5">
+                <li><strong>Auskunft</strong> über Ihre gespeicherten Daten (Art. 15 DSGVO)</li>
+                <li><strong>Berichtigung</strong> unrichtiger oder unvollständiger Daten (Art. 16 DSGVO)</li>
+                <li><strong>Löschung</strong> Ihrer Daten, sofern keine Pflichten entgegenstehen (Art. 17 DSGVO)</li>
+                <li><strong>Einschränkung der Verarbeitung</strong> (Art. 18 DSGVO)</li>
+                <li><strong>Datenübertragbarkeit</strong> (Art. 20 DSGVO)</li>
+                <li><strong>Widerspruch</strong> gegen die Verarbeitung (Art. 21 DSGVO)</li>
+                <li>
+                  <strong>Beschwerderecht</strong> bei einer Datenschutzaufsichtsbehörde (Art. 77 DSGVO),
+                  z. B. beim Bayerischen Landesamt für Datenschutzaufsicht (BayLDA).
+                </li>
+              </ul>
+            </section>
+          </article>
+        </main>
+      ) : page === 'events' ? (
         <main className="mx-auto max-w-6xl space-y-8 px-5 py-12">
           <div className="flex flex-wrap items-end justify-between gap-4">
             <div>
@@ -721,6 +907,11 @@ export function VereinHomepageView({
                   <br />
                   Mitglied im BLV e.V. (Kreisgruppe 4 Oberfranken)
                 </p>
+                <p className="mt-3 text-xs leading-relaxed text-slate-600">
+                  Tel.: <a href="tel:+491708446604" className="font-semibold text-blue-700 hover:underline">0170 8446604</a>
+                  <br />
+                  E-Mail: <a href="mailto:info@hsv-lichtenfels.de" className="font-semibold text-blue-700 hover:underline">info@hsv-lichtenfels.de</a>
+                </p>
               </div>
               <div className="rounded-2xl bg-white p-6 shadow-sm ring-1 ring-slate-200/70">
                 <div className="flex items-center gap-3">
@@ -841,14 +1032,18 @@ export function VereinHomepageView({
             <span>© {new Date().getFullYear()} HSV Lichtenfels e.V.</span>
           </div>
           <div className="flex items-center gap-4">
-            <button type="button" onClick={() => setPage('events')} className="hover:text-slate-800">
+            <button type="button" onClick={() => openPage('events')} className="hover:text-slate-800">
               Termine &amp; Turniere
             </button>
             <button type="button" onClick={onOpenMemberApp} className="hover:text-slate-800">
               Mitglieder-App
             </button>
-            <span>Impressum</span>
-            <span>Datenschutz</span>
+            <button type="button" onClick={() => openPage('impressum')} className="hover:text-slate-800">
+              Impressum
+            </button>
+            <button type="button" onClick={() => openPage('datenschutz')} className="hover:text-slate-800">
+              Datenschutz
+            </button>
           </div>
         </div>
       </footer>
