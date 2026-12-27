@@ -255,6 +255,7 @@ function adminGetOverview() {
     aushaenge: readAushaenge_(),
     dienste: readDienste_(),
     reminderTriggerActive: isReminderTriggerActive_(),
+    terminReminderTriggerActive: isTerminReminderTriggerActive_(),
     kasseArtikel: readKasseArtikel_(),
     kasseBuchungen: readKasseBuchungen_(),
     kasseZahlungInfo: PropertiesService.getScriptProperties().getProperty('KASSE_ZAHLUNG_INFO') || '',
@@ -1375,6 +1376,140 @@ function adminToggleReminderTrigger(enable) {
   return adminGetOverview();
 }
 
+function isTerminReminderTriggerActive_() {
+  try {
+    return ScriptApp.getProjectTriggers().some(
+      (t) => t.getHandlerFunction() === 'sendTerminReminders'
+    );
+  } catch (e) {
+    return false;
+  }
+}
+
+/**
+ * Sendet Erinnerungen für alle Termine (Trainings, Sonstiges, Turniere), die morgen stattfinden.
+ * Mit options.testEmail wird nur eine Test-Vorschau an diese eine Adresse gesendet.
+ */
+function sendTerminReminders(options) {
+  const testEmail = options && options.testEmail ? String(options.testEmail).trim().toLowerCase() : '';
+  const today = new Date();
+  today.setHours(0, 0, 0, 0);
+
+  const benutzer = readBenutzer_();
+  const emailByName = {};
+  benutzer.forEach((u) => {
+    if (u.name && u.email && u.email.indexOf('@verein.local') < 0 && !u.gesperrt && !u.abgelaufen) {
+      emailByName[String(u.name).trim().toLowerCase()] = u.email;
+    }
+  });
+
+  const trainings = readTrainings_().filter((t) => t.status !== 'Abgesagt');
+  const zusagen = readZusagen_();
+  const turniere = readTurniere_().filter((t) => !t.abgesagt);
+  const meldungen = readMeldungen_();
+
+  let sent = 0;
+
+  // Test-Modus: nächste anstehende Veranstaltung als Vorschau an testEmail senden
+  if (testEmail) {
+    const nextTr = trainings.find((t) => t.datum >= Utilities.formatDate(today, tz_(), 'yyyy-MM-dd'));
+    const nextTu = turniere.find((t) => t.datum >= Utilities.formatDate(today, tz_(), 'yyyy-MM-dd'));
+    const subject = '🧪 [TEST] Termin-Erinnerung – HSV Lichtenfels';
+    const body =
+      'Hallo,\n\ndies ist eine Test-Erinnerung aus dem Hundesport Manager.\n\n' +
+      (nextTr
+        ? 'Nächstes Training/Event: ' + nextTr.thema + ' am ' + nextTr.datum + (nextTr.uhrzeit ? ' um ' + nextTr.uhrzeit + ' Uhr' : '') + ' (' + nextTr.ort + ')\n'
+        : '') +
+      (nextTu
+        ? 'Nächstes Turnier: ' + (nextTu.name || nextTu.verein) + ' am ' + nextTu.datum + '\n'
+        : '') +
+      '\nZur App: https://kugy81-oss.github.io/hundesport-manager/\n\nSportliche Grüße\nHSV Lichtenfels';
+    MailApp.sendEmail(testEmail, subject, body);
+    return { sent: 1, test: true };
+  }
+
+  // 1) Trainings & Sonstiges (morgen: diffDays === 1)
+  trainings.forEach((tr) => {
+    const d = isoToDate_(tr.datum);
+    if (!d) return;
+    const diffDays = Math.round((d.getTime() - today.getTime()) / (1000 * 60 * 60 * 24));
+    if (diffDays !== 1) return;
+
+    const teilnehmer = zusagen.filter((z) => z.trainingId === tr.id && z.status === 'Zugesagt');
+    const notified = {};
+    teilnehmer.forEach((z) => {
+      const email = emailByName[String(z.hundefuehrer || '').trim().toLowerCase()];
+      if (!email || notified[email]) return;
+      notified[email] = true;
+      const subject = '⏰ Erinnerung morgen: ' + tr.thema + ' (' + tr.datum + ')';
+      const body =
+        'Hallo ' + z.hundefuehrer + ',\n\n' +
+        'morgen findet dein Termin beim HSV Lichtenfels statt:\n' +
+        '• ' + tr.thema + ' (' + tr.sportart + ')\n' +
+        '• Datum: ' + tr.datum + (tr.uhrzeit ? ' um ' + tr.uhrzeit + ' Uhr' : '') + '\n' +
+        '• Ort: ' + (tr.ort || 'Vereinsgelände') + '\n\n' +
+        'Bis morgen!\nhttps://kugy81-oss.github.io/hundesport-manager/';
+      try {
+        MailApp.sendEmail(email, subject, body);
+        sent++;
+      } catch (e) {}
+    });
+  });
+
+  // 2) Turniere (morgen: diffDays === 1)
+  turniere.forEach((tu) => {
+    const d = isoToDate_(tu.datum);
+    if (!d) return;
+    const diffDays = Math.round((d.getTime() - today.getTime()) / (1000 * 60 * 60 * 24));
+    if (diffDays !== 1) return;
+
+    const starter = meldungen.filter(
+      (m) =>
+        (m.status === 'Angemeldet' || m.status === 'Interessiert') &&
+        m.datum === tu.datum &&
+        String(m.ort || '').trim().toLowerCase() === String(tu.verein || '').trim().toLowerCase()
+    );
+    const notified = {};
+    starter.forEach((m) => {
+      const email = emailByName[String(m.hundefuehrer || '').trim().toLowerCase()];
+      if (!email || notified[email]) return;
+      notified[email] = true;
+      const subject = '🏆 Turnier-Erinnerung morgen: ' + (tu.name || tu.verein);
+      const body =
+        'Hallo ' + m.hundefuehrer + ',\n\n' +
+        'morgen steht dein Turnier an:\n' +
+        '• ' + (tu.name || tu.verein) + ' (' + tu.sportart + ')\n' +
+        '• Datum: ' + tu.datum + '\n' +
+        '• Ausrichter: ' + tu.verein + '\n' +
+        '• Gemeldet: ' + m.disziplin + ' mit ' + m.hund + ' (' + m.status + ')\n\n' +
+        'Viel Erfolg!\nhttps://kugy81-oss.github.io/hundesport-manager/';
+      try {
+        MailApp.sendEmail(email, subject, body);
+        sent++;
+      } catch (e) {}
+    });
+  });
+
+  return { sent: sent };
+}
+
+function adminRunTerminReminders(testEmail) {
+  assertAdmin_();
+  const res = sendTerminReminders(testEmail ? { testEmail: testEmail } : {});
+  return Object.assign({}, res, { overview: adminGetOverview() });
+}
+
+function adminToggleTerminReminderTrigger(enable) {
+  assertAdmin_();
+  ScriptApp.getProjectTriggers().forEach((t) => {
+    if (t.getHandlerFunction() === 'sendTerminReminders') ScriptApp.deleteTrigger(t);
+  });
+  if (enable) {
+    ScriptApp.newTrigger('sendTerminReminders').timeBased().everyDays(1).atHour(18).create();
+  }
+  return adminGetOverview();
+}
+
 // ---------- Hüttenkasse / Getränke & Essen ----------
 
 const SHEET_KASSE_ARTIKEL = 'Kasse_Artikel';
@@ -1793,6 +1928,10 @@ function handleAdminApi_(body) {
       return adminSaveDienst(p);
     case 'deleteDienst':
       return adminDeleteDienst(p.row);
+    case 'runTerminReminders':
+      return adminRunTerminReminders(p.testEmail);
+    case 'toggleTerminReminderTrigger':
+      return adminToggleTerminReminderTrigger(Boolean(p.enable));
     default:
       throw new Error('Unbekannte Admin-API-Methode: ' + method);
   }
