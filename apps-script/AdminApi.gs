@@ -140,7 +140,10 @@ function readTrainings_() {
     ort: r.Ort || '',
     thema: r.Thema || '',
     status: r.Status || 'Geplant',
-    wertigkeit: r.Wertigkeit ? parseFloat(String(r.Wertigkeit).replace(',', '.')) || 1 : 1,
+    wertigkeit:
+      r.Wertigkeit !== undefined && r.Wertigkeit !== ''
+        ? parseFloat(String(r.Wertigkeit).replace(',', '.')) || 0
+        : 0,
   }));
 }
 

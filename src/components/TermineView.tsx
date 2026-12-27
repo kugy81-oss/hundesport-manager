@@ -104,7 +104,7 @@ export function TermineView({
   const [trTrainer, setTrTrainer] = useState(profile.hundefuehrer);
   const [trOrt, setTrOrt] = useState('Vereinsgelände');
   const [trThema, setTrThema] = useState('');
-  const [trWertigkeit, setTrWertigkeit] = useState<number>(1);
+  const [trWertigkeit, setTrWertigkeit] = useState<number>(0);
 
   // Turnier Form State
   const [tuDatum, setTuDatum] = useState(() => new Date().toISOString().slice(0, 10));
@@ -611,7 +611,8 @@ export function TermineView({
                           }))
                           .filter((x) => x.card);
                         if (matching.length === 0) return null;
-                        const cost = tr.wertigkeit ?? 1;
+                        const cost = tr.wertigkeit ?? 0;
+                        if (cost <= 0) return null;
                         return (
                           <div className="rounded-xl bg-emerald-50/70 p-2.5 ring-1 ring-emerald-200/70">
                             <div className="mb-1.5 text-[10px] font-bold uppercase tracking-wide text-emerald-800">
@@ -908,8 +909,9 @@ export function TermineView({
                   onChange={(e) => setTrWertigkeit(Number(e.target.value))}
                   className="mt-1 w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text-sm font-semibold text-slate-900"
                 >
+                  <option value={0}>0 Einheiten (Standard-Training / ohne Kartenabzug)</option>
                   <option value={0.5}>0,5 Einheiten (Kurztraining / Junghunde)</option>
-                  <option value={1}>1 Einheit (Standard-Training)</option>
+                  <option value={1}>1 Einheit</option>
                   <option value={1.5}>1,5 Einheiten</option>
                   <option value={2}>2 Einheiten (Intensiv- / Spezialtraining)</option>
                 </select>
