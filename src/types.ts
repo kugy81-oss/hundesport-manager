@@ -182,6 +182,7 @@ export interface Aushang {
   text: string;
   typ: 'info' | 'warnung' | 'platz';
   aktiv: boolean;
+  aufHomepage?: boolean;
   erstelltAm: string;
 }
 
@@ -269,6 +270,17 @@ export interface GastMeldung {
   createdAt: string;
 }
 
+export interface KontaktAnfrage {
+  id: string;
+  name: string;
+  email: string;
+  telefon?: string;
+  thema: string;
+  nachricht: string;
+  status: 'neu' | 'erledigt';
+  erstelltAm: string;
+}
+
 export interface AppData {
   trainings: Training[];
   zusagen: TrainingZusage[];
@@ -287,4 +299,5 @@ export interface AppData {
   kartenLog?: KartenLogEntry[];
   seminare?: SeminarEvent[];
   gastMeldungen?: GastMeldung[];
+  kontaktAnfragen?: KontaktAnfrage[];
 }

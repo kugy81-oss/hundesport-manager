@@ -79,6 +79,8 @@ function doPost(e) {
         return jsonResponse({ ok: true, data: updateGastMeldungByToken_(payload) });
       case 'getGastByToken':
         return jsonResponse({ ok: true, data: getGastMeldungByToken_(payload.editToken) });
+      case 'submitKontaktAnfrage':
+        return jsonResponse({ ok: true, data: submitKontaktAnfrage_(payload) });
 
       // Authentifiziert (alle gültigen Vereinsmitglieder)
       case 'authBootstrap': {
@@ -353,6 +355,7 @@ function getBootstrapDataForUser_(actor) {
     kartenLog: isTemp ? [] : ownFilter(readSheetObjects('Karten_Log'), 'member_name'),
     seminare: readSheetObjects('Seminare'),
     gastMeldungen: isPrivileged ? readSheetObjects('Gast_Meldungen') : [],
+    kontaktAnfragen: isPrivileged ? readSheetObjects('Kontakt_Anfragen') : [],
     kasseArtikel: isTemp ? [] : ensureKasseArtikelSheet_(),
     kasseBuchungen: isTemp ? [] : ownFilter(readSheetObjects('Kasse_Buchungen'), 'Mitglied'),
     kasseZahlungInfo: isTemp
@@ -964,6 +967,86 @@ function deductTrainingskarte_(p) {
     }
   }
   throw new Error('Trainingskarte nicht gefunden: ' + cardId);
+}
+
+const KONTAKT_HEADERS = ['ID', 'Name', 'Email', 'Telefon', 'Thema', 'Nachricht', 'Status', 'ErstelltAm'];
+
+/** Öffentliches Kontaktformular von hsv-lichtenfels.de (mit Honeypot + Rate-Limit). */
+function submitKontaktAnfrage_(p) {
+  if (p.website || p.hp) {
+    throw new Error('Ungültige Anfrage.');
+  }
+  const name = String(p.name || '').trim();
+  const email = String(p.email || '').trim();
+  const telefon = String(p.telefon || '').trim();
+  const thema = String(p.thema || 'Allgemeine Anfrage').trim();
+  const nachricht = String(p.nachricht || '').trim();
+  if (!name || !email || !nachricht) {
+    throw new Error('Bitte Name, E-Mail und Nachricht ausfüllen.');
+  }
+
+  const cache = CacheService.getScriptCache();
+  const globalCount = Number(cache.get('kontakt_rl_global') || '0');
+  if (globalCount >= 20) {
+    throw new Error('Aktuell sehr viele Anfragen. Bitte versuche es in 10 Minuten erneut.');
+  }
+  const mailKey = 'kontakt_rl_' + email.toLowerCase().slice(0, 60);
+  const count = Number(cache.get(mailKey) || '0');
+  if (count >= 3) {
+    throw new Error('Zu viele Anfragen in kurzer Zeit. Bitte warte 10 Minuten.');
+  }
+  cache.put('kontakt_rl_global', String(globalCount + 1), 600);
+  cache.put(mailKey, String(count + 1), 600);
+
+  const sheet = getOrCreateSheet('Kontakt_Anfragen', KONTAKT_HEADERS);
+  const id = 'KON-' + Utilities.getUuid().slice(0, 6).toUpperCase();
+  const now = Utilities.formatDate(new Date(), Session.getScriptTimeZone(), 'dd.MM.yyyy HH:mm');
+  sheet.appendRow([
+    id,
+    safeSheetCell_(name),
+    safeSheetCell_(email),
+    safeSheetCell_(telefon),
+    safeSheetCell_(thema),
+    safeSheetCell_(nachricht),
+    'neu',
+    now,
+  ]);
+
+  // E-Mail-Benachrichtigung an alle aktiven Trainer & Admins
+  try {
+    const benutzer = readBenutzer_();
+    const recipients = {};
+    benutzer.forEach((u) => {
+      if (u.gesperrt || u.abgelaufen) return;
+      const e = String(u.email || '').trim().toLowerCase();
+      if (!e || e.indexOf('@') < 0 || e.indexOf('@verein.local') !== -1) return;
+      const hasTrainerTitle = Array.isArray(u.titel) && u.titel.some((t) => String(t).toLowerCase() === 'trainer');
+      if (u.role === 'admin' || u.role === 'trainer' || hasTrainerTitle) {
+        recipients[e] = true;
+      }
+    });
+    const toList = Object.keys(recipients);
+    if (toList.length > 0) {
+      MailApp.sendEmail({
+        to: toList.join(','),
+        replyTo: email,
+        subject: '[HSV Lichtenfels Homepage] ' + thema + ' – ' + name,
+        body:
+          'Neue Anfrage über das Kontaktformular auf hsv-lichtenfels.de:\n\n' +
+          'ID: ' + id + '\n' +
+          'Name: ' + name + '\n' +
+          'E-Mail: ' + email + '\n' +
+          (telefon ? 'Telefon: ' + telefon + '\n' : '') +
+          'Thema: ' + thema + '\n\n' +
+          'Nachricht:\n' + nachricht + '\n\n' +
+          'Hinweis: Du kannst direkt auf diese E-Mail antworten oder die Anfrage in der Admin-PWA unter „Meldungen“ einsehen.',
+      });
+    }
+  } catch (_err) {
+    // Mail-Fehler soll Speicherung in Google Sheet nicht blockieren
+  }
+
+  return { id: id, status: 'neu', erstelltAm: now };
 }
 
 function submitGastMeldung_(p) {

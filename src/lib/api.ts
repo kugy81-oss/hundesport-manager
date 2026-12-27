@@ -360,6 +360,7 @@ function parseNum(val: string | undefined): number | undefined {
       text: r.Text || '',
       typ: (r.Typ === 'warnung' || r.Typ === 'platz' ? r.Typ : 'info') as Aushang['typ'],
       aktiv: String(r.Aktiv || 'Ja').toLowerCase() !== 'nein',
+      aufHomepage: String(r.AufHomepage || '').toLowerCase() === 'ja',
       erstelltAm: r.ErstelltAm || '',
     }))
     .filter((a: Aushang) => a.aktiv && (a.titel || a.text));
@@ -437,6 +438,16 @@ function parseNum(val: string | undefined): number | undefined {
           : 'wartend') as GastStatus,
         editToken: r.edit_token || '',
         createdAt: r.created_at || '',
+      })),
+      kontaktAnfragen: (d.kontaktAnfragen || []).map((r: Record<string, string>, idx: number) => ({
+        id: r.ID || `KON-${r._row || idx}`,
+        name: r.Name || '',
+        email: r.Email || '',
+        telefon: r.Telefon || '',
+        thema: r.Thema || 'Allgemeine Anfrage',
+        nachricht: r.Nachricht || '',
+        status: (String(r.Status || 'neu').toLowerCase() === 'erledigt' ? 'erledigt' : 'neu') as 'neu' | 'erledigt',
+        erstelltAm: r.ErstelltAm || '',
       })),
       kasseArtikel: (d.kasseArtikel || []).map((r: Record<string, string>, idx: number) => ({
         id: r.ID || `KA-${r._row || idx}`,
@@ -1120,4 +1131,101 @@ export async function callAdminApi<T = unknown>(
     throw new Error(json.error || 'Admin-API-Fehler');
   }
   return json.data as T;
+}
+
+export const DEMO_KONTAKT_KEY = 'hm_demo_kontakt_anfragen_v1';
+const MELDE_CONFIG_KEY = 'hm_melde_config_v1';
+
+export interface MeldeConfig {
+  thsAktiv: boolean;
+  roAktiv: boolean;
+}
+
+export function getMeldeConfig(): MeldeConfig {
+  try {
+    const raw = localStorage.getItem(MELDE_CONFIG_KEY);
+    if (raw) {
+      const parsed = JSON.parse(raw) as Partial<MeldeConfig>;
+      return {
+        thsAktiv: parsed.thsAktiv !== false,
+        roAktiv: parsed.roAktiv !== false,
+      };
+    }
+  } catch {
+    // ignore storage errors
+  }
+  return { thsAktiv: true, roAktiv: true };
+}
+
+export function saveMeldeConfig(cfg: MeldeConfig): void {
+  try {
+    localStorage.setItem(MELDE_CONFIG_KEY, JSON.stringify(cfg));
+  } catch {
+    // ignore storage errors
+  }
+}
+
+export function getDemoKontaktAnfragen(): Array<{
+  id: string;
+  name: string;
+  email: string;
+  telefon?: string;
+  thema: string;
+  nachricht: string;
+  status: 'neu' | 'erledigt';
+  erstelltAm: string;
+}> {
+  try {
+    const raw = localStorage.getItem(DEMO_KONTAKT_KEY);
+    if (raw) return JSON.parse(raw);
+  } catch {
+    // ignore storage errors
+  }
+  return [];
+}
+
+export async function submitKontaktAnfrage(input: {
+  name: string;
+  email: string;
+  telefon?: string;
+  thema: string;
+  nachricht: string;
+  website?: string;
+}): Promise<{ id: string }> {
+  const apiUrl = getApiUrl();
+  if (!apiUrl) {
+    const id = `KON-${Date.now().toString(36).toUpperCase()}`;
+    const item = {
+      id,
+      name: input.name.trim(),
+      email: input.email.trim(),
+      telefon: input.telefon?.trim() || '',
+      thema: input.thema,
+      nachricht: input.nachricht.trim(),
+      status: 'neu' as const,
+      erstelltAm: new Date().toLocaleString('de-DE', {
+        day: '2-digit',
+        month: '2-digit',
+        year: 'numeric',
+        hour: '2-digit',
+        minute: '2-digit',
+      }),
+    };
+    const next = [item, ...getDemoKontaktAnfragen()];
+    localStorage.setItem(DEMO_KONTAKT_KEY, JSON.stringify(next));
+    return { id };
+  }
+  const resp = await fetch(apiUrl, {
+    method: 'POST',
+    headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+    body: JSON.stringify({
+      action: 'submitKontaktAnfrage',
+      payload: input,
+    }),
+  });
+  const json = await resp.json();
+  if (!json.ok) {
+    throw new Error(json.error || 'Anfrage konnte nicht gesendet werden.');
+  }
+  return json.data as { id: string };
 }

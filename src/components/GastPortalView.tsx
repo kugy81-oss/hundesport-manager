@@ -31,6 +31,8 @@ interface GastPortalViewProps {
       Pick<GastMeldung, 'handlerName' | 'clubName' | 'email' | 'dogName' | 'chipNumber' | 'disziplinen'>
     >
   ) => Promise<void>;
+  thsAnmeldungAktiv?: boolean;
+  roAnmeldungAktiv?: boolean;
   onBackToLogin?: () => void;
 }
 
@@ -105,6 +107,8 @@ export function GastPortalView({
   gastMeldungen,
   onSubmitGastMeldung,
   onUpdateGastByToken,
+  thsAnmeldungAktiv = true,
+  roAnmeldungAktiv = true,
   onBackToLogin,
 }: GastPortalViewProps) {
   const editTokenParam = useMemo(
@@ -172,28 +176,32 @@ export function GastPortalView({
   // Nur unsere eigenen Heimturniere (HSV Lichtenfels)
   const thsHeimturniere = useMemo(
     () =>
-      turniere
-        .filter(
-          (t) =>
-            t.sportart === 'THS' &&
-            !t.abgesagt &&
-            (t.istHeimturnier || t.verein.toLowerCase().includes('lichtenfels'))
-        )
-        .sort((a, b) => a.datum.localeCompare(b.datum)),
-    [turniere]
+      !thsAnmeldungAktiv
+        ? []
+        : turniere
+            .filter(
+              (t) =>
+                t.sportart === 'THS' &&
+                !t.abgesagt &&
+                (t.istHeimturnier || t.verein.toLowerCase().includes('lichtenfels'))
+            )
+            .sort((a, b) => a.datum.localeCompare(b.datum)),
+    [turniere, thsAnmeldungAktiv]
   );
 
   const roHeimturniere = useMemo(
     () =>
-      turniere
-        .filter(
-          (t) =>
-            t.sportart === 'RO' &&
-            !t.abgesagt &&
-            (t.istHeimturnier || t.verein.toLowerCase().includes('lichtenfels'))
-        )
-        .sort((a, b) => a.datum.localeCompare(b.datum)),
-    [turniere]
+      !roAnmeldungAktiv
+        ? []
+        : turniere
+            .filter(
+              (t) =>
+                t.sportart === 'RO' &&
+                !t.abgesagt &&
+                (t.istHeimturnier || t.verein.toLowerCase().includes('lichtenfels'))
+            )
+            .sort((a, b) => a.datum.localeCompare(b.datum)),
+    [turniere, roAnmeldungAktiv]
   );
 
   const seminarList = useMemo(
@@ -496,7 +504,9 @@ export function GastPortalView({
 
           {thsHeimturniere.length === 0 && roHeimturniere.length === 0 && (
             <div className="rounded-2xl bg-white p-5 text-center text-xs text-slate-500 ring-1 ring-slate-200">
-              Aktuell sind keine offenen Heimturniere eingetragen.
+              {!thsAnmeldungAktiv && !roAnmeldungAktiv
+                ? 'Die Online-Turnieranmeldung ist derzeit pausiert.'
+                : 'Aktuell sind keine offenen Heimturniere zur Anmeldung freigeschaltet.'}
             </div>
           )}
 

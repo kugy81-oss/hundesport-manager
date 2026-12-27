@@ -26,6 +26,7 @@ import {
   flushOfflineQueue,
   getApiUrl,
   getCustomTeams,
+  getMeldeConfig,
   getOfflineQueueCount,
   getSavedLiveApiUrl,
   resetDemoData,
@@ -38,6 +39,7 @@ import {
   setApiUrl,
   setTrainingZusage,
   submitGastMeldung,
+  submitKontaktAnfrage,
   syncGoogleLogin,
   syncTokenLogin,
   syncUserSettings,
@@ -78,6 +80,7 @@ import { WetterWidget } from './components/WetterWidget';
 import { DiensteSection } from './components/DiensteSection';
 import { GastAdminView } from './components/GastAdminView';
 import { GastPortalView } from './components/GastPortalView';
+import { VereinHomepageView } from './components/VereinHomepageView';
 import { AdminPwaView } from './components/AdminPwaView';
 import { RoHubView } from './components/RoHubView';
 import { TrainingskartenView } from './components/TrainingskartenView';
@@ -137,6 +140,11 @@ export default function App() {
     const path = window.location.pathname.toLowerCase();
     return p.get('admin') === '1' || path.endsWith('/admin') || path.endsWith('/admin/');
   }, []);
+  const isDirectVereinUrl = useMemo(() => {
+    const path = window.location.pathname.toLowerCase();
+    return path.endsWith('/verein') || path.endsWith('/verein/');
+  }, []);
+  const [vereinMode, setVereinMode] = useState<boolean>(isDirectVereinUrl);
   const [adminMode, setAdminMode] = useState<boolean>(isDirectAdminUrl);
 
   const profile: UserProfile = useMemo(
@@ -266,12 +274,53 @@ export default function App() {
     setShowSettings(false);
   }
 
+  if (vereinMode) {
+    let homepageAushaenge = data.aushaenge || [];
+    if (mode === 'demo') {
+      try {
+        const raw = localStorage.getItem('hm_demo_admin_aushaenge_v1');
+        if (raw) {
+          const demoSaved = JSON.parse(raw) as typeof homepageAushaenge;
+          const seen = new Set(demoSaved.map((a) => a.id));
+          homepageAushaenge = [...demoSaved, ...homepageAushaenge.filter((a) => !seen.has(a.id))];
+        }
+      } catch {
+        // ignore storage errors
+      }
+    }
+    const meldeCfg = getMeldeConfig();
+    return (
+      <VereinHomepageView
+        trainings={data.trainings}
+        turniere={data.turniere}
+        seminare={data.seminare || []}
+        aushaenge={homepageAushaenge}
+        thsAnmeldungAktiv={meldeCfg.thsAktiv}
+        roAnmeldungAktiv={meldeCfg.roAktiv}
+        onSubmitKontakt={async (input) => {
+          await submitKontaktAnfrage(input);
+        }}
+        onOpenGuestPortal={() => {
+          setVereinMode(false);
+          setGuestMode(true);
+        }}
+        onOpenMemberApp={() => {
+          setVereinMode(false);
+          window.history.replaceState({}, '', '/');
+        }}
+      />
+    );
+  }
+
   if (guestMode) {
+    const meldeCfg = getMeldeConfig();
     return (
       <GastPortalView
         turniere={data.turniere}
         seminare={data.seminare || []}
         gastMeldungen={data.gastMeldungen || []}
+        thsAnmeldungAktiv={meldeCfg.thsAktiv}
+        roAnmeldungAktiv={meldeCfg.roAktiv}
         onSubmitGastMeldung={async (input) => {
           const res = await submitGastMeldung(input);
           if (res.data) setData(res.data);

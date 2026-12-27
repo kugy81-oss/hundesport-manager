@@ -1188,7 +1188,7 @@ function adminRejectVorschlag(row) {
 // ---------- Schwarzes Brett (Aushang), Dienste & Meldeschluss-Erinnerung ----------
 
 const SHEET_AUSHANG = 'Aushang';
-const AUSHANG_HEADERS = ['ID', 'Titel', 'Text', 'Typ', 'Aktiv', 'ErstelltAm'];
+const AUSHANG_HEADERS = ['ID', 'Titel', 'Text', 'Typ', 'Aktiv', 'ErstelltAm', 'AufHomepage'];
 
 const SHEET_DIENSTE = 'Dienste';
 const DIENSTE_HEADERS = ['ID', 'Datum', 'Uhrzeit', 'Typ', 'Beschreibung', 'Helfer'];
@@ -1202,6 +1202,7 @@ function readAushaenge_() {
     text: r.Text || '',
     typ: r.Typ || 'info',
     aktiv: String(r.Aktiv || 'Ja').toLowerCase() !== 'nein',
+    aufHomepage: String(r.AufHomepage || '').toLowerCase() === 'ja',
     erstelltAm: r.ErstelltAm || '',
   }));
 }
@@ -1217,6 +1218,7 @@ function adminSaveAushang(a) {
     a.typ || 'info',
     'Ja',
     nowStr_(),
+    a.aufHomepage ? 'Ja' : 'Nein',
   ]);
   return adminGetOverview();
 }
@@ -1792,7 +1794,7 @@ function adminSendEventInfo(p) {
   const pdfUrl = String(p.pdfUrl || '').trim();
   const eventFilter = String(p.eventFilter || '').trim().toLowerCase();
   const target = String(p.target || 'temp'); // 'all' | 'temp' | 'gast' | 'event'
-  const postToBoard = p.postToBoard !== false;
+  const postToBoard = p.postToBoard !== false || p.aufHomepage === true;
   const sendMail = p.sendMail !== false;
 
   if (postToBoard) {
@@ -1802,6 +1804,7 @@ function adminSendEventInfo(p) {
       text: boardText,
       typ: p.typ || 'info',
       aktiv: true,
+      aufHomepage: p.aufHomepage === true,
     });
   }
 

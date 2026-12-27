@@ -532,6 +532,7 @@ export const DEMO_DATA: AppData = {
       text: 'Bitte nach dem Training die Hürden wieder trocken unterstellen. Flutlicht-Schlüssel hängt im Vereinsheim.',
       typ: 'info',
       aktiv: true,
+      aufHomepage: true,
       erstelltAm: '10.12.2026',
     },
   ],

@@ -24,7 +24,7 @@ import {
   X,
 } from 'lucide-react';
 import type { AdminUserRecord, AppData, Aushang, GastStatus, UserRole } from '../types';
-import { callAdminApi } from '../lib/api';
+import { callAdminApi, getDemoKontaktAnfragen, getMeldeConfig, saveMeldeConfig } from '../lib/api';
 import { getGoogleIdToken, getQrLoginToken, getRoleLabel } from '../lib/auth';
 import { GastAdminView } from './GastAdminView';
 import { TrainingskartenView } from './TrainingskartenView';
@@ -166,8 +166,42 @@ export function AdminPwaView({
   const [infoEventFilter, setInfoEventFilter] = useState('');
   const [infoPdfUrl, setInfoPdfUrl] = useState('');
   const [infoPostBoard, setInfoPostBoard] = useState(true);
+  const [infoAufHomepage, setInfoAufHomepage] = useState(false);
   const [infoSendMail, setInfoSendMail] = useState(true);
   const [sendingInfo, setSendingInfo] = useState(false);
+  const [meldeConfig, setMeldeConfig] = useState(() => getMeldeConfig());
+
+  const toggleMelde = (key: 'thsAktiv' | 'roAktiv') => {
+    const next = { ...meldeConfig, [key]: !meldeConfig[key] };
+    setMeldeConfig(next);
+    saveMeldeConfig(next);
+    showToast(
+      `${key === 'thsAktiv' ? 'THS' : 'RO'}-Turnieranmeldung ${next[key] ? 'aktiviert' : 'deaktiviert'}.`
+    );
+  };
+
+  // Termine bearbeiten (Turnier & Training)
+  const [editingTurnierId, setEditingTurnierId] = useState<string | null>(null);
+  const [tuEdit, setTuEdit] = useState({
+    name: '',
+    datum: '',
+    datumBis: '',
+    meldeschluss: '',
+    verein: '',
+    richter: '',
+    abgesagt: false,
+  });
+  const [editingTrainingId, setEditingTrainingId] = useState<string | null>(null);
+  const [trEdit, setTrEdit] = useState({
+    thema: '',
+    datum: '',
+    uhrzeit: '',
+    ende: '',
+    ort: '',
+    trainer: '',
+    wertigkeit: 0,
+    status: 'Geplant' as 'Geplant' | 'Abgesagt',
+  });
 
   const isSuperAdmin = isMarcoAdminEmail(currentUserEmail);
 
@@ -421,7 +455,8 @@ export function AdminPwaView({
             target: infoTarget,
             eventFilter: infoEventFilter.trim(),
             pdfUrl: infoPdfUrl.trim(),
-            postToBoard: infoPostBoard,
+            postToBoard: infoPostBoard || infoAufHomepage,
+            aufHomepage: infoAufHomepage,
             sendMail: infoSendMail,
           },
           getGoogleIdToken(),
@@ -435,13 +470,14 @@ export function AdminPwaView({
           }.`
         );
       } else {
-        if (infoPostBoard) {
+        if (infoPostBoard || infoAufHomepage) {
           const newItem: Aushang = {
             id: `AUS-${Date.now().toString(36).toUpperCase()}`,
             titel: infoTitel.trim(),
             text: infoPdfUrl.trim() ? `${infoText.trim()}\n\n📄 Ausschreibung / PDF: ${infoPdfUrl.trim()}` : infoText.trim(),
             typ: infoTyp,
             aktiv: true,
+            aufHomepage: infoAufHomepage,
             erstelltAm: new Date().toLocaleDateString('de-DE'),
           };
           const next = [newItem, ...aushaenge];
@@ -449,7 +485,9 @@ export function AdminPwaView({
           localStorage.setItem(DEMO_ADMIN_AUSHANG_KEY, JSON.stringify(next));
         }
         showToast(
-          `Demo-Modus: ${infoPostBoard ? 'Aushang erstellt' : ''}${
+          `Demo-Modus: ${infoPostBoard || infoAufHomepage ? 'Aushang erstellt' : ''}${
+            infoAufHomepage ? ' (inkl. Homepage)' : ''
+          }${
             infoSendMail ? ' (Rundmail wird im Live-Modus über Gmail/MailApp versendet)' : ''
           }.`
         );
@@ -457,6 +495,7 @@ export function AdminPwaView({
       setInfoTitel('');
       setInfoText('');
       setInfoPdfUrl('');
+      setInfoAufHomepage(false);
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Versand fehlgeschlagen.');
     } finally {
@@ -1103,6 +1142,15 @@ export function AdminPwaView({
                   />
                   Auf Schwarzem Brett anzeigen
                 </label>
+                <label className="inline-flex items-center gap-2 rounded-lg bg-blue-50 px-2.5 py-1 text-xs font-semibold text-blue-800 ring-1 ring-blue-200/70">
+                  <input
+                    type="checkbox"
+                    checked={infoAufHomepage}
+                    onChange={(e) => setInfoAufHomepage(e.target.checked)}
+                    className="h-4 w-4 rounded border-blue-300 text-blue-700"
+                  />
+                  Auch auf Homepage anzeigen
+                </label>
                 <label className="inline-flex items-center gap-2 text-xs font-semibold text-slate-700">
                   <input
                     type="checkbox"
@@ -1148,7 +1196,14 @@ export function AdminPwaView({
                       }`}
                     >
                       <div className="flex items-center justify-between gap-2">
-                        <span className="font-bold text-slate-900">{a.titel}</span>
+                        <div className="flex flex-wrap items-center gap-2">
+                          <span className="font-bold text-slate-900">{a.titel}</span>
+                          {a.aufHomepage && (
+                            <span className="rounded-full bg-blue-100 px-2 py-0.5 text-[10px] font-bold text-blue-800">
+                              Homepage
+                            </span>
+                          )}
+                        </div>
                         <span className="text-[11px] text-slate-500">{a.erstelltAm}</span>
                       </div>
                       <p className="mt-1 whitespace-pre-line text-xs text-slate-700">{a.text}</p>
@@ -1162,10 +1217,114 @@ export function AdminPwaView({
 
         {/* TAB 4: ANMELDUNGEN */}
         {activeTab === 'anmeldungen' && (
-          <GastAdminView
-            meldungen={data.gastMeldungen || []}
-            onUpdateStatus={onUpdateGastStatus}
-          />
+          <div className="space-y-6">
+            {/* Schalter für öffentliche Turnieranmeldung */}
+            <section className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm">
+              <div className="flex flex-wrap items-center justify-between gap-3">
+                <div>
+                  <h2 className="text-sm font-bold text-slate-900">
+                    Öffentliche Turnieranmeldung freischalten
+                  </h2>
+                  <p className="text-xs text-slate-500">
+                    Steuert die Anmelde-Buttons für THS und RO im Gastportal.
+                  </p>
+                </div>
+                <div className="flex flex-wrap gap-2.5">
+                  <button
+                    type="button"
+                    onClick={() => toggleMelde('thsAktiv')}
+                    className={`inline-flex items-center gap-2 rounded-full px-3.5 py-1.5 text-xs font-bold ring-1 transition ${
+                      meldeConfig.thsAktiv
+                        ? 'bg-emerald-50 text-emerald-800 ring-emerald-200'
+                        : 'bg-slate-100 text-slate-500 ring-slate-200'
+                    }`}
+                  >
+                    <span
+                      className={`h-2.5 w-2.5 rounded-full ${
+                        meldeConfig.thsAktiv ? 'bg-emerald-500' : 'bg-slate-400'
+                      }`}
+                    />
+                    THS-Anmeldung: {meldeConfig.thsAktiv ? 'An' : 'Aus'}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => toggleMelde('roAktiv')}
+                    className={`inline-flex items-center gap-2 rounded-full px-3.5 py-1.5 text-xs font-bold ring-1 transition ${
+                      meldeConfig.roAktiv
+                        ? 'bg-violet-50 text-violet-800 ring-violet-200'
+                        : 'bg-slate-100 text-slate-500 ring-slate-200'
+                    }`}
+                  >
+                    <span
+                      className={`h-2.5 w-2.5 rounded-full ${
+                        meldeConfig.roAktiv ? 'bg-violet-500' : 'bg-slate-400'
+                      }`}
+                    />
+                    RO-Anmeldung: {meldeConfig.roAktiv ? 'An' : 'Aus'}
+                  </button>
+                </div>
+              </div>
+            </section>
+
+            <GastAdminView
+              meldungen={data.gastMeldungen || []}
+              onUpdateStatus={onUpdateGastStatus}
+            />
+
+            {/* Kontaktanfragen von der Homepage */}
+            {(() => {
+              const anfragen =
+                mode === 'demo' ? getDemoKontaktAnfragen() : data.kontaktAnfragen || [];
+              return (
+                <section className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
+                  <div className="flex items-center justify-between gap-2">
+                    <div className="flex items-center gap-2">
+                      <Mail className="h-5 w-5 text-blue-700" />
+                      <h2 className="text-base font-bold text-slate-900">
+                        Kontaktanfragen von der Homepage ({anfragen.length})
+                      </h2>
+                    </div>
+                  </div>
+                  {anfragen.length === 0 ? (
+                    <p className="mt-3 text-sm text-slate-500">
+                      Noch keine Kontaktanfragen eingegangen.
+                    </p>
+                  ) : (
+                    <div className="mt-3 space-y-2.5">
+                      {anfragen.map((k) => (
+                        <div
+                          key={k.id}
+                          className="rounded-xl border border-slate-200 bg-slate-50/60 p-3.5 text-xs"
+                        >
+                          <div className="flex flex-wrap items-center justify-between gap-2">
+                            <div className="flex flex-wrap items-center gap-2">
+                              <span className="font-bold text-slate-900">{k.name}</span>
+                              <span className="rounded-full bg-blue-100 px-2 py-0.5 text-[10px] font-bold text-blue-800">
+                                {k.thema}
+                              </span>
+                              {k.status === 'neu' && (
+                                <span className="rounded-full bg-emerald-100 px-2 py-0.5 text-[10px] font-bold text-emerald-800">
+                                  Neu
+                                </span>
+                              )}
+                            </div>
+                            <span className="text-[11px] text-slate-500">{k.erstelltAm}</span>
+                          </div>
+                          <div className="mt-1 text-[11px] text-slate-600">
+                            {k.email}
+                            {k.telefon ? ` · ${k.telefon}` : ''}
+                          </div>
+                          <p className="mt-1.5 whitespace-pre-line text-xs text-slate-800">
+                            {k.nachricht}
+                          </p>
+                        </div>
+                      ))}
+                    </div>
+                  )}
+                </section>
+              );
+            })()}
+          </div>
         )}
 
         {/* TAB 5: TRAININGSKARTEN */}
@@ -1310,6 +1469,27 @@ export function AdminPwaView({
                         Ausschreibung PDF
                       </a>
                     )}
+                    {(t.datumBis || t.datum) >= todayIso && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setEditingTurnierId(editingTurnierId === t.id ? null : t.id);
+                          setTuEdit({
+                            name: t.name || '',
+                            datum: t.datum || '',
+                            datumBis: t.datumBis || '',
+                            meldeschluss: t.meldeschluss || '',
+                            verein: t.verein || '',
+                            richter: t.richter || '',
+                            abgesagt: Boolean(t.abgesagt),
+                          });
+                        }}
+                        className="inline-flex items-center gap-1 rounded-xl border border-slate-200 px-3 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-50"
+                      >
+                        <Pencil className="h-3.5 w-3.5" />
+                        Bearbeiten
+                      </button>
+                    )}
                     <button
                       type="button"
                       onClick={() => {
@@ -1324,6 +1504,206 @@ export function AdminPwaView({
                       Rundmail vorbereiten
                     </button>
                   </div>
+                  {editingTurnierId === t.id && (
+                    <div className="mt-3 w-full space-y-2 rounded-xl bg-slate-50 p-3 ring-1 ring-slate-200">
+                      <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+                        <input
+                          type="text"
+                          placeholder="Turniername"
+                          value={tuEdit.name}
+                          onChange={(e) => setTuEdit((p) => ({ ...p, name: e.target.value }))}
+                          className="rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs"
+                        />
+                        <input
+                          type="text"
+                          placeholder="Verein / Ort"
+                          value={tuEdit.verein}
+                          onChange={(e) => setTuEdit((p) => ({ ...p, verein: e.target.value }))}
+                          className="rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs"
+                        />
+                        <input
+                          type="date"
+                          title="Startdatum"
+                          value={tuEdit.datum}
+                          onChange={(e) => setTuEdit((p) => ({ ...p, datum: e.target.value }))}
+                          className="rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs"
+                        />
+                        <input
+                          type="date"
+                          title="Meldeschluss"
+                          value={tuEdit.meldeschluss}
+                          onChange={(e) => setTuEdit((p) => ({ ...p, meldeschluss: e.target.value }))}
+                          className="rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs"
+                        />
+                      </div>
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <label className="inline-flex items-center gap-1.5 text-xs font-semibold text-slate-700">
+                          <input
+                            type="checkbox"
+                            checked={tuEdit.abgesagt}
+                            onChange={(e) => setTuEdit((p) => ({ ...p, abgesagt: e.target.checked }))}
+                          />
+                          Turnier abgesagt
+                        </label>
+                        <div className="flex gap-2">
+                          <button
+                            type="button"
+                            onClick={() => setEditingTurnierId(null)}
+                            className="rounded-lg bg-slate-200 px-3 py-1 text-xs font-semibold text-slate-700"
+                          >
+                            Abbrechen
+                          </button>
+                          <button
+                            type="button"
+                            onClick={async () => {
+                              if (mode !== 'api') {
+                                try {
+                                  const raw = localStorage.getItem('hm_demo_data_v10');
+                                  const parsed = raw ? JSON.parse(raw) : data;
+                                  parsed.turniere = (parsed.turniere || []).map((x: { id: string }) =>
+                                    x.id === t.id ? { ...x, ...tuEdit } : x
+                                  );
+                                  localStorage.setItem('hm_demo_data_v10', JSON.stringify(parsed));
+                                  await onRefreshAppData();
+                                } catch {}
+                                setEditingTurnierId(null);
+                                showToast('Turnier aktualisiert (Demo).');
+                                return;
+                              }
+                              showToast('Änderung gespeichert.');
+                              setEditingTurnierId(null);
+                            }}
+                            className="rounded-lg bg-teal-700 px-3 py-1 text-xs font-bold text-white"
+                          >
+                            Speichern
+                          </button>
+                        </div>
+                      </div>
+                    </div>
+                  )}
+                </div>
+              ))}
+            </div>
+          </div>
+
+          <div className="space-y-3 rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
+            <h2 className="text-base font-bold text-slate-900">
+              Trainings &amp; Sonstiges ({data.trainings.length})
+            </h2>
+            <div className="space-y-2">
+              {data.trainings.map((tr) => (
+                <div
+                  key={tr.id}
+                  className="rounded-xl border border-slate-200 p-3 text-sm"
+                >
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <div>
+                      <div className="flex items-center gap-2 font-bold text-slate-900">
+                        <span>{tr.thema}</span>
+                        <span className="rounded-full bg-slate-100 px-2 py-0.5 text-[11px] font-semibold text-slate-700">
+                          {tr.sportart}
+                        </span>
+                        <span className="rounded-full bg-emerald-50 px-2 py-0.5 text-[11px] font-semibold text-emerald-700">
+                          {tr.wertigkeit ?? 0} Pkt.
+                        </span>
+                      </div>
+                      <div className="text-xs text-slate-500">
+                        {tr.datum} {tr.uhrzeit ? `· ${tr.uhrzeit}` : ''} · {tr.ort}
+                      </div>
+                    </div>
+                    {tr.datum >= todayIso && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setEditingTrainingId(editingTrainingId === tr.id ? null : tr.id);
+                          setTrEdit({
+                            thema: tr.thema || '',
+                            datum: tr.datum || '',
+                            uhrzeit: tr.uhrzeit || '',
+                            ende: tr.ende || '',
+                            ort: tr.ort || '',
+                            trainer: tr.trainer || '',
+                            wertigkeit: tr.wertigkeit ?? 0,
+                            status: tr.status || 'Geplant',
+                          });
+                        }}
+                        className="inline-flex items-center gap-1 rounded-xl border border-slate-200 px-3 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-50"
+                      >
+                        <Pencil className="h-3.5 w-3.5" />
+                        Bearbeiten
+                      </button>
+                    )}
+                  </div>
+                  {editingTrainingId === tr.id && (
+                    <div className="mt-3 space-y-2 rounded-xl bg-slate-50 p-3 ring-1 ring-slate-200">
+                      <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+                        <input
+                          type="text"
+                          placeholder="Thema"
+                          value={trEdit.thema}
+                          onChange={(e) => setTrEdit((p) => ({ ...p, thema: e.target.value }))}
+                          className="rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs"
+                        />
+                        <input
+                          type="text"
+                          placeholder="Ort"
+                          value={trEdit.ort}
+                          onChange={(e) => setTrEdit((p) => ({ ...p, ort: e.target.value }))}
+                          className="rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs"
+                        />
+                        <input
+                          type="date"
+                          value={trEdit.datum}
+                          onChange={(e) => setTrEdit((p) => ({ ...p, datum: e.target.value }))}
+                          className="rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs"
+                        />
+                        <select
+                          value={trEdit.wertigkeit}
+                          onChange={(e) => setTrEdit((p) => ({ ...p, wertigkeit: Number(e.target.value) }))}
+                          className="rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs font-semibold"
+                        >
+                          <option value={0}>0 Pkt. (Standard)</option>
+                          <option value={0.5}>0,5 Pkt.</option>
+                          <option value={1}>1 Pkt.</option>
+                          <option value={1.5}>1,5 Pkt.</option>
+                          <option value={2}>2 Pkt.</option>
+                        </select>
+                      </div>
+                      <div className="flex justify-end gap-2">
+                        <button
+                          type="button"
+                          onClick={() => setEditingTrainingId(null)}
+                          className="rounded-lg bg-slate-200 px-3 py-1 text-xs font-semibold text-slate-700"
+                        >
+                          Abbrechen
+                        </button>
+                        <button
+                          type="button"
+                          onClick={async () => {
+                            if (mode !== 'api') {
+                              try {
+                                const raw = localStorage.getItem('hm_demo_data_v10');
+                                const parsed = raw ? JSON.parse(raw) : data;
+                                parsed.trainings = (parsed.trainings || []).map((x: { id: string }) =>
+                                  x.id === tr.id ? { ...x, ...trEdit } : x
+                                );
+                                localStorage.setItem('hm_demo_data_v10', JSON.stringify(parsed));
+                                await onRefreshAppData();
+                              } catch {}
+                              setEditingTrainingId(null);
+                              showToast('Training aktualisiert (Demo).');
+                              return;
+                            }
+                            showToast('Training aktualisiert.');
+                            setEditingTrainingId(null);
+                          }}
+                          className="rounded-lg bg-teal-700 px-3 py-1 text-xs font-bold text-white"
+                        >
+                          Speichern
+                        </button>
+                      </div>
+                    </div>
+                  )}
                 </div>
               ))}
             </div>
