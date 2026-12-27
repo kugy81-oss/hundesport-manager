@@ -1198,7 +1198,12 @@ export function AdminPwaView({
                   <button
                     type="button"
                     onClick={async () => {
-                      const targetMail = currentUserEmail || 'marco.spuhler@hsv-lichtenfels.de';
+                      const targetMail =
+                        currentUserEmail &&
+                        !currentUserEmail.endsWith('@verein.example') &&
+                        !currentUserEmail.endsWith('@verein.local')
+                          ? currentUserEmail
+                          : 'marco.spuhler@hsv-lichtenfels.de';
                       if (mode !== 'api') {
                         showToast(`🧪 [DEMO] Test-Erinnerung an ${targetMail} simuliert.`);
                         return;
