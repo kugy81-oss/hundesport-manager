@@ -1504,9 +1504,20 @@ export function AdminPwaView({
             </div>
 
           <div className="space-y-3 rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
-            <h2 className="text-base font-bold text-slate-900">Turniere & Ausschreibungen ({data.turniere.length})</h2>
-            <div className="space-y-2">
-              {data.turniere.map((t) => (
+            {(() => {
+              const futureTurniere = data.turniere
+                .filter((t) => (t.datumBis || t.datum) >= todayIso)
+                .sort((a, b) => a.datum.localeCompare(b.datum));
+              return (
+                <>
+                  <h2 className="text-base font-bold text-slate-900">
+                    Turniere &amp; Ausschreibungen ({futureTurniere.length})
+                  </h2>
+                  <div className="space-y-2">
+                    {futureTurniere.length === 0 ? (
+                      <p className="text-sm text-slate-500">Aktuell keine anstehenden Turniere.</p>
+                    ) : (
+                      futureTurniere.map((t) => (
                 <div
                   key={t.id}
                   className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-slate-200 p-3 text-sm"
@@ -1680,16 +1691,29 @@ export function AdminPwaView({
                     </div>
                   )}
                 </div>
-              ))}
-            </div>
+              ))
+                    )}
+                  </div>
+                </>
+              );
+            })()}
           </div>
 
           <div className="space-y-3 rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
-            <h2 className="text-base font-bold text-slate-900">
-              Trainings &amp; Sonstiges ({data.trainings.length})
-            </h2>
-            <div className="space-y-2">
-              {data.trainings.map((tr) => (
+            {(() => {
+              const futureTrainings = data.trainings
+                .filter((tr) => tr.datum >= todayIso)
+                .sort((a, b) => a.datum.localeCompare(b.datum));
+              return (
+                <>
+                  <h2 className="text-base font-bold text-slate-900">
+                    Trainings &amp; Sonstiges ({futureTrainings.length})
+                  </h2>
+                  <div className="space-y-2">
+                    {futureTrainings.length === 0 ? (
+                      <p className="text-sm text-slate-500">Aktuell keine anstehenden Trainings oder Termine.</p>
+                    ) : (
+                      futureTrainings.map((tr) => (
                 <div
                   key={tr.id}
                   className="rounded-xl border border-slate-200 p-3 text-sm"
@@ -1832,8 +1856,12 @@ export function AdminPwaView({
                     </div>
                   )}
                 </div>
-              ))}
-            </div>
+              ))
+                    )}
+                  </div>
+                </>
+              );
+            })()}
           </div>
           </div>
         )}

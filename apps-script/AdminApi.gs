@@ -2014,10 +2014,13 @@ function handleAdminApi_(body) {
       const targetSheetName = String(p.sportart || '').toUpperCase() === 'RO' ? SHEETS.TURNIERE_RO : SHEETS.TURNIERE_THS;
       const sheet = getSheetOrThrow_(targetSheetName);
       const rows = readSheetObjects(targetSheetName);
+      const targetDate = normDate_(p.origDatum || p.datum || '');
+      const targetVerein = String(p.origVerein || p.verein || '').trim().toLowerCase();
       const match = rows.find(
         (r) =>
-          String(r.Datum || '').trim().slice(0, 10) === String(p.origDatum || p.datum || '').trim().slice(0, 10) &&
-          String(r['Verein-NR'] || r.Verein || '').trim() === String(p.origVerein || p.verein || '').trim()
+          normDate_(r.Datum) === targetDate &&
+          (String(r['Verein-NR'] || r.Verein || '').trim().toLowerCase() === targetVerein ||
+            (p.name && String(r.Name || r.Turniername || '').trim().toLowerCase() === String(p.name).trim().toLowerCase()))
       );
       if (!match) {
         throw new Error('Turnier nicht gefunden. Bitte neu laden.');
@@ -2045,11 +2048,14 @@ function handleAdminApi_(body) {
       const targetSheetName = String(p.sportart || '').toUpperCase() === 'RO' ? SHEETS.TURNIERE_RO : SHEETS.TURNIERE_THS;
       const sheet = getSheetOrThrow_(targetSheetName);
       const rows = readSheetObjects(targetSheetName);
+      const targetDate = normDate_(p.datum || '');
+      const targetVerein = String(p.verein || '').trim().toLowerCase();
+      const targetName = String(p.name || '').trim().toLowerCase();
       const match = rows.find(
         (r) =>
-          String(r.Datum || '').trim().slice(0, 10) === String(p.datum || '').trim().slice(0, 10) &&
-          String(r['Verein-NR'] || r.Verein || '').trim() === String(p.verein || '').trim() &&
-          (!p.name || String(r.Name || r.Turniername || '').trim() === String(p.name || '').trim())
+          normDate_(r.Datum) === targetDate &&
+          (String(r['Verein-NR'] || r.Verein || '').trim().toLowerCase() === targetVerein ||
+            (targetName && String(r.Name || r.Turniername || '').trim().toLowerCase() === targetName))
       );
       if (!match) {
         throw new Error('Turnier nicht gefunden. Bitte neu laden.');
