@@ -1920,6 +1920,71 @@ function handleAdminApi_(body) {
       return adminToggleAushang(p.row, p.aktiv);
     case 'deleteAushang':
       return adminDeleteAushang(p.row);
+    case 'toggleAushangById': {
+      assertAdmin_();
+      const sheet = getOrCreateSheet(SHEET_AUSHANG, AUSHANG_HEADERS);
+      const last = sheet.getLastRow();
+      if (last > 1) {
+        const ids = sheet.getRange(2, 1, last - 1, 1).getDisplayValues();
+        for (let i = 0; i < ids.length; i++) {
+          if (String(ids[i][0]).trim() === String(p.id || '').trim()) {
+            sheet.getRange(i + 2, 5).setValue(p.aktiv ? 'Ja' : 'Nein');
+            return adminGetOverview();
+          }
+        }
+      }
+      throw new Error('Aushang nicht gefunden.');
+    }
+    case 'deleteAushangById': {
+      assertAdmin_();
+      const sheet = getOrCreateSheet(SHEET_AUSHANG, AUSHANG_HEADERS);
+      const last = sheet.getLastRow();
+      if (last > 1) {
+        const ids = sheet.getRange(2, 1, last - 1, 1).getDisplayValues();
+        for (let i = ids.length - 1; i >= 0; i--) {
+          if (String(ids[i][0]).trim() === String(p.id || '').trim()) {
+            sheet.deleteRow(i + 2);
+            return adminGetOverview();
+          }
+        }
+      }
+      throw new Error('Aushang nicht gefunden.');
+    }
+    case 'deleteTraining':
+      return adminDeleteTraining(p.row, p.id);
+    case 'deleteTrainingById': {
+      assertAdmin_();
+      const sheet = getTrainingsSheet_();
+      const last = sheet.getLastRow();
+      if (last > 1) {
+        const ids = sheet.getRange(2, 1, last - 1, 1).getDisplayValues();
+        for (let i = ids.length - 1; i >= 0; i--) {
+          if (String(ids[i][0]).trim() === String(p.id || '').trim()) {
+            return adminDeleteTraining(i + 2, ids[i][0]);
+          }
+        }
+      }
+      throw new Error('Training nicht gefunden.');
+    }
+    case 'deleteTurnier':
+      return adminDeleteTurnier(p.sheetName, p.row, p.verein);
+    case 'deleteTurnierById': {
+      assertAdmin_();
+      const targetSheetName = String(p.sportart || '').toUpperCase() === 'RO' ? SHEETS.TURNIERE_RO : SHEETS.TURNIERE_THS;
+      const sheet = getSheetOrThrow_(targetSheetName);
+      const rows = readSheetObjects(targetSheetName);
+      const match = rows.find(
+        (r) =>
+          String(r.Datum || '').trim().slice(0, 10) === String(p.datum || '').trim().slice(0, 10) &&
+          String(r['Verein-NR'] || r.Verein || '').trim() === String(p.verein || '').trim() &&
+          (!p.name || String(r.Name || r.Turniername || '').trim() === String(p.name || '').trim())
+      );
+      if (!match) {
+        throw new Error('Turnier nicht gefunden. Bitte neu laden.');
+      }
+      sheet.deleteRow(Number(match._row));
+      return adminGetOverview();
+    }
     case 'sendEventInfo':
       return adminSendEventInfo(p);
     case 'assignTrainingskarte':

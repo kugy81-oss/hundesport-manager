@@ -1192,12 +1192,17 @@ export function AdminPwaView({
                     <div
                       key={a.id}
                       className={`rounded-xl border p-3 text-sm ${
-                        a.aktiv ? 'border-teal-200 bg-teal-50/40' : 'border-slate-200 bg-slate-50 opacity-60'
+                        a.aktiv ? 'border-teal-200 bg-teal-50/40' : 'border-slate-200 bg-slate-50 opacity-65'
                       }`}
                     >
-                      <div className="flex items-center justify-between gap-2">
+                      <div className="flex flex-wrap items-center justify-between gap-2">
                         <div className="flex flex-wrap items-center gap-2">
                           <span className="font-bold text-slate-900">{a.titel}</span>
+                          {!a.aktiv && (
+                            <span className="rounded-full bg-slate-200 px-2 py-0.5 text-[10px] font-bold text-slate-700">
+                              Deaktiviert
+                            </span>
+                          )}
                           {a.aufHomepage && (
                             <span className="rounded-full bg-blue-100 px-2 py-0.5 text-[10px] font-bold text-blue-800">
                               Homepage
@@ -1207,6 +1212,71 @@ export function AdminPwaView({
                         <span className="text-[11px] text-slate-500">{a.erstelltAm}</span>
                       </div>
                       <p className="mt-1 whitespace-pre-line text-xs text-slate-700">{a.text}</p>
+                      <div className="mt-2.5 flex flex-wrap justify-end gap-2">
+                        <button
+                          type="button"
+                          onClick={async () => {
+                            const nextAktiv = !a.aktiv;
+                            try {
+                              if (mode === 'api') {
+                                const res = await callAdminApi<{ aushaenge?: Aushang[] }>(
+                                  'toggleAushangById',
+                                  { id: a.id, aktiv: nextAktiv },
+                                  getGoogleIdToken(),
+                                  getQrLoginToken()
+                                );
+                                if (res?.aushaenge) setAushaenge(res.aushaenge);
+                                await onRefreshAppData();
+                              } else {
+                                const next = aushaenge.map((item) =>
+                                  item.id === a.id ? { ...item, aktiv: nextAktiv } : item
+                                );
+                                setAushaenge(next);
+                                localStorage.setItem(DEMO_ADMIN_AUSHANG_KEY, JSON.stringify(next));
+                              }
+                              showToast(nextAktiv ? 'Aushang aktiviert.' : 'Aushang deaktiviert.');
+                            } catch (err) {
+                              setError(err instanceof Error ? err.message : 'Status konnte nicht geändert werden.');
+                            }
+                          }}
+                          className={`rounded-lg px-2.5 py-1 text-[11px] font-semibold ring-1 transition ${
+                            a.aktiv
+                              ? 'bg-white text-amber-800 ring-amber-200 hover:bg-amber-50'
+                              : 'bg-teal-700 text-white ring-teal-700 hover:bg-teal-800'
+                          }`}
+                        >
+                          {a.aktiv ? 'Deaktivieren' : 'Aktivieren'}
+                        </button>
+                        <button
+                          type="button"
+                          onClick={async () => {
+                            if (!window.confirm(`Meldung „${a.titel}“ endgültig löschen?`)) return;
+                            try {
+                              if (mode === 'api') {
+                                const res = await callAdminApi<{ aushaenge?: Aushang[] }>(
+                                  'deleteAushangById',
+                                  { id: a.id },
+                                  getGoogleIdToken(),
+                                  getQrLoginToken()
+                                );
+                                if (res?.aushaenge) setAushaenge(res.aushaenge);
+                                await onRefreshAppData();
+                              } else {
+                                const next = aushaenge.filter((item) => item.id !== a.id);
+                                setAushaenge(next);
+                                localStorage.setItem(DEMO_ADMIN_AUSHANG_KEY, JSON.stringify(next));
+                              }
+                              showToast('Aushang gelöscht.');
+                            } catch (err) {
+                              setError(err instanceof Error ? err.message : 'Aushang konnte nicht gelöscht werden.');
+                            }
+                          }}
+                          className="inline-flex items-center gap-1 rounded-lg bg-rose-50 px-2.5 py-1 text-[11px] font-semibold text-rose-700 ring-1 ring-rose-200 hover:bg-rose-100"
+                        >
+                          <Trash2 className="h-3 w-3" />
+                          Löschen
+                        </button>
+                      </div>
                     </div>
                   ))}
                 </div>
@@ -1503,6 +1573,30 @@ export function AdminPwaView({
                       <Copy className="h-3.5 w-3.5" />
                       Rundmail vorbereiten
                     </button>
+                    <button
+                      type="button"
+                      onClick={async () => {
+                        if (!window.confirm(`Turnier „${t.name || t.verein}“ (${t.datum}) wirklich aus der Datenbank löschen?`)) return;
+                        try {
+                          if (mode === 'api') {
+                            await callAdminApi(
+                              'deleteTurnierById',
+                              { sportart: t.sportart, datum: t.datum, verein: t.verein, name: t.name },
+                              getGoogleIdToken(),
+                              getQrLoginToken()
+                            );
+                          }
+                          await onRefreshAppData();
+                          showToast('Turnier gelöscht.');
+                        } catch (err) {
+                          setError(err instanceof Error ? err.message : 'Turnier konnte nicht gelöscht werden.');
+                        }
+                      }}
+                      className="inline-flex items-center gap-1 rounded-xl border border-rose-200 bg-rose-50 px-3 py-1.5 text-xs font-semibold text-rose-700 hover:bg-rose-100"
+                    >
+                      <Trash2 className="h-3.5 w-3.5" />
+                      Löschen
+                    </button>
                   </div>
                   {editingTurnierId === t.id && (
                     <div className="mt-3 w-full space-y-2 rounded-xl bg-slate-50 p-3 ring-1 ring-slate-200">
@@ -1611,28 +1705,54 @@ export function AdminPwaView({
                         {tr.datum} {tr.uhrzeit ? `· ${tr.uhrzeit}` : ''} · {tr.ort}
                       </div>
                     </div>
-                    {tr.datum >= todayIso && (
+                    <div className="flex items-center gap-2">
+                      {tr.datum >= todayIso && (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setEditingTrainingId(editingTrainingId === tr.id ? null : tr.id);
+                            setTrEdit({
+                              thema: tr.thema || '',
+                              datum: tr.datum || '',
+                              uhrzeit: tr.uhrzeit || '',
+                              ende: tr.ende || '',
+                              ort: tr.ort || '',
+                              trainer: tr.trainer || '',
+                              wertigkeit: tr.wertigkeit ?? 0,
+                              status: tr.status || 'Geplant',
+                            });
+                          }}
+                          className="inline-flex items-center gap-1 rounded-xl border border-slate-200 px-3 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-50"
+                        >
+                          <Pencil className="h-3.5 w-3.5" />
+                          Bearbeiten
+                        </button>
+                      )}
                       <button
                         type="button"
-                        onClick={() => {
-                          setEditingTrainingId(editingTrainingId === tr.id ? null : tr.id);
-                          setTrEdit({
-                            thema: tr.thema || '',
-                            datum: tr.datum || '',
-                            uhrzeit: tr.uhrzeit || '',
-                            ende: tr.ende || '',
-                            ort: tr.ort || '',
-                            trainer: tr.trainer || '',
-                            wertigkeit: tr.wertigkeit ?? 0,
-                            status: tr.status || 'Geplant',
-                          });
+                        onClick={async () => {
+                          if (!window.confirm(`Termin „${tr.thema}“ (${tr.datum}) wirklich endgültig löschen?`)) return;
+                          try {
+                            if (mode === 'api') {
+                              await callAdminApi(
+                                'deleteTrainingById',
+                                { id: tr.id },
+                                getGoogleIdToken(),
+                                getQrLoginToken()
+                              );
+                            }
+                            await onRefreshAppData();
+                            showToast('Termin gelöscht.');
+                          } catch (err) {
+                            setError(err instanceof Error ? err.message : 'Termin konnte nicht gelöscht werden.');
+                          }
                         }}
-                        className="inline-flex items-center gap-1 rounded-xl border border-slate-200 px-3 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-50"
+                        className="inline-flex items-center gap-1 rounded-xl border border-rose-200 bg-rose-50 px-3 py-1.5 text-xs font-semibold text-rose-700 hover:bg-rose-100"
                       >
-                        <Pencil className="h-3.5 w-3.5" />
-                        Bearbeiten
+                        <Trash2 className="h-3.5 w-3.5" />
+                        Löschen
                       </button>
-                    )}
+                    </div>
                   </div>
                   {editingTrainingId === tr.id && (
                     <div className="mt-3 space-y-2 rounded-xl bg-slate-50 p-3 ring-1 ring-slate-200">
