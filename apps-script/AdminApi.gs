@@ -9,7 +9,7 @@
  */
 
 const TRAINING_HEADERS = [
-  'ID', 'Datum', 'Uhrzeit', 'Ende', 'Sportart', 'Trainer', 'Ort', 'Thema', 'Status', 'ErstelltAm',
+  'ID', 'Datum', 'Uhrzeit', 'Ende', 'Sportart', 'Trainer', 'Ort', 'Thema', 'Status', 'ErstelltAm', 'Wertigkeit',
 ];
 const ZUSAGE_HEADERS = ['TrainingID', 'Hundeführer', 'Hund', 'Status', 'Kommentar', 'Zeitpunkt'];
 const MAX_SERIE = 200;
@@ -376,6 +376,10 @@ function adminRegenerateToken(row) {
 // ---------- Trainings ----------
 
 function trainingRow_(t, id, status, erstellt) {
+  const wert =
+    t.wertigkeit !== undefined && t.wertigkeit !== null && t.wertigkeit !== ''
+      ? Math.max(0, parseFloat(String(t.wertigkeit).replace(',', '.')) || 0)
+      : 0;
   return [
     id,
     normDate_(t.datum),
@@ -387,16 +391,20 @@ function trainingRow_(t, id, status, erstellt) {
     t.thema || 'Training',
     status || 'Geplant',
     erstellt || nowStr_(),
+    wert,
   ];
 }
 
 function appendTrainingRows_(rows) {
   if (rows.length === 0) return;
   const sheet = getTrainingsSheet_();
+  // Sicherstellen, dass Spaltenheader „Wertigkeit“ auch bei bestehenden Tabellen vorhanden ist
+  if (sheet.getLastColumn() < TRAINING_HEADERS.length) {
+    sheet.getRange(1, TRAINING_HEADERS.length).setValue('Wertigkeit').setFontWeight('bold');
+  }
   const start = sheet.getLastRow() + 1;
   const range = sheet.getRange(start, 1, rows.length, TRAINING_HEADERS.length);
   try { range.offset(0, 1, rows.length, 3).setNumberFormat('@'); } catch (e) {}
-  range.setValues(rows);
   range.setValues(rows);
 }
 
@@ -1965,6 +1973,70 @@ function handleAdminApi_(body) {
         }
       }
       throw new Error('Training nicht gefunden.');
+    }
+    case 'updateTrainingById': {
+      assertAdmin_();
+      const sheet = getTrainingsSheet_();
+      if (sheet.getLastColumn() < TRAINING_HEADERS.length) {
+        sheet.getRange(1, TRAINING_HEADERS.length).setValue('Wertigkeit').setFontWeight('bold');
+      }
+      const last = sheet.getLastRow();
+      if (last > 1) {
+        const ids = sheet.getRange(2, 1, last - 1, 1).getDisplayValues();
+        for (let i = 0; i < ids.length; i++) {
+          if (String(ids[i][0]).trim() === String(p.id || '').trim()) {
+            const rowNum = i + 2;
+            const current = sheet.getRange(rowNum, 1, 1, TRAINING_HEADERS.length).getDisplayValues()[0];
+            const values = trainingRow_(
+              {
+                datum: p.datum !== undefined ? p.datum : current[1],
+                uhrzeit: p.uhrzeit !== undefined ? p.uhrzeit : current[2],
+                ende: p.ende !== undefined ? p.ende : current[3],
+                sportart: p.sportart !== undefined ? p.sportart : current[4],
+                trainer: p.trainer !== undefined ? p.trainer : current[5],
+                ort: p.ort !== undefined ? p.ort : current[6],
+                thema: p.thema !== undefined ? p.thema : current[7],
+                wertigkeit: p.wertigkeit !== undefined ? p.wertigkeit : current[10],
+              },
+              current[0],
+              p.status !== undefined ? p.status : current[8],
+              current[9]
+            );
+            sheet.getRange(rowNum, 1, 1, TRAINING_HEADERS.length).setValues([values]);
+            return adminGetOverview();
+          }
+        }
+      }
+      throw new Error('Training nicht gefunden.');
+    }
+    case 'updateTurnierById': {
+      assertAdmin_();
+      const targetSheetName = String(p.sportart || '').toUpperCase() === 'RO' ? SHEETS.TURNIERE_RO : SHEETS.TURNIERE_THS;
+      const sheet = getSheetOrThrow_(targetSheetName);
+      const rows = readSheetObjects(targetSheetName);
+      const match = rows.find(
+        (r) =>
+          String(r.Datum || '').trim().slice(0, 10) === String(p.origDatum || p.datum || '').trim().slice(0, 10) &&
+          String(r['Verein-NR'] || r.Verein || '').trim() === String(p.origVerein || p.verein || '').trim()
+      );
+      if (!match) {
+        throw new Error('Turnier nicht gefunden. Bitte neu laden.');
+      }
+      const rowNum = Number(match._row);
+      const setIfCol = (header, val) => {
+        if (val === undefined) return;
+        const idx = colIndex_(sheet, header);
+        if (idx > 0) sheet.getRange(rowNum, idx).setValue(val);
+      };
+      setIfCol('Turniername', p.name);
+      setIfCol('Name', p.name);
+      setIfCol('Datum', p.datum);
+      setIfCol('Datum bis:', p.datumBis);
+      setIfCol('Meldeschluss', p.meldeschluss);
+      setIfCol('Verein-NR', p.verein);
+      setIfCol('Richter', p.richter);
+      if (p.abgesagt !== undefined) setIfCol('abgesagt', p.abgesagt ? 'Ja' : 'Nein');
+      return adminGetOverview();
     }
     case 'deleteTurnier':
       return adminDeleteTurnier(p.sheetName, p.row, p.verein);

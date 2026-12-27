@@ -312,36 +312,8 @@ export function SettingsModal({
             <div className="space-y-2.5 rounded-2xl bg-slate-50 p-3.5">
               <div className="flex items-center justify-between">
                 <div className="flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wide text-slate-500">
-                  {url.trim() ? (
-                    <Cloud className="h-3.5 w-3.5 text-teal-600" />
-                  ) : (
-                    <Database className="h-3.5 w-3.5 text-amber-600" />
-                  )}
-                  Datenquelle (Admin)
-                </div>
-                <div className="inline-flex rounded-xl bg-slate-200/80 p-0.5">
-                  <button
-                    type="button"
-                    onClick={() => setUrl('')}
-                    className={`rounded-lg px-2.5 py-1 text-[11px] font-bold transition ${
-                      !url.trim()
-                        ? 'bg-amber-500 text-white shadow-sm'
-                        : 'text-slate-600'
-                    }`}
-                  >
-                    Demo
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setUrl(getSavedLiveApiUrl())}
-                    className={`rounded-lg px-2.5 py-1 text-[11px] font-bold transition ${
-                      url.trim()
-                        ? 'bg-emerald-600 text-white shadow-sm'
-                        : 'text-slate-600'
-                    }`}
-                  >
-                    Sheets Live
-                  </button>
+                  <Cloud className="h-3.5 w-3.5 text-teal-600" />
+                  Datenbank &amp; Google Login (Admin)
                 </div>
               </div>
               <input
@@ -362,20 +334,8 @@ export function SettingsModal({
                 />
               </label>
               <p className="text-[11px] leading-relaxed text-slate-500">
-                Leer lassen für lokalen Demo-Modus. Nur für Trainer/Admins sichtbar.
+                Nur für Trainer/Admins sichtbar.
               </p>
-              {!url.trim() && onResetDemo && (
-                <button
-                  type="button"
-                  onClick={() => {
-                    onResetDemo();
-                    onClose();
-                  }}
-                  className="mt-1 w-full rounded-xl bg-amber-100 py-2 text-xs font-bold text-amber-900 hover:bg-amber-200"
-                >
-                  Demo-Daten auf Anfangswerte zurücksetzen
-                </button>
-              )}
             </div>
           )}
         </div>

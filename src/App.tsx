@@ -463,36 +463,6 @@ export default function App() {
               <h1 className="text-lg font-extrabold tracking-tight text-slate-900">
                 Hundesport Manager
               </h1>
-              {isSystemAdmin(activeUser.role) &&
-              (activeUser.authProvider === 'google' || activeUser.id.startsWith('qr-')) ? (
-                <button
-                  type="button"
-                  onClick={() => {
-                    const nextUrl = mode === 'api' ? '' : getSavedLiveApiUrl();
-                    setApiUrl(nextUrl);
-                    setApiUrlState(nextUrl);
-                    void loadData();
-                  }}
-                  title="Zwischen Demo und Google Sheets Live umschalten"
-                  className={`rounded-full px-2.5 py-0.5 text-[10px] font-bold uppercase transition active:scale-95 ${
-                    mode === 'api'
-                      ? 'bg-emerald-100 text-emerald-800 ring-1 ring-emerald-300'
-                      : 'bg-amber-100 text-amber-800 ring-1 ring-amber-300'
-                  }`}
-                >
-                  {mode === 'api' ? 'Sheets Live ⇄' : 'Demo ⇄'}
-                </button>
-              ) : (
-                <span
-                  className={`rounded-full px-2 py-0.5 text-[10px] font-semibold uppercase ${
-                    mode === 'api'
-                      ? 'bg-emerald-100 text-emerald-800'
-                      : 'bg-amber-100 text-amber-800'
-                  }`}
-                >
-                  {mode === 'api' ? 'Sheets Live' : 'Demo'}
-                </span>
-              )}
               {offlineCount > 0 && (
                 <button
                   type="button"

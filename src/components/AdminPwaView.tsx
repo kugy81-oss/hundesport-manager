@@ -536,7 +536,7 @@ export function AdminPwaView({
               <div>
                 <div className="text-sm font-bold leading-tight">HSV Admin-PWA</div>
                 <div className="text-[11px] text-slate-400">
-                  {mode === 'api' ? 'Live-Verbindung (Google Sheets)' : 'Lokaler Test-/Demo-Modus'}
+                  HSV Lichtenfels · Verwaltung
                 </div>
               </div>
             </div>
@@ -1650,22 +1650,26 @@ export function AdminPwaView({
                           <button
                             type="button"
                             onClick={async () => {
-                              if (mode !== 'api') {
-                                try {
-                                  const raw = localStorage.getItem('hm_demo_data_v10');
-                                  const parsed = raw ? JSON.parse(raw) : data;
-                                  parsed.turniere = (parsed.turniere || []).map((x: { id: string }) =>
-                                    x.id === t.id ? { ...x, ...tuEdit } : x
+                              try {
+                                if (mode === 'api') {
+                                  await callAdminApi(
+                                    'updateTurnierById',
+                                    {
+                                      sportart: t.sportart,
+                                      origDatum: t.datum,
+                                      origVerein: t.verein,
+                                      ...tuEdit,
+                                    },
+                                    getGoogleIdToken(),
+                                    getQrLoginToken()
                                   );
-                                  localStorage.setItem('hm_demo_data_v10', JSON.stringify(parsed));
-                                  await onRefreshAppData();
-                                } catch {}
+                                }
+                                await onRefreshAppData();
+                                showToast('Turnier aktualisiert.');
                                 setEditingTurnierId(null);
-                                showToast('Turnier aktualisiert (Demo).');
-                                return;
+                              } catch (err) {
+                                setError(err instanceof Error ? err.message : 'Turnier konnte nicht gespeichert werden.');
                               }
-                              showToast('Änderung gespeichert.');
-                              setEditingTurnierId(null);
                             }}
                             className="rounded-lg bg-teal-700 px-3 py-1 text-xs font-bold text-white"
                           >
@@ -1800,22 +1804,25 @@ export function AdminPwaView({
                         <button
                           type="button"
                           onClick={async () => {
-                            if (mode !== 'api') {
-                              try {
-                                const raw = localStorage.getItem('hm_demo_data_v10');
-                                const parsed = raw ? JSON.parse(raw) : data;
-                                parsed.trainings = (parsed.trainings || []).map((x: { id: string }) =>
-                                  x.id === tr.id ? { ...x, ...trEdit } : x
+                            try {
+                              if (mode === 'api') {
+                                await callAdminApi(
+                                  'updateTrainingById',
+                                  {
+                                    id: tr.id,
+                                    sportart: tr.sportart,
+                                    ...trEdit,
+                                  },
+                                  getGoogleIdToken(),
+                                  getQrLoginToken()
                                 );
-                                localStorage.setItem('hm_demo_data_v10', JSON.stringify(parsed));
-                                await onRefreshAppData();
-                              } catch {}
+                              }
+                              await onRefreshAppData();
+                              showToast('Training & Wertigkeit gespeichert.');
                               setEditingTrainingId(null);
-                              showToast('Training aktualisiert (Demo).');
-                              return;
+                            } catch (err) {
+                              setError(err instanceof Error ? err.message : 'Training konnte nicht gespeichert werden.');
                             }
-                            showToast('Training aktualisiert.');
-                            setEditingTrainingId(null);
                           }}
                           className="rounded-lg bg-teal-700 px-3 py-1 text-xs font-bold text-white"
                         >
