@@ -141,8 +141,9 @@ export default function App() {
     return p.get('admin') === '1' || path.endsWith('/admin') || path.endsWith('/admin/');
   }, []);
   const isDirectVereinUrl = useMemo(() => {
+    const p = new URLSearchParams(window.location.search);
     const path = window.location.pathname.toLowerCase();
-    return path.endsWith('/verein') || path.endsWith('/verein/');
+    return p.get('verein') === '1' || path.endsWith('/verein') || path.endsWith('/verein/');
   }, []);
   const [vereinMode, setVereinMode] = useState<boolean>(isDirectVereinUrl);
   const [adminMode, setAdminMode] = useState<boolean>(isDirectAdminUrl);
@@ -306,7 +307,7 @@ export default function App() {
         }}
         onOpenMemberApp={() => {
           setVereinMode(false);
-          window.history.replaceState({}, '', '/');
+          window.history.replaceState({}, '', window.location.pathname.replace(/\/verein\/?$/i, '/'));
         }}
       />
     );

@@ -1,0 +1,17 @@
+<!doctype html>
+<html lang="de">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>HSV Lichtenfels e.V.</title>
+    <script>
+      const p = new URLSearchParams(window.location.search);
+      p.set('verein', '1');
+      window.location.replace('../?' + p.toString());
+    </script>
+  </head>
+  <body style="font-family: system-ui, sans-serif; padding: 2rem; text-align: center; color: #334155;">
+    <p>Weiterleitung zur Vereinshomepage…</p>
+    <p><a href="../?verein=1">Falls nichts passiert, hier klicken</a></p>
+  </body>
+</html>

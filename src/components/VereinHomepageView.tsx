@@ -124,7 +124,7 @@ export function VereinHomepageView({
             className="flex items-center gap-3 text-left"
           >
             <img
-              src="/verein/logo.png"
+              src="./verein/logo.png"
               alt="HSV Lichtenfels e.V. Logo"
               className="h-11 w-auto shrink-0 object-contain"
             />
@@ -274,7 +274,7 @@ export function VereinHomepageView({
           {/* Full-Bleed Modern Hero */}
           <section className="relative h-[430px] w-full overflow-hidden sm:h-[490px]">
             <img
-              src="/verein/gelaende-hero.jpg"
+              src="./verein/gelaende-hero.jpg"
               alt="Vereinsgelände HSV Lichtenfels e.V. in Schönsreuth"
               className="h-full w-full object-cover object-center"
             />
@@ -681,7 +681,7 @@ export function VereinHomepageView({
                 <figure className="group overflow-hidden rounded-2xl bg-white shadow-sm ring-1 ring-slate-200/70 md:col-span-7">
                   <div className="overflow-hidden">
                     <img
-                      src="/verein/gelaende-teich.jpg"
+                      src="./verein/gelaende-teich.jpg"
                       alt="Blick auf Platz und Teiche in Schönsreuth"
                       className="aspect-[16/10] w-full object-cover transition duration-500 group-hover:scale-105"
                     />
@@ -693,7 +693,7 @@ export function VereinHomepageView({
                 <figure className="group overflow-hidden rounded-2xl bg-white shadow-sm ring-1 ring-slate-200/70 md:col-span-5">
                   <div className="overflow-hidden">
                     <img
-                      src="/verein/gelaende-platz.jpg"
+                      src="./verein/gelaende-platz.jpg"
                       alt="THS-Geräte und Parcours aus der Luft"
                       className="aspect-[16/10] w-full object-cover transition duration-500 group-hover:scale-105 md:aspect-[4/3.48]"
                     />
@@ -837,7 +837,7 @@ export function VereinHomepageView({
       <footer className="border-t border-slate-200 bg-white py-6">
         <div className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-4 px-5 text-xs text-slate-500">
           <div className="flex items-center gap-2.5">
-            <img src="/verein/logo.png" alt="" className="h-7 w-auto object-contain opacity-90" />
+            <img src="./verein/logo.png" alt="" className="h-7 w-auto object-contain opacity-90" />
             <span>© {new Date().getFullYear()} HSV Lichtenfels e.V.</span>
           </div>
           <div className="flex items-center gap-4">
