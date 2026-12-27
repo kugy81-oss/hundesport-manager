@@ -74,7 +74,7 @@ export const DEFAULT_API_URL =
 export function getApiUrl(): string {
   if (FORCE_DEMO_MODE) return '';
   const stored = localStorage.getItem(STORAGE_API_KEY);
-  return stored === null ? '' : stored;
+  return stored && stored.trim() ? stored.trim() : DEFAULT_API_URL;
 }
 
 export function getSavedLiveApiUrl(): string {
@@ -988,38 +988,6 @@ export async function syncGoogleLogin(idToken: string): Promise<ServerGoogleUser
 export async function syncTokenLogin(loginToken: string): Promise<ServerGoogleUser> {
   const token = loginToken.trim();
   if (!token) throw new Error('Bitte einen gültigen Code eingeben.');
-
-  // Lokale Test-Codes für die DEV-Umgebung (z. B. ?login=DEMO-MARCO oder ?login=DEMO-DANIELA)
-  if (token.toUpperCase() === 'DEMO-MARCO') {
-    return {
-      email: 'marco@verein.example',
-      name: 'Marco',
-      role: 'member',
-      settings: {
-        hunde: ['Ella', 'Aslan', 'Bambam'],
-        standardHund: 'Ella',
-        standardSportart: 'THS',
-        standardThsDisziplin: 'SVK',
-        standardRoKlasse: 'Klasse 1',
-        startTab: 'termine',
-      },
-    };
-  }
-  if (token.toUpperCase() === 'DEMO-DANIELA') {
-    return {
-      email: 'daniela@verein.example',
-      name: 'Daniela',
-      role: 'admin',
-      settings: {
-        hunde: ['Bambam'],
-        standardHund: 'Bambam',
-        standardSportart: 'Alle',
-        standardThsDisziplin: 'VK 2',
-        standardRoKlasse: 'Beginner',
-        startTab: 'termine',
-      },
-    };
-  }
 
   const apiUrl = getApiUrl();
   if (!apiUrl) throw new Error('Keine Google-Sheets-API-URL konfiguriert.');

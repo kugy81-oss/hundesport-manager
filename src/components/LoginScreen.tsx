@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
-import { ChevronRight, Globe, KeyRound, PawPrint, QrCode, ShieldCheck, User } from 'lucide-react';
-import { decodeGoogleJwt, getRoleLabel, setGoogleClientId } from '../lib/auth';
+import { Globe, KeyRound, PawPrint, QrCode } from 'lucide-react';
+import { decodeGoogleJwt, setGoogleClientId } from '../lib/auth';
 import type { GoogleJwtPayload } from '../lib/auth';
 import type { UserAccount } from '../types';
 
@@ -34,10 +34,8 @@ interface LoginScreenProps {
 }
 
 export function LoginScreen({
-  users,
   googleClientId,
   onGoogleClientIdChange,
-  onLogin,
   onGoogleLogin,
   onTokenLogin,
   onOpenGuestPortal,
@@ -50,8 +48,6 @@ export function LoginScreen({
   const [qrTokenInput, setQrTokenInput] = useState('');
   const [qrError, setQrError] = useState<string | null>(null);
   const [qrLoading, setQrLoading] = useState(false);
-
-  const devUsers = users.filter((u) => u.authProvider !== 'google');
 
   useEffect(() => {
     if (!googleClientId || !googleBtnRef.current) return;
@@ -125,7 +121,7 @@ export function LoginScreen({
             Hundesport Manager
           </h1>
           <p className="mt-1 text-xs text-slate-500">
-            Melde dich mit deinem Google-Konto an oder nutze im DEV-Modus einen Test-Benutzer.
+            Melde dich mit deinem Google-Konto oder deinem persönlichen Vereins-Code an.
           </p>
         </div>
 
@@ -246,7 +242,7 @@ export function LoginScreen({
                 <input
                   type="text"
                   required
-                  placeholder="Code eingeben (DEV: DEMO-MARCO)"
+                  placeholder="Persönlichen Zugangscode eingeben"
                   value={qrTokenInput}
                   onChange={(e) => setQrTokenInput(e.target.value)}
                   className="mt-1 w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs text-slate-900"
@@ -278,60 +274,6 @@ export function LoginScreen({
               </div>
             </form>
           )}
-        </div>
-
-        {/* Divider */}
-        <div className="my-5 flex items-center gap-3">
-          <div className="h-px flex-1 bg-slate-200" />
-          <span className="text-[11px] font-semibold uppercase tracking-wide text-slate-400">
-            oder DEV-Auswahl
-          </span>
-          <div className="h-px flex-1 bg-slate-200" />
-        </div>
-
-        {/* DEV Users */}
-        <div className="space-y-2.5">
-          {devUsers.map((u) => (
-            <button
-              key={u.id}
-              type="button"
-              onClick={() => onLogin(u)}
-              className="group flex w-full items-center justify-between rounded-2xl bg-slate-50 p-3.5 text-left ring-1 ring-slate-200/80 transition hover:bg-teal-50/60 hover:ring-teal-300 active:scale-[0.99]"
-            >
-              <div className="flex items-center gap-3">
-                <div
-                  className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-2xl text-sm font-extrabold text-white ${u.avatarColor}`}
-                >
-                  {u.name.slice(0, 1).toUpperCase()}
-                </div>
-                <div>
-                  <div className="flex items-center gap-2">
-                    <span className="text-sm font-bold text-slate-900">{u.name}</span>
-                    <span
-                      className={`inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[10px] font-bold ${
-                        u.role === 'admin'
-                          ? 'bg-teal-100 text-teal-800'
-                          : u.role === 'trainer'
-                            ? 'bg-amber-100 text-amber-800'
-                            : 'bg-slate-200 text-slate-700'
-                      }`}
-                    >
-                      {u.role === 'admin' || u.role === 'trainer' ? (
-                        <ShieldCheck className="h-3 w-3" />
-                      ) : (
-                        <User className="h-3 w-3" />
-                      )}
-                      {getRoleLabel(u.role)}
-                    </span>
-                  </div>
-                  <div className="mt-0.5 text-xs text-slate-500">
-                    Hunde: {u.settings.hunde.join(', ')} · Fokus: {u.settings.standardSportart}
-                  </div>
-                </div>
-              </div>
-              <ChevronRight className="h-5 w-5 text-slate-400 transition group-hover:translate-x-0.5 group-hover:text-teal-700" />
-            </button>
-          ))}
         </div>
       </div>
     </div>

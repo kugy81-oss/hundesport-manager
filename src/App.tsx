@@ -204,8 +204,7 @@ export default function App() {
   }, [loadData]);
 
   function handleLogin(user: UserAccount) {
-    const isDevUser = user.authProvider !== 'google' && !user.id.startsWith('qr-');
-    const nextUrl = isDevUser ? '' : getSavedLiveApiUrl();
+    const nextUrl = getSavedLiveApiUrl();
     setApiUrl(nextUrl);
     setApiUrlState(nextUrl);
     setActiveUserId(user.id);
