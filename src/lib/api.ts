@@ -227,6 +227,7 @@ export async function fetchAppData(): Promise<{ data: AppData; mode: 'api' | 'de
     ort: r.Ort || 'Vereinsgelände',
     thema: r.Thema || '',
     status: r.Status === 'Abgesagt' ? 'Abgesagt' : 'Geplant',
+    wertigkeit: r.Wertigkeit ? parseFloat(String(r.Wertigkeit).replace(',', '.')) || 1 : 1,
   }));
 
   const zusagen: TrainingZusage[] = (d.zusagen || []).map((r: Record<string, string>) => ({

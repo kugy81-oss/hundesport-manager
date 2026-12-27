@@ -140,6 +140,7 @@ function readTrainings_() {
     ort: r.Ort || '',
     thema: r.Thema || '',
     status: r.Status || 'Geplant',
+    wertigkeit: r.Wertigkeit ? parseFloat(String(r.Wertigkeit).replace(',', '.')) || 1 : 1,
   }));
 }
 
@@ -392,6 +393,7 @@ function appendTrainingRows_(rows) {
   const start = sheet.getLastRow() + 1;
   const range = sheet.getRange(start, 1, rows.length, TRAINING_HEADERS.length);
   try { range.offset(0, 1, rows.length, 3).setNumberFormat('@'); } catch (e) {}
+  range.setValues(rows);
   range.setValues(rows);
 }
 

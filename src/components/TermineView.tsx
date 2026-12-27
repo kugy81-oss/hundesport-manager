@@ -46,7 +46,7 @@ interface TermineViewProps {
   onSaveAbwesenheit: (input: Omit<Abwesenheit, 'id' | 'erstelltAm'>) => Promise<void>;
   onDeleteAbwesenheit: (id: string) => Promise<void>;
   onStartLive: (turnier: Turnier) => void;
-  onDeductCard?: (cardId: string, memberName: string, trainingThema: string) => Promise<void>;
+  onDeductCard?: (cardId: string, memberName: string, trainingThema: string, unitCost: number) => Promise<void>;
 }
 
 type TypFilter = 'Alle' | 'Trainings' | 'Turniere' | 'Sonstiges';
@@ -104,6 +104,7 @@ export function TermineView({
   const [trTrainer, setTrTrainer] = useState(profile.hundefuehrer);
   const [trOrt, setTrOrt] = useState('Vereinsgelände');
   const [trThema, setTrThema] = useState('');
+  const [trWertigkeit, setTrWertigkeit] = useState<number>(1);
 
   // Turnier Form State
   const [tuDatum, setTuDatum] = useState(() => new Date().toISOString().slice(0, 10));
@@ -175,6 +176,7 @@ export function TermineView({
         trainer: trTrainer,
         ort: trOrt,
         thema: trThema || 'Freies Training',
+        wertigkeit: trWertigkeit,
       });
       setTrThema('');
       setShowCreateModal(null);
@@ -609,10 +611,11 @@ export function TermineView({
                           }))
                           .filter((x) => x.card);
                         if (matching.length === 0) return null;
+                        const cost = tr.wertigkeit ?? 1;
                         return (
                           <div className="rounded-xl bg-emerald-50/70 p-2.5 ring-1 ring-emerald-200/70">
                             <div className="mb-1.5 text-[10px] font-bold uppercase tracking-wide text-emerald-800">
-                              🎟️ Trainingskarte direkt abbuchen (-1 Einheit)
+                              🎟️ Trainingskarte direkt abbuchen (-{cost} {cost === 1 ? 'Einheit' : 'Einheiten'})
                             </div>
                             <div className="flex flex-wrap gap-1.5">
                               {matching.map(({ z, card }) => (
@@ -620,11 +623,11 @@ export function TermineView({
                                   key={`${tr.id}-${card!.cardId}`}
                                   type="button"
                                   onClick={() =>
-                                    void onDeductCard(card!.cardId, card!.memberName, tr.thema)
+                                    void onDeductCard(card!.cardId, card!.memberName, tr.thema, cost)
                                   }
                                   className="inline-flex items-center gap-1 rounded-lg bg-white px-2.5 py-1 text-[11px] font-bold text-emerald-800 shadow-sm ring-1 ring-emerald-200 transition hover:bg-emerald-600 hover:text-white active:scale-95"
                                 >
-                                  {z.hundefuehrer} · Rest: {card!.remainingUnits} (-1)
+                                  {z.hundefuehrer} · Rest: {card!.remainingUnits} (-{cost})
                                 </button>
                               ))}
                             </div>
@@ -896,6 +899,20 @@ export function TermineView({
                   onChange={(e) => setTrThema(e.target.value)}
                   className="mt-1 w-full rounded-xl border border-slate-200 px-3 py-2 text-sm text-slate-900"
                 />
+              </label>
+
+              <label className="block text-xs font-medium text-slate-600">
+                Karten-Wertigkeit (Einheiten pro Teilnahme)
+                <select
+                  value={trWertigkeit}
+                  onChange={(e) => setTrWertigkeit(Number(e.target.value))}
+                  className="mt-1 w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text-sm font-semibold text-slate-900"
+                >
+                  <option value={0.5}>0,5 Einheiten (Kurztraining / Junghunde)</option>
+                  <option value={1}>1 Einheit (Standard-Training)</option>
+                  <option value={1.5}>1,5 Einheiten</option>
+                  <option value={2}>2 Einheiten (Intensiv- / Spezialtraining)</option>
+                </select>
               </label>
 
               <div className="grid grid-cols-2 gap-3">

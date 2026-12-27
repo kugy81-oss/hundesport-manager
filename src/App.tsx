@@ -584,12 +584,12 @@ export default function App() {
             profile={profile}
             teams={userOwnTeams}
             isAdmin={canManageTermine(activeUser.role)}
-            onDeductCard={async (cardId, memberName, trainingThema) => {
+            onDeductCard={async (cardId, memberName, trainingThema, unitCost) => {
               const next = await deductTrainingskarte({
                 cardId,
                 memberName,
                 courseName: trainingThema,
-                unitCost: 1,
+                unitCost,
               });
               setData(next);
               setOfflineCount(getOfflineQueueCount());

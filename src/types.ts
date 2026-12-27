@@ -89,6 +89,7 @@ export interface Training {
   ort: string;
   thema: string;
   status: 'Geplant' | 'Abgesagt';
+  wertigkeit?: number; // Karten-Punkte pro Teilnahme (Standard: 1)
 }
 
 export interface TrainingZusage {
