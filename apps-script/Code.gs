@@ -274,8 +274,34 @@ function getPublicBootstrapData_() {
     return !iso || iso >= cutoffIso;
   };
 
+  const publicAushaenge = readSheetObjects('Aushang')
+    .filter((r) => String(r.Aktiv || 'Ja').toLowerCase() !== 'nein' && String(r.AufHomepage || '').toLowerCase() === 'ja')
+    .map((r) => ({
+      ID: r.ID || '',
+      Titel: r.Titel || '',
+      Text: r.Text || '',
+      Typ: r.Typ || 'info',
+      Aktiv: 'Ja',
+      AufHomepage: 'Ja',
+      ErstelltAm: r.ErstelltAm || '',
+    }));
+
+  const publicTrainings = readSheetObjects(SHEETS.TRAININGS)
+    .filter((r) => String(r.Status || 'Geplant').toLowerCase() !== 'abgesagt' && isRecentOrFuture(r.Datum))
+    .map((r) => ({
+      ID: r.ID || '',
+      Datum: r.Datum || '',
+      Uhrzeit: r.Uhrzeit || '',
+      Ende: r.Ende || '',
+      Sportart: r.Sportart || 'Alle',
+      Trainer: '', // personenbezogene Namen bleiben im Login-Bereich
+      Ort: r.Ort || 'Vereinsgelände Schönsreuth',
+      Thema: r.Thema || 'Training',
+      Status: r.Status || 'Geplant',
+    }));
+
   const data = {
-    trainings: [],
+    trainings: publicTrainings,
     zusagen: [],
     turniereTHS: readSheetObjects(SHEETS.TURNIERE_THS).filter((r) => isRecentOrFuture(r['Datum bis:'] || r.Datum)),
     turniereRO: readSheetObjects(SHEETS.TURNIERE_RO).filter((r) => isRecentOrFuture(r['Datum bis:'] || r.Datum)),
@@ -283,7 +309,7 @@ function getPublicBootstrapData_() {
     datenbank: [],
     parcours: [],
     abwesenheiten: [],
-    aushaenge: [],
+    aushaenge: publicAushaenge,
     dienste: [],
     trainingskarten: [],
     kursKatalog: [],
@@ -970,67 +996,98 @@ function deductTrainingskarte_(p) {
 }
 
 const KONTAKT_HEADERS = ['ID', 'Name', 'Email', 'Telefon', 'Thema', 'Nachricht', 'Status', 'ErstelltAm'];
+const KONTAKT_THEMEN = [
+  'Probetraining THS',
+  'Probetraining Rally Obedience',
+  'Unterordnung / BH / Basis',
+  'Turnier / Seminar',
+  'Allgemeine Anfrage',
+];
 
-/** Öffentliches Kontaktformular von hsv-lichtenfels.de (mit Honeypot + Rate-Limit). */
+function sanitizeHeaderField_(val, maxLen) {
+  return String(val || '')
+    .replace(/[\r\n]+/g, ' ')
+    .trim()
+    .slice(0, maxLen);
+}
+
+/** Öffentliches Kontaktformular von hsv-lichtenfels.de (mit Honeypot, Rate-Limit, Validierung & LockService). */
 function submitKontaktAnfrage_(p) {
   if (p.website || p.hp) {
     throw new Error('Ungültige Anfrage.');
   }
-  const name = String(p.name || '').trim();
-  const email = String(p.email || '').trim();
-  const telefon = String(p.telefon || '').trim();
-  const thema = String(p.thema || 'Allgemeine Anfrage').trim();
-  const nachricht = String(p.nachricht || '').trim();
+  const name = sanitizeHeaderField_(p.name, 100);
+  const email = sanitizeHeaderField_(p.email, 150).toLowerCase();
+  const telefon = sanitizeHeaderField_(p.telefon, 40);
+  const rawThema = sanitizeHeaderField_(p.thema, 60);
+  const thema = KONTAKT_THEMEN.indexOf(rawThema) !== -1 ? rawThema : 'Allgemeine Anfrage';
+  const nachricht = String(p.nachricht || '').trim().slice(0, 3000);
+
   if (!name || !email || !nachricht) {
     throw new Error('Bitte Name, E-Mail und Nachricht ausfüllen.');
   }
-
-  const cache = CacheService.getScriptCache();
-  const globalCount = Number(cache.get('kontakt_rl_global') || '0');
-  if (globalCount >= 20) {
-    throw new Error('Aktuell sehr viele Anfragen. Bitte versuche es in 10 Minuten erneut.');
+  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+    throw new Error('Bitte eine gültige E-Mail-Adresse angeben.');
   }
-  const mailKey = 'kontakt_rl_' + email.toLowerCase().slice(0, 60);
-  const count = Number(cache.get(mailKey) || '0');
-  if (count >= 3) {
-    throw new Error('Zu viele Anfragen in kurzer Zeit. Bitte warte 10 Minuten.');
+
+  const lock = LockService.getScriptLock();
+  if (!lock.tryLock(5000)) {
+    throw new Error('Server ist gerade beschäftigt. Bitte versuche es gleich erneut.');
   }
-  cache.put('kontakt_rl_global', String(globalCount + 1), 600);
-  cache.put(mailKey, String(count + 1), 600);
 
-  const sheet = getOrCreateSheet('Kontakt_Anfragen', KONTAKT_HEADERS);
-  const id = 'KON-' + Utilities.getUuid().slice(0, 6).toUpperCase();
-  const now = Utilities.formatDate(new Date(), Session.getScriptTimeZone(), 'dd.MM.yyyy HH:mm');
-  sheet.appendRow([
-    id,
-    safeSheetCell_(name),
-    safeSheetCell_(email),
-    safeSheetCell_(telefon),
-    safeSheetCell_(thema),
-    safeSheetCell_(nachricht),
-    'neu',
-    now,
-  ]);
+  let id = '';
+  let now = '';
+  try {
+    const cache = CacheService.getScriptCache();
+    const globalCount = Number(cache.get('kontakt_rl_global') || '0');
+    if (globalCount >= 20) {
+      throw new Error('Aktuell sehr viele Anfragen. Bitte versuche es in 10 Minuten erneut.');
+    }
+    const mailKey = 'kontakt_rl_' + email.slice(0, 60);
+    const count = Number(cache.get(mailKey) || '0');
+    if (count >= 3) {
+      throw new Error('Zu viele Anfragen in kurzer Zeit. Bitte warte 10 Minuten.');
+    }
+    cache.put('kontakt_rl_global', String(globalCount + 1), 600);
+    cache.put(mailKey, String(count + 1), 600);
 
-  // E-Mail-Benachrichtigung an alle aktiven Trainer & Admins
+    const sheet = getOrCreateSheet('Kontakt_Anfragen', KONTAKT_HEADERS);
+    id = 'KON-' + Utilities.getUuid().slice(0, 6).toUpperCase();
+    now = Utilities.formatDate(new Date(), Session.getScriptTimeZone(), 'dd.MM.yyyy HH:mm');
+    sheet.appendRow([
+      id,
+      safeSheetCell_(name),
+      safeSheetCell_(email),
+      safeSheetCell_(telefon),
+      safeSheetCell_(thema),
+      safeSheetCell_(nachricht),
+      'neu',
+      now,
+    ]);
+  } finally {
+    lock.releaseLock();
+  }
+
+  // E-Mail-Benachrichtigung per BCC an alle aktiven Trainer & Admins
   try {
     const benutzer = readBenutzer_();
     const recipients = {};
     benutzer.forEach((u) => {
       if (u.gesperrt || u.abgelaufen) return;
       const e = String(u.email || '').trim().toLowerCase();
-      if (!e || e.indexOf('@') < 0 || e.indexOf('@verein.local') !== -1) return;
+      if (!e || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(e) || e.indexOf('@verein.local') !== -1) return;
       const hasTrainerTitle = Array.isArray(u.titel) && u.titel.some((t) => String(t).toLowerCase() === 'trainer');
       if (u.role === 'admin' || u.role === 'trainer' || hasTrainerTitle) {
         recipients[e] = true;
       }
     });
-    const toList = Object.keys(recipients);
-    if (toList.length > 0) {
+    const bccList = Object.keys(recipients);
+    if (bccList.length > 0) {
       MailApp.sendEmail({
-        to: toList.join(','),
+        to: 'info@hsv-lichtenfels.de',
+        bcc: bccList.join(','),
         replyTo: email,
-        subject: '[HSV Lichtenfels Homepage] ' + thema + ' – ' + name,
+        subject: '[HSV Lichtenfels Homepage] ' + thema + ' - ' + name,
         body:
           'Neue Anfrage über das Kontaktformular auf hsv-lichtenfels.de:\n\n' +
           'ID: ' + id + '\n' +

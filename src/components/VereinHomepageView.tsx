@@ -44,9 +44,29 @@ export function VereinHomepageView({
   onOpenMemberApp,
 }: VereinHomepageViewProps) {
   const [page, setPage] = useState<'start' | 'events' | 'impressum' | 'datenschutz'>('start');
+  const [showMail, setShowMail] = useState(false);
   const openPage = (next: 'start' | 'events' | 'impressum' | 'datenschutz') => {
     setPage(next);
     window.scrollTo({ top: 0, behavior: 'smooth' });
+  };
+  const renderProtectedMail = () => {
+    const user = ['in', 'fo'].join('');
+    const host = ['hsv-lichtenfels', 'de'].join('.');
+    const addr = `${user}@${host}`;
+    return showMail ? (
+      <a href={`mailto:${addr}`} className="font-semibold text-blue-700 hover:underline">
+        {addr}
+      </a>
+    ) : (
+      <button
+        type="button"
+        onClick={() => setShowMail(true)}
+        className="font-semibold text-blue-700 hover:underline"
+        title="Zum Anzeigen und Öffnen klicken (Spam-Schutz)"
+      >
+        info [at] hsv-lichtenfels [punkt] de
+      </button>
+    );
   };
   const [kName, setKName] = useState('');
   const [kEmail, setKEmail] = useState('');
@@ -225,7 +245,7 @@ export function VereinHomepageView({
               <p className="mt-1">
                 Telefon: <a href="tel:+491708446604" className="text-blue-700 hover:underline">0170 8446604</a>
                 <br />
-                E-Mail: <a href="mailto:info@hsv-lichtenfels.de" className="text-blue-700 hover:underline">info@hsv-lichtenfels.de</a>
+                E-Mail: {renderProtectedMail()}
               </p>
             </section>
 
@@ -306,7 +326,7 @@ export function VereinHomepageView({
                 <br />
                 Telefon: 0170 8446604
                 <br />
-                E-Mail: <a href="mailto:info@hsv-lichtenfels.de" className="text-blue-700 hover:underline">info@hsv-lichtenfels.de</a>
+                E-Mail: {renderProtectedMail()}
               </p>
             </section>
 
@@ -910,7 +930,7 @@ export function VereinHomepageView({
                 <p className="mt-3 text-xs leading-relaxed text-slate-600">
                   Tel.: <a href="tel:+491708446604" className="font-semibold text-blue-700 hover:underline">0170 8446604</a>
                   <br />
-                  E-Mail: <a href="mailto:info@hsv-lichtenfels.de" className="font-semibold text-blue-700 hover:underline">info@hsv-lichtenfels.de</a>
+                  E-Mail: {renderProtectedMail()}
                 </p>
               </div>
               <div className="rounded-2xl bg-white p-6 shadow-sm ring-1 ring-slate-200/70">
