@@ -44,10 +44,6 @@ function doGet(e) {
     return jsonResponse({ ok: false, error: 'Unbekannte GET-Aktion: ' + action });
   } catch (err) {
     return jsonResponse({ ok: false, error: String(err) });
-  } finally {
-    if (hasLock) {
-      try { lock.releaseLock(); } catch (e) {}
-    }
   }
 }
 
