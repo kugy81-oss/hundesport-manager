@@ -1,85 +1,135 @@
 # 🛡️ Admin- & Trainer-Leitfaden: Hundesport Manager (HSV Lichtenfels)
 
-Dieser Leitfaden richtet sich an **Super-Admin, Admins und Trainer** für die Verwaltung von Mitgliedern, Terminen, OCR-Importen, Hüttenkasse, Trainingskarten und dem Gastportal.
+Diese Bedienungsanleitung richtet sich an **Super-Admin, Admins und Trainer** für die tägliche Verwaltung von Mitgliedern, Trainings, Wertigkeiten, Turnieren, OCR-Importen, Meldungen, Homepage, Hüttenkasse und Trainingskarten.
 
-- **Admin-PWA (mobil & Desktop):** https://kugy81-oss.github.io/hundesport-manager/admin/
-- **Admin-Konsole (Google Sites):** https://sites.google.com/hsv-lichtenfels.de/hsvlichtenfelsev/hundesport-admin
-- **Gastportal (für Heimturniere):** https://kugy81-oss.github.io/hundesport-manager/gast/
+| Oberfläche | Aktuelle Adresse | Ziel & Einsatz |
+| --- | --- | --- |
+| **Admin-PWA (mobil & Desktop)** | https://kugy81-oss.github.io/hundesport-manager/admin/ | Schnelle Alltagsverwaltung mit großen Icon-Tabs (`Übersicht`, `Mitglieder`, `Rundmail`, `Meldungen`, `Karten`, `Termine`) |
+| **Admin-Konsole (Google Sites)** | https://sites.google.com/hsv-lichtenfels.de/hsvlichtenfelsev/hundesport-admin | Desktop-Komplettansicht (Serien, Gemini-OCR, CSV/ICS, `📥 Freigabe`, Dienstplan, `🍻 Kasse`) |
+| **Gastportal** | https://kugy81-oss.github.io/hundesport-manager/gast/ | Öffentliche Anmeldung für Heimturniere & Seminare |
+| **Vereinshomepage** | https://kugy81-oss.github.io/hsv-lichtenfels-homepage/ | Öffentliche Website (künftig `https://hsv-lichtenfels.de/`) |
 
----
-
-## 1. Rollen & Titel (`Benutzer`-Tab im Google Sheet)
-
-Es wird strikt zwischen **technischen Rollen** (Zugriffsrechte) und **Titeln** (Anzeige in der Mitglieder-Übersicht) unterschieden:
-
-| Rolle | Beschreibung & Rechte |
-|---|---|
-| **Super-Admin (SA)** | Fest an die beiden Marco-Konten (`marco.spuhler@hsv-lichtenfels.de`, `kugy81@gmail.com`) gebunden – darf als einziger Benutzer **löschen** und die Rolle **`admin`** vergeben. |
-| `admin` | Vollzugriff auf Admin-PWA (`/admin/`), Admin-Konsole, API-/System-Einstellungen, Kasse, Trainingskarten, Importe & Rundmails (darf keine Benutzer löschen und keine neuen Admins ernennen). |
-| `trainer` | Darf Trainings & Turniere anlegen, alle Vereinsstatistiken sehen, Ergebnisse bearbeiten/löschen, im Training **10er-/5er-Karten abbuchen** und in der **Kasse** für andere Mitglieder mitbuchen. |
-| `member` | Sieht alle Vereinsstatistiken, meldet sich zu Trainings & Turnieren an, bucht eigene Ergebnisse & eigene Kasse. |
-| `member_own` | Wie `member`, sieht in **Statistik** aber ausschließlich die **eigenen** Ergebnisse. |
-| `temp` | **Temporärer Zugang (Kurs / Turnier)** mit optionalem Ablaufdatum (`Gültig bis`) – sieht Event-Infos, Schwarzes Brett & Ausschreibungen, keinen Zugriff auf Vereinsstatistiken oder Admin. |
-
-**Mehrfach-Titel (optional, kombinierbar):** `Vorstand`, `Trainer`, `Mitglied`, `Gast` (z. B. gleichzeitig `Vorstand` + `Trainer`).
+> **Zugriffsschutz:** Unbefugte Benutzer sehen auf `/admin/` keine Verwaltungsdaten. Alle Schreib- und Admin-Aktionen werden serverseitig in Google Apps Script geprüft. Die App läuft ausschließlich im Live-Modus (keine Demo-/DEV-Umschalter).
 
 ---
 
-## 2. Mitglieder, QR-Codes & temporäre Zugänge
+## Wann nutze ich Admin-PWA vs. Google-Sites-Admin?
 
-- **Mitglieder anlegen & bearbeiten:** Name, Hunde, E-Mail (optional), Rolle und **Mehrfach-Titel** (`Vorstand`, `Trainer`, `Mitglied`, `Gast`) verwalten.
-- **QR-Login & Versand:** Für Mitglieder ohne Google-Konto einen persönlichen **QR-Code** oder Login-Link erstellen und direkt per **„📧 Zugang senden“** mailen.
-- **Strikte Trennung:** Dev-Konten laufen ausschließlich im Demo-Modus; echte Google-/QR-Logins nutzen immer das Live-Vereins-Sheet. Unbefugte sehen auf `/admin/` keinen Inhalt.
-- **Temporäre Zugänge:** Befristete Gast- oder Probe-Zugänge anlegen, ohne dauerhafte Mitglieder zu vermischen.
+- **Admin-PWA (`/admin/`):** Perfekt am Handy & Desktop für Mitglieder/Rollen/Freigaben, QR-Links, Rundmails & **Homepage-Meldungen**, **THS/RO-Anmeldeschalter**, Gastmeldungen & **Kontaktanfragen**, Trainingskarten, **Bearbeiten/Löschen zukünftiger Termine** sowie **Termin-Erinnerungen (18:00)**.
+- **Admin-Konsole (`Admin.html` in Google Sites):** Perfekt am PC für wöchentliche **Trainingsserien**, **Gemini-KI-PDF-Import** mit Live-PDF-Vorschau, **CSV-/ICS-Bulk-Import**, den **autonomen Posteingang (`📥 Freigabe`)**, den **Dienstplan** und die **Hüttenkassen-Abrechnung (`🍻 Kasse`)**.
 
 ---
 
-## 3. Trainings, Turniere & Gemini-OCR-Import
+## 1. Rollen, Mehrfach-Titel & neue Google-Logins freigeben (Tab `Mitglieder`)
 
-- **Trainings:** Einzeltermine oder komplette **Trainingsserien** (z. B. jeden Dienstag & Donnerstag) anlegen und Zusagen/Absagen einsehen.
-- **Turniere & Ausschreibungen (PDF/Foto):**
-  - PDF oder Foto direkt hochladen → **Gemini-OCR** erkennt automatisch Sportart (THS/RO), Datum (auch mehrtägig), Meldeschluss, Verein, Richter und alle angebotenen Disziplinen (inkl. BH, Bikejöring, Dogscooter).
-  - Rechts erscheint direkt die **PDF-Vorschau** zum Abgleich; doppelte Turniere werden automatisch verhindert.
-- **CSV / ICS / Bulk-Import:** Ganze Terminschutzlisten (CSV) oder Kalenderdateien (`.ics`) in einem Rutsch mit Duplikatsprüfung importieren.
-- **Meldelisten-Export:** Alle Meldungen pro Turnier als CSV exportieren.
+Es wird strikt zwischen **technischen Rollen** (Zugriffsrechte) und **Titeln** (reine Anzeige/Kennzeichnung) unterschieden:
 
----
+| Rolle | Rechte & Beschreibung |
+| --- | --- |
+| **Super-Admin (SA)** | Fest an die beiden Marco-Konten (`marco.spuhler@hsv-lichtenfels.de`, `kugy81@gmail.com`) gebunden – darf als Einziger Benutzer **löschen** und die Rolle **`admin`** vergeben. |
+| `admin` | Vollzugriff auf Admin-PWA (`/admin/`), Admin-Konsole, API-/System-Einstellungen, Kasse, Trainingskarten, Importe, Rundmails & Termine (darf keine Benutzer löschen und keine neuen Admins ernennen). |
+| `trainer` | Darf Trainings & Turniere anlegen, alle Vereinsstatistiken sehen, Ergebnisse bearbeiten/löschen, im Training **5er-/10er-Karten abbuchen**, **Kasse** für andere Mitglieder buchen und sieht Gastmeldungen/Kontaktanfragen. |
+| `member` | Sieht alle Vereinsstatistiken, meldet sich zu Trainings & Turnieren an, pflegt eigene Ergebnisse & eigene Kasse. |
+| `member_own` | Wie `member`, sieht in **Statistik** aber ausschließlich die **eigenen** Ergebnisse (und darf den eigenen Namen nicht umbenennen). |
+| `temp` | **Temporärer Zugang (Kurs / Turnier)** mit optionalem Ablaufdatum (`Gültig bis`) & Event-Bezug – sieht Event-Infos, Schwarzes Brett & Ausschreibungen; kein Zugriff auf Vereinsstatistiken, Kasse, Karten oder Admin. |
 
-## 4. Autonomer Posteingang (`📥 Freigabe`) & Gemeinsame Ablage
+**Kombinierbare Mehrfach-Titel:** `Vorstand`, `Trainer`, `Mitglied`, `Gast` (z. B. gleichzeitig `Vorstand` + `Trainer`). *Hinweis:* Benutzer mit dem Titel `Trainer` erhalten ebenfalls Benachrichtigungen über Homepage-Kontaktanfragen.
 
-- **Per E-Mail:** Turnier-Ausschreibung (PDF/Bild) an **`marco.spuhler+turnier@hsv-lichtenfels.de`** weiterleiten (oder in Gmail mit Label **`Hundesport-Eingang`** versehen).
-- **Per Google Drive:** Datei in den Ordner **Hundesport Eingang** der Gemeinsamen Ablage legen.
-- **Freigabe:** Alle 15 Min. (oder per **„Jetzt prüfen“**) liest Gemini die Dateien aus und legt Vorschläge unter **📥 Freigabe** an. Nach Prüfung reicht ein Klick auf **„Freigeben“**.
-- **Automatische Ablage (Gemeinsame Ablage):**
-  - **Ausschreibungen**, **Hundesport_Verarbeitet** und **RO-Parcours** werden automatisch in Jahres-Unterordner (`2026/`, `2027/`, …) mit sauberen Dateinamen sortiert.
+### Neue Mitglieder & Google-Erstlogins freigeben
+1. Meldet sich eine **unbekannte Google-Adresse** erstmals an, wird sie automatisch im Blatt `Benutzer` mit **`Gesperrt = Ja`** (*Wartet auf Admin-Freigabe*) eingetragen.
+2. Öffne in der Admin-PWA den Tab **Mitglieder** → Eintrag auswählen/bearbeiten.
+3. **Rolle**, **Mehrfach-Titel** und **Hunde** prüfen/setzen, Sperre aufheben und speichern.
 
----
-
-## 5. Verein, Dienste, Rundmail & Erinnerungen (`📢 Verein & Dienste`)
-
-- **Schwarzes Brett:** Wichtige Hinweise (Info / Platz-Info / Warnung) anpinnen, ausblenden oder löschen.
-- **Hütten- & Platzdienste:** Dienste anlegen; Mitglieder tragen sich in der App selbst als Helfer ein.
-- **Event-Rundmail:** Einladungen oder Infos zu Events direkt per E-Mail an die Mitglieder versenden.
-- **Meldeschluss-Erinnerung:** Tägliche Automatik (08:00 Uhr) erinnert alle „Interessiert“-Mitglieder 3 Tage vor Meldeschluss per E-Mail.
+### QR-Codes & temporäre Zugänge erstellen
+- Für Mitglieder ohne Google-Konto oder befristete Kurs-/Turniergäste (`temp` mit `Gültig bis` & Event-Name): Zugang anlegen, **QR-Code / Direkt-Login-Link** kopieren oder per E-Mail versenden.
+- Geht ein Link verloren, einfach **neuen Token erzeugen** – der alte QR-Code wird sofort ungültig.
 
 ---
 
-## 6. Hüttenkasse (`🍻 Kasse`) & Trainingskarten
+## 2. Trainings, Wertigkeit & zukünftige Termine pflegen (Tab `Termine`)
 
-- **Preisliste pflegen:** Artikel (Standard: **Bier**, **Limo**, **Wasser**) mit Preis & Kategorie anlegen/löschen (`Kasse_Artikel`).
-- **Abrechnung:** Offene Beträge pro Mitglied einsehen und nach Zahlungseingang per **„✓ Bezahlt“** abhaken.
-- **IBAN / PayPal & Monats-Mail:** Zahlungsinfos hinterlegen und auf Wunsch die **Monats-Automatik** (1. des Monats, 09:00 Uhr) aktivieren – jedes Mitglied mit offenem Betrag erhält automatisch eine Einzelaufstellung per E-Mail.
-- **Trainingskarten (5er-/10er-Karten):** Guthaben/Stempel digital verwalten – und im Training direkt per **1-Klick (-1 Einheit)** von der Karte der zugesagten Teilnehmer abbuchen.
-
----
-
-## 7. Gastportal (`/gast/`) & THS-Einheiten-Rechner
-
-- Externe Starter können sich über `/gast/` (mit farbigen Auswahl-Kacheln für **THS**, **RO** und **Seminare**) direkt für eure **Heimturniere** anmelden, per **Edit-QR / Bearbeiten-Button** ihre Meldung anpassen oder als Verein mehrere Starter per **CSV-Bulk** melden.
-- Im Admin-Tab **Meldungen** zeigt der **🧮 THS-Einheiten-Rechner** automatisch die Auslastung pro Leistungsrichter (`max. 60 Einheiten / Tag`).
+- **Einzel- & Serientermine:** Einzeltrainings über die PWA oder komplette **Trainingsserien** (z. B. jeden Montag & Mittwoch) in der Google-Sites-Admin-Konsole anlegen.
+- **Karten-Wertigkeit (`Wertigkeit`):**
+  - Beim Anlegen oder Bearbeiten eines Trainings den Verbrauch pro Teilnahme auf der 5er-/10er-Karte festlegen: **`0`**, **`0,5`**, **`1`**, **`1,5`** oder **`2` Pkt.**
+  - **`0 Pkt.` ist der Standard** für reguläres Vereinstraining (kein automatischer Kartenabzug).
+  - Die eingestellte Wertigkeit wird live in der Spalte `Wertigkeit` im Blatt `Trainings` gespeichert und beim 1-Klick-Abzug direkt im Training verwendet.
+- **Zukünftige Termine & Turniere bearbeiten oder löschen:**
+  - Im Admin-PWA-Tab **Termine** werden bewusst **nur heutige und zukünftige** Trainings/Sonstiges und Turniere (chronologisch sortiert) angezeigt – vergangene Einträge bleiben für Statistiken erhalten, müllen die Verwaltung aber nicht zu.
+  - **`Bearbeiten`:** Ändert Thema, Ort, Datum und `Wertigkeit` (Trainings) bzw. Name, Verein, Datum, `Meldeschluss` und Absage-Status (Turniere) direkt live in Google Sheets.
+  - **`Löschen`:** Entfernt Fehleinträge nach Sicherheitsabfrage endgültig aus Google Sheets (`deleteTrainingById` / `deleteTurnierById`). Bei Trainings werden zugehörige Einträge in `Trainings_Zusagen` automatisch mitgelöscht.
 
 ---
 
-## 8. Technische Wartung & Keys
+## 3. Automatische E-Mail-Erinnerungen (Tab `Termine` & Admin-Konsole)
 
-Alle API-Keys (`GEMINI_API_KEY`, `GOOGLE_CLIENT_ID`), Deployment-IDs, Drive-Ordner-IDs und `clasp`-Befehle sind zentral in [`KONFIGURATION.md`](./KONFIGURATION.md) dokumentiert.
+1. **Termin-Erinnerung (1 Tag vorher für Trainings, Sonstiges & Turniere):**
+   - Im Admin-PWA-Tab **Termine** findest du drei Buttons:
+     - **`🧪 Test-Mail`:** Schickt eine Test-Erinnerung an die Admin-Adresse (Standard: `marco.spuhler@hsv-lichtenfels.de`).
+     - **`📧 Jetzt senden`:** Versendet die Erinnerungen für alle morgigen Termine sofort manuell.
+     - **`⏰ Automatik (18:00)`:** Schaltet den täglichen automatischen Versand um **18:00 Uhr** ein oder aus (`sendTerminReminders`).
+2. **Meldeschluss-Erinnerung (3 Tage vorher, 08:00 Uhr):**
+   - Erinnert alle Mitglieder mit Status **`Interessiert`** automatisch 3 Tage vor Meldeschluss eines Turniers per E-Mail (`sendMeldeschlussReminders`).
+
+---
+
+## 4. Schwarzes Brett, Rundmail & Homepage-Steuerung (Tabs `Rundmail` & `Meldungen`)
+
+### Event-Info, Rundmail & „Auch auf Homepage anzeigen“
+1. Öffne den Tab **Rundmail**.
+2. **Betreff/Titel**, **Nachricht** und optional **Ausschreibungs-PDF-Link** (Schnellauswahl aus bestehenden Turnieren) eingeben.
+3. **Zielgruppe wählen:** *Temporäre Nutzer + Gast-Meldungen (Event)*, *Nur temporäre Nutzer*, *Nur Gast-Meldungen* oder *Alle aktiven Benutzer & Gäste* (optional nach Event-/Kurs-Filter eingrenzen).
+4. **Typ wählen:** *Info*, *Wichtig / Warnung* oder *Platz-Status*.
+5. **Schalter wählen:**
+   - *Auf Schwarzem Brett anzeigen* (zeigt die Meldung in der Mitglieder-App)
+   - ***Auch auf Homepage anzeigen*** *(blau hervorgehoben)* – stellt die Meldung zusätzlich öffentlich unter **„Aktuelle Meldungen“** auf der Vereinshomepage dar (mit **`Homepage`**-Badge in der Liste markiert).
+   - *Als Rundmail senden* (versendet per Gmail / `MailApp`)
+
+### Bestehende Aushänge deaktivieren, aktivieren oder löschen
+- Unter **Aktuelles Schwarzes Brett** hat jede Meldung zwei Buttons:
+  - **`Deaktivieren` / `Aktivieren`:** Blendet die Meldung in der App **und** auf der Homepage aus oder wieder ein (`Aktiv = Nein/Ja`), ohne den Text zu verlieren.
+  - **`Löschen`:** Entfernt die Meldung nach Sicherheitsabfrage endgültig aus dem Blatt `Aushang`.
+
+### Öffentliche Turnieranmeldung freischalten (Tab `Meldungen`)
+- Ganz oben im Tab **Meldungen** steuern zwei Schalter sofort die Sichtbarkeit:
+  - **`THS-Anmeldung: An / Aus`**
+  - **`RO-Anmeldung: An / Aus`**
+- Ist ein Schalter auf **An**, erscheinen die Turnier-Buttons im Gastportal (`/gast/`) **und** das prominente blaue Anmelde-Banner auf der Homepage (inkl. Turnierdatum & `Meldeschluss`). Sind beide auf **Aus**, wird das Banner ausgeblendet.
+
+### Kontaktanfragen von der Homepage prüfen (Tab `Meldungen`)
+- Jede Anfrage aus dem Homepage-Kontaktformular wird doppelt zugestellt:
+  1. **Per E-Mail (BCC)** an alle aktiven Admins & Benutzer mit Rolle/Titel `Trainer` – du kannst direkt über **Antworten** (`Reply-To`) zurückschreiben.
+  2. **In der Admin-PWA** im Tab **Meldungen** unter **„Kontaktanfragen von der Homepage“** (gespeichert im Blatt `Kontakt_Anfragen`).
+
+---
+
+## 5. Turnier-Import per Gemini-OCR & Autonomer Posteingang (`📥 Freigabe`)
+
+- **Manueller PDF-/Foto-Upload:** Datei in der Google-Sites-Admin-Konsole hochladen → **Gemini-OCR** (dynamische Flash-Modellauswahl) erkennt Sportart (THS/RO), Datum (auch mehrtägig), Meldeschluss, Verein, Richter und alle Disziplinen (inkl. BH, Bikejöring, Dogscooter). Rechts erscheint die **PDF-Vorschau**; Dubletten werden abgefangen.
+- **CSV / ICS / Bulk-Import:** Ganze Terminschutzlisten (CSV) oder `.ics`-Dateien gesammelt importieren.
+- **Autonomer Posteingang (`📥 Freigabe`):**
+  - *Per E-Mail:* Ausschreibungen an **`marco.spuhler+turnier@hsv-lichtenfels.de`** weiterleiten oder in Gmail mit Label **`Hundesport-Eingang`** markieren.
+  - *Per Google Drive:* Datei in den Ordner **Hundesport Eingang** der Gemeinsamen Ablage legen.
+  - *Alle 15 Min.* (oder per **„Jetzt prüfen“**) liest Gemini neue Dateien aus und legt Vorschläge unter **`📥 Freigabe`** ab → nach kurzer Prüfung per **1 Klick „Freigeben“**.
+- **Automatische Jahres-Ablage:** Alle Dateien in *Ausschreibungen*, *Hundesport_Verarbeitet* und *Parcours* werden automatisch in Jahres-Unterordner (`2026/`, `2027/`, …) sortiert.
+
+---
+
+## 6. Gastportal-Meldungen & THS-Einheiten-Rechner (Tab `Meldungen`)
+
+- Eingehende Gast- & Vereins-CSV-Sammelmeldungen prüfen, Status setzen (`wartend` → `bestätigt` → `eingecheckt` / `abgelehnt`) und Meldelisten als CSV exportieren.
+- Der **🧮 THS-Einheiten-Rechner** zeigt automatisch die Auslastung pro Leistungsrichter (**max. 60 Einheiten / Tag**).
+
+---
+
+## 7. Hüttenkasse (`🍻 Kasse`) & Trainingskarten (`Karten`)
+
+- **Hüttenkasse (Admin-Konsole):** Preisliste pflegen (`Kasse_Artikel`; Standard: Bier, Limo, Wasser; Preise werden serverseitig validiert), offene Beträge pro Mitglied prüfen, Zahlungseingang per **„✓ Bezahlt“** abhaken, IBAN/PayPal-Hinweis (`KASSE_ZAHLUNG_INFO`) pflegen und optional die **Monats-Abrechnungs-Automatik** (1. des Monats, 09:00 Uhr) aktivieren.
+- **Trainingskarten (Tab `Karten`):** **5er- und 10er-Karten** an Mitglieder ausgeben, Guthaben & Historie (`Karten_Log`) prüfen und Einheiten manuell oder **per 1-Klick direkt im Training** (entsprechend der eingestellten `Wertigkeit`) abbuchen.
+
+---
+
+## 8. Weiterführende Anleitungen
+
+- **Pflege der Vereinshomepage:** [HOMEPAGE_ANLEITUNG.md](./HOMEPAGE_ANLEITUNG.md)
+- **Domain-Umstellung auf `hsv-lichtenfels.de` (Option B):** [DOMAIN_UMSTELLUNG_OPTION_B.md](./DOMAIN_UMSTELLUNG_OPTION_B.md)
+- **API-Keys, Drive-Ordner, Trigger & `clasp`:** [KONFIGURATION.md](./KONFIGURATION.md)

@@ -1,76 +1,128 @@
-# 🐕 Benutzerleitfaden: Hundesport Manager (HSV Lichtenfels)
+# 🐕 Bedienungsanleitung & Benutzerleitfaden: Hundesport Manager (HSV Lichtenfels)
 
-Willkommen im **Hundesport Manager**! Mit der App hast du alle **Trainings, Turniere, Meldungen, Ergebnisse, RO-Parcours, deine Hüttenkasse und Trainingskarten** direkt auf dem Smartphone – für **THS** und **Rally Obedience (RO)**.
+Willkommen im **Hundesport Manager** des HSV Lichtenfels e.V.! Mit der App hast du alle **Trainings, Turniere, Meldungen, Ergebnisse, RO-Parcours, deine Hüttenkasse und Trainingskarten** direkt auf dem Smartphone – für **THS** und **Rally Obedience (RO)**.
 
-- **Mitglieder-App:** https://kugy81-oss.github.io/hundesport-manager/
-- **Gastportal (für Heimturniere & Gäste):** https://kugy81-oss.github.io/hundesport-manager/gast/
-
----
-
-## 1. App auf dem Handy installieren (ohne App Store)
-
-- **Android (Chrome):** Link öffnen → oben rechts **⋮** → **„App installieren“** bzw. **„Zum Startbildschirm hinzufügen“**.
-- **iPhone (Safari):** Link in **Safari** öffnen → unten **Teilen (↑)** → **„Zum Home-Bildschirm“** → **„Hinzufügen“**.
+| Bereich | Aktuelle Adresse | Künftige Adresse (Option B) |
+| --- | --- | --- |
+| **Vereinshomepage** | https://kugy81-oss.github.io/hsv-lichtenfels-homepage/ | `https://hsv-lichtenfels.de/` |
+| **Mitglieder-App (PWA)** | https://kugy81-oss.github.io/hundesport-manager/ | `https://app.hsv-lichtenfels.de/` |
+| **Gastportal (Turniere & Seminare)** | https://kugy81-oss.github.io/hundesport-manager/gast/ | `https://app.hsv-lichtenfels.de/gast/` |
 
 ---
 
-## 2. Anmelden
+## 1. App auf dem Smartphone installieren (ohne App Store)
 
-1. **Mit Google-Konto:** Auf **„Mit Google anmelden“** tippen – fertig.
-2. **Ohne Google-Konto (per QR-Code / Link):** Du erhältst vom Trainer oder Vorstand deinen persönlichen **QR-Code** (oder Einladungslink). Einmal scannen und öffnen – du bleibst dauerhaft angemeldet. *(Auch für zeitlich befristete/temporäre Gäste nutzbar.)*
+- **Android (Chrome):** Link der Mitglieder-App öffnen → oben rechts **⋮** → **„App installieren“** bzw. **„Zum Startbildschirm hinzufügen“** → bestätigen.
+- **iPhone (Safari):** Link in **Safari** öffnen → unten auf **Teilen (↑)** tippen → **„Zum Home-Bildschirm“** → **„Hinzufügen“**.
+
+Danach startet die App wie eine normale App direkt von deinem Startbildschirm.
 
 ---
 
-## 3. Profil, Hunde & Voreinstellungen (`⚙️`)
+## 2. Anmelden in der Mitglieder-App
+
+Die App arbeitet ausschließlich mit dem echten Vereins-Datenbestand. Es gibt zwei Anmeldewege:
+
+1. **Mit Google-Konto (Standard):**
+   - Tippe auf **„Mit Google anmelden“** und wähle dein Google-Konto.
+   - **Wichtig bei der allerersten Anmeldung:** Ist deine E-Mail-Adresse noch nicht in der Mitgliederliste hinterlegt, wird dein Konto automatisch im Wartestatus (**„Wartet auf Admin-Freigabe“**) angelegt. Du erhältst Zugriff, sobald Vorstand oder Admin deine Rolle freigeschaltet haben.
+2. **Mit Vereins-Code / QR-Code (ohne Google-Konto):**
+   - Du erhältst vom Trainer oder Vorstand deinen persönlichen **QR-Code** (oder Direkt-Link).
+   - Einmal mit der Handykamera scannen und öffnen – oder auf dem Login-Screen auf **„Mit Vereins-Code / QR-Link anmelden“** tippen und den Code manuell eingeben. Du bleibst auf diesem Gerät angemeldet.
+   - Auch für befristete Kurs- oder Turniergäste (**temporärer Zugang**) nutzbar.
+
+---
+
+## 3. Profil, Hunde & Impfpass-Erinnerung (`⚙️`)
 
 Tippe oben rechts auf das **Zahnrad (⚙️)**:
-- **Name & Meine Hunde:** Trage deinen Namen und alle deine Hunde ein. Markiere deinen **Standard-Hund (★)**. Optional kannst du pro Hund auch **Tollwut-Ablaufdatum**, **Chip-Nr.** und **LU-Nr.** hinterlegen – 30 Tage vor Ablauf erscheint automatisch eine **💉 Impfpass-Erinnerung** auf der Startseite.
-- **Voreinstellungen:** Wähle deine Standard-Sportart (*Alle*, *THS*, *RO*), Standard-Disziplin und RO-Klasse.
-- **Schnellwechsel:** Tippe oben links auf `Name & Hund ▾`, um vor einer Meldung oder Eingabe blitzschnell den Hund zu wechseln.
+- **Name & Meine Hunde:** Trage deinen Namen und alle deine Hunde ein. Markiere deinen **Standard-Hund (★)**.
+- **Impfpass- & Hundedaten:** Hinterlege pro Hund optional **Tollwut-Gültigkeit (bis)**, **Chipnummer** und **LU-Nummer**.
+  - **Automatische Impfpass-Erinnerung:** Ab **30 Tagen vor Ablauf** (bzw. bei abgelaufener Tollwutimpfung) erscheint auf der Startseite automatisch ein Hinweis-Banner.
+- **Voreinstellungen:** Wähle deine Standard-Sportart (*Alle*, *THS*, *RO*, *Sonstiges*), Standard-THS-Disziplin, Standard-RO-Klasse und deinen bevorzugten **Start-Tab**.
+- **Schnellwechsel:** Tippe oben links auf `Name & Hund ▾`, um vor einer Meldung oder Ergebnis-Eingabe sofort zwischen deinen Hunden zu wechseln.
 
 ---
 
-## 4. Termine, Meldungen & Verein (`Termine`)
+## 4. Termine, Trainings, Trainingskarten & Turniermeldungen (`Termine`)
 
-- **Schwarzes Brett & Platzwetter:** Wichtige Vereinsinfos (z. B. Platzsperrung) sowie die **3-Tage-Wettervorschau für Lichtenfels** (inkl. Hitze-Hinweis für Geländelauf) stehen direkt ganz oben.
-- **Trainings zu-/absagen:** Tippe auf **✓ Bin dabei**, **? Unsicher** oder **✗ Absagen** – du siehst sofort, wer noch dabei ist.
-- **Urlaub / Abwesenheit:** Trage längere Abwesenheiten ein, damit Trainer direkt Bescheid wissen.
-- **Für Turniere melden:**
-  1. Auf der Turnier-Karte **„Melden / Interesse“** tippen (Ausschreibungs-PDF ist direkt verlinkt).
-  2. Hund und **eine oder mehrere Disziplinen/Klassen** gleichzeitig auswählen.
-  3. Status (*Interessiert*, *Angemeldet*, *Abgesagt*) speichern – spätere Änderungen aktualisieren die bestehende Meldung automatisch.
-- **Kalender-Export (`.ics`):** Übernimmt jeden Termin direkt in deinen Handy-Kalender.
-- **Hütten- & Platzdienste:** Offene Dienste direkt mit einem Klick übernehmen oder wieder austragen.
+### Schwarzes Brett & Platzwetter
+- **Schwarzes Brett:** Wichtige Vereinsinfos (z. B. *Info*, *Platz-Status*, *Wichtig / Warnung*) stehen direkt ganz oben.
+- **Platzwetter Lichtenfels:** Kompakte 1-Zeilen-Anzeige – durch Antippen klappt die **3-Tage-Vorschau** (inkl. Hitze-Hinweis für Geländelauf) auf.
+
+### Trainings zu- / absagen & Trainingskarten
+- Tippe beim gewünschten Training auf **✓ Bin dabei**, **? Unsicher** oder **✗ Absagen** (optional mit kurzem Kommentar). Du siehst sofort, wer noch teilnimmt.
+- **Karten-Wertigkeit:** Jedes Training zeigt seine Punkte-Wertigkeit für 5er-/10er-Karten an:
+  - **`0 Pkt.`** = Standard (reguläres Vereinstraining, kein Abzug)
+  - **`0,5` / `1` / `1,5` / `2 Pkt.`** = Spezialkurse oder kartenpflichtiges Training (Abbuchung erfolgt durch Trainer/Admin direkt im Training)
+- **Trainingskarten-Guthaben ansehen:** Über das **Ticket-Symbol** oben im Header siehst du jederzeit dein aktuelles Kartenguthaben und deine bisherigen Abbuchungen.
+
+### Abwesenheiten, Dienste & Kalender-Export
+- **Urlaub / Abwesenheit:** Trage Zeiträume (*von – bis*, optional Notiz) ein und lösche sie bei Bedarf wieder, damit Trainer direkt Bescheid wissen.
+- **Hütten- & Platzdienste:** Offene Dienste (*Hüttendienst*, *Platzdienst*, *Geräteaufbau*, *Turnierhelfer*) mit 1 Klick übernehmen oder wieder austragen.
+- **Kalender-Export (`.ics`):** Übernimmt Trainings und Turniere direkt in deinen Smartphone-Kalender.
+
+### Interne Turniermeldung (für Vereinsmitglieder)
+1. Bei einem Turnier optional die verlinkte **Ausschreibungs-PDF** öffnen.
+2. Auf **„Melden / Interesse“** tippen.
+3. Hund sowie **eine oder mehrere Disziplinen / Klassen gleichzeitig** auswählen (bei Mannschaftsstarts inkl. Teamname).
+4. Status wählen: **Interessiert**, **Angemeldet** oder **Abgesagt** → speichern.
+   - Spätere Änderungen aktualisieren deine bestehende Meldung **ohne Duplikate**.
+5. **E-Mail-Erinnerungen:**
+   - Bei Status **Interessiert** erhältst du (sofern aktiviert) **3 Tage vor Meldeschluss** automatisch eine Erinnerung per E-Mail.
+   - Zusätzlich gibt es eine optionale **Termin-Erinnerung 1 Tag vorher** für morgige Trainings, allgemeine Termine und Turniere.
 
 ---
 
-## 5. Ergebnisse & Parcours (`THS` & `RO`)
+## 5. Gastportal (`/gast/`) & Kontaktformular (für externe Starter & Interessenten)
+
+### Turnier- & Seminaranmeldung ohne Login (`/gast/`)
+1. Öffne das Gastportal (direkt über den Link oder über das große Anmelde-Banner auf der Vereinshomepage).
+2. Wähle die gewünschte Kachel (**THS-Turnier**, **RO-Turnier** oder **Seminar** – bei Seminaren werden die noch freien Plätze angezeigt).
+   - *Hinweis:* Die THS- und RO-Turnierkacheln erscheinen nur, solange der Verein die jeweilige Anmeldung freigeschaltet hat.
+3. Fülle das Formular als **Einzelmeldung** aus – oder melde als Verein mehrere Starter gleichzeitig per **CSV-Sammelanmeldung** (Vorlage direkt herunterladbar).
+4. **Meldung nachträglich bearbeiten:** Speichere den nach dem Absenden angezeigten **Bearbeitungs-Link** (`?edit=<token>`) bzw. die Bestätigungs-E-Mail. Darüber kannst du Hund, Chipnummer oder Disziplinen jederzeit ohne Login ändern.
+
+### Probetraining & Kontaktanfrage
+- Über das **Kontaktformular auf der Vereinshomepage** (*Kontakt & Probetraining*) kannst du Name, E-Mail, optional Telefon, Thema (*Probetraining THS*, *Probetraining Rally Obedience*, *Unterordnung / BH / Basis*, *Turnier / Seminar*, *Allgemeine Anfrage*) und Nachricht senden.
+- Die Anfrage geht direkt an unsere Trainer und erscheint gleichzeitig in der Vereinsverwaltung.
+- **Tipp fürs Probetraining:** Bitte **Impfpass** und **Haftpflichtnachweis** mitbringen.
+
+---
+
+## 6. Ergebnisse & RO-Parcours (`THS` & `RO`)
 
 - **🏃 THS-Tab:**
-  - **THS Einzel:** Disziplin wählen, UO bzw. Laufzeiten & Fehler eingeben – Punkte nach **VDH-PO 2025** (inkl. DK Freifolge-Bonus) werden live berechnet.
-  - **⚡ Live THS:** Alle gemeldeten Starter eines Turniers auf einen Blick erfassen und am Ende mit **„🔒 Abschließen“** speichern.
+  - **THS Einzel:** Disziplin wählen (*VK 1–3*, *DK*, *S-VK*, *HL*, *CSC*, *Shorty*, *GL*, u. a.), UO bzw. Laufzeiten & Fehler eingeben – Punkte nach **VDH-PO 2025** (inkl. Freifolge-Bonus im `DK`) werden live berechnet.
+  - **⚡ Live THS:** Alle gemeldeten Starter eines Turniers am Turniertag auf einer Seite erfassen (Zwischenstände bleiben lokal erhalten, auch wenn das Handy sperrt) und am Ende per **„🔒 Abschließen“** gesammelt speichern.
 - **🐾 RO-Tab:**
-  - **⚡ Live RO & RO Einzel:** Klasse, Punkte (0–100) und Zeit eintragen – Bewertung (*Vorzüglich*, *Sehr gut*, …) erscheint automatisch.
-  - **📷 Parcours:** Parcourspläne direkt abfotografieren, nach Klasse filtern und zum Reinzoomen antippen.
+  - **⚡ Live RO & RO Einzel:** Klasse (*Beginner*, *Klasse 1–3*, *Senioren*), Punkte (`0–100`) und Zeit (`MM:SS`) eingeben – die Bewertung (*Vorzüglich*, *Sehr gut*, *Gut*, *Bestanden*, *Nicht bestanden*) wird automatisch ermittelt.
+  - **📷 Parcours-Archiv:** Parcourspläne direkt abfotografieren oder hochladen (max. 5 MB, automatische Bildkomprimierung), nach Klasse filtern, durchsuchen und zum Reinzoomen antippen.
 
 ---
 
-## 6. Statistik & BLV Quali-Tracker (`Statistik`)
+## 7. Statistik & BLV Quali-Tracker (`Statistik`)
 
-- **Filter & Bestwerte:** Filtere nach **Hundeführer, Hund, Disziplin/Klasse, Jahr und Ort**. Du siehst sowohl den **Vereins-Bestwert (Overall)** als auch die **Team-Bestleistung** – im **VK 1–3 & S-VK** zusätzlich die besten Einzelzeiten für **Hürden, Slalom und Hindernisbahn**.
-- **BLV Quali-Tracker (BM + BJM 2026/2027):** Zeigt deinen aktuellen Qualifikationsfortschritt je Altersklasse & Geschlecht.
-- **Datenschutz:** Je nach Rolle siehst du entweder alle Vereinsstatistiken oder ausschließlich deine eigenen Ergebnisse.
-
----
-
-## 7. Hüttenkasse (`Kasse`)
-
-- **1-Tap Strichliste:** Tippe auf **Bier**, **Limo**, **Wasser** (oder weitere Artikel), um +1 direkt auf dein Konto zu buchen.
-- **Konto & Zahlungsinfo:** Oben siehst du deinen offenen Monats-/Gesamtbetrag sowie PayPal/IBAN. Unbezahlte Buchungen lassen sich per **🗑️** direkt rückgängig machen.
-- **Monatsabrechnung:** Am Monatsanfang erhältst du (sofern aktiviert) automatisch eine E-Mail-Zusammenfassung deiner offenen Posten.
+- **Einklappbare Multi-Filter:** Filtere nach **Hundeführer, Hund, Disziplin/Klasse, Jahr und Ort**.
+- **Bestwerte:** Vergleiche **Vereins-Bestwert (Overall)** und **Team-Bestleistung** inkl. Verlaufsdiagramm. Im **VK 1–3 & S-VK** siehst du zusätzlich die besten Einzelzeiten für **Hürden, Slalom und Hindernisbahn**.
+- **BLV Quali-Tracker (BM + BJM 2026/2027):** Zeigt deinen aktuellen Qualifikationsfortschritt je Altersklasse & Geschlecht (Basis: `Quali_BM_2026` im Vereins-Sheet).
+- **Sichtbarkeit & Datenschutz:** Je nach zugewiesener Rolle siehst du entweder alle Vereinsstatistiken (`member`, `trainer`, `admin`) oder ausschließlich deine **eigenen** Ergebnisse (`member_own`). Die Statistik lädt immer alle historischen Ergebnisse vollständig.
 
 ---
 
-## 💡 Offline-Modus
+## 8. Hüttenkasse (`Kasse`)
 
-Kein Empfang am Hundeplatz? Alle Eingaben werden automatisch im **Offline-Speicher** vorgemerkt und übertragen, sobald wieder Netz da ist.
+- **1-Tap Strichliste:** Tippe auf **Bier**, **Limo**, **Wasser** (oder weitere freigeschaltete Artikel), um `+1` direkt auf dein Konto zu buchen.
+- **Offener Betrag & Zahlung:** Oben siehst du deinen offenen Monats- und Gesamtbetrag sowie die Zahlungshinweise (IBAN / PayPal).
+- **Fehlbuchung korrigieren:** Eigene **unbezahlte** Buchungen kannst du direkt per **🗑️** löschen.
+- **Monatsabrechnung:** Sofern vom Vorstand aktiviert, erhältst du am Anfang des Monats automatisch eine Übersicht deiner offenen Posten per E-Mail.
+- *(Trainer & Admins können über **„Buchen für“** auch für andere Mitglieder mitbuchen.)*
+
+---
+
+## 💡 Offline-Modus (bei schlechtem Empfang am Platz)
+
+Kein Netzempfang am Hundeplatz? Kein Problem:
+- Neue Eingaben werden automatisch lokal in der **Offline-Warteschlange** vorgemerkt.
+- Oben im Header erscheint dann ein Hinweis **`Sync (N)`**.
+- Sobald dein Smartphone wieder online ist, werden die Einträge automatisch synchronisiert (oder sofort per Tipp auf **`Sync (N)`**).

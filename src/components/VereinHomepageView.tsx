@@ -243,9 +243,21 @@ export function VereinHomepageView({
             <section>
               <h2 className="text-base font-extrabold text-slate-900">Kontakt</h2>
               <p className="mt-1">
-                Telefon: <a href="tel:+491708446604" className="text-blue-700 hover:underline">0170 8446604</a>
-                <br />
                 E-Mail: {renderProtectedMail()}
+                <br />
+                Online-Formular:{' '}
+                <button
+                  type="button"
+                  onClick={() => {
+                    setPage('start');
+                    window.setTimeout(() => {
+                      document.getElementById('kontakt')?.scrollIntoView({ behavior: 'smooth' });
+                    }, 50);
+                  }}
+                  className="font-semibold text-blue-700 hover:underline"
+                >
+                  Zum Online-Kontaktformular →
+                </button>
               </p>
             </section>
 
@@ -323,8 +335,6 @@ export function VereinHomepageView({
                 <strong>Hundesportverein Lichtenfels e.V.</strong>
                 <br />
                 Hangleite, 96215 Schönsreuth / Lichtenfels
-                <br />
-                Telefon: 0170 8446604
                 <br />
                 E-Mail: {renderProtectedMail()}
               </p>
@@ -928,8 +938,6 @@ export function VereinHomepageView({
                   Mitglied im BLV e.V. (Kreisgruppe 4 Oberfranken)
                 </p>
                 <p className="mt-3 text-xs leading-relaxed text-slate-600">
-                  Tel.: <a href="tel:+491708446604" className="font-semibold text-blue-700 hover:underline">0170 8446604</a>
-                  <br />
                   E-Mail: {renderProtectedMail()}
                 </p>
               </div>

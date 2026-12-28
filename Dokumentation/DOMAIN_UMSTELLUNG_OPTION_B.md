@@ -51,7 +51,8 @@ Die bisherigen A-Records für `@` ersetzen durch die 4 GitHub-Pages-IPs:
 ### A) Homepage-Repo (`kugy81-oss/hsv-lichtenfels-homepage`)
 - [x] Eigenes Repo `https://github.com/kugy81-oss/hsv-lichtenfels-homepage` angelegt (**Public**, SHA-1).
 - [x] Homepage-Komponente (`VereinHomepageView`), Bilder (`public/verein/`), öffentliche API-Anbindung (`GET ?action=bootstrap`), Kontaktformular (`submitKontaktAnfrage`) und `.github/workflows/deploy.yml` hochgeladen.
-- [x] **Impressum** (`§ 5 DDG`, `§ 18 Abs. 2 MStV`) und **Datenschutzerklärung** (DSGVO / BDSG / TDDDG) eingebaut sowie Telefon (`0170 8446604`) & E-Mail (`info@hsv-lichtenfels.de`) hinterlegt.
+- [x] **Impressum** (`§ 5 DDG`, `§ 18 Abs. 2 MStV`) und **Datenschutzerklärung** (DSGVO / BDSG / TDDDG) eingebaut sowie E-Mail (`info [at] hsv-lichtenfels [punkt] de` mit Klick-Obfuskation) und Direktlink zum Online-Kontaktformular hinterlegt (ohne öffentliche Telefonnummer).
+- [x] **Sicherheits-Härtung:** Content-Security-Policy (CSP) in `index.html`, E-Mail-Obfuskation, BCC-Mailversand, `LockService`, Feldlängen- & E-Mail-Prüfung, Themen-Allowlist und minimale öffentliche API-Daten (`aushaenge` nur mit `AufHomepage = Ja`, `trainings` ohne Trainer-Namen).
 - [x] `vite.config.ts` nutzt `base: './'` (funktioniert sowohl unter GitHub Pages als auch später direkt unter `hsv-lichtenfels.de`).
 - [ ] In GitHub unter **Settings → Pages → Build and deployment → Source** auf **GitHub Actions** stellen (falls noch nicht geschehen) und Vorschau unter `https://kugy81-oss.github.io/hsv-lichtenfels-homepage/` testen.
 - [ ] Impressum kurz gegenprüfen (Registergericht: *Amtsgericht Lichtenfels* vs. *Amtsgericht Coburg* & aktuelle Vorstandschaft).
@@ -77,11 +78,11 @@ Die bisherigen A-Records für `@` ersetzen durch die 4 GitHub-Pages-IPs:
   - *(bestehende Einträge vorerst behalten, bis der Wechsel getestet ist)*
 
 ### Google Apps Script Backend
-- [ ] Im Terminal einmal neu anmelden und die neuesten Änderungen (inkl. `AufHomepage`-Spalte im Blatt `Aushang`, `Kontakt_Anfragen`, Termin-Erinnerung & Wertigkeit) deployen:
+- [x] Aktueller Live-Stand ist via `clasp` deployed (**Deployment `@50`** inkl. `AufHomepage`, `Kontakt_Anfragen`, `Wertigkeit`, `update/deleteTrainingById`, `update/deleteTurnierById`, `toggle/deleteAushangById`, `LockService`, BCC & öffentlicher Homepage-Freigabe):
   ```bash
-  npx clasp login && npx clasp push --force && npx clasp deploy -i AKfycbzjPhAIFtsUBCYk-sNbD-WUmBBRnIAvLZfWYxgN_3dmuuPbBIodcp_GIJtOIhqiMIoh -d "Live: AufHomepage, Kontaktformular & Updates"
+  npx clasp push --force && npx clasp deploy -i AKfycbzjPhAIFtsUBCYk-sNbD-WUmBBRnIAvLZfWYxgN_3dmuuPbBIodcp_GIJtOIhqiMIoh -d "Beschreibung"
   ```
-- [ ] Prüfen, dass `GET ?action=bootstrap` und `POST submitKontaktAnfrage` von `https://hsv-lichtenfels.de` sauber funktionieren.
+- [ ] Nach der DNS-Umstellung kurz prüfen, dass `GET ?action=bootstrap` und `POST submitKontaktAnfrage` von `https://hsv-lichtenfels.de` sauber funktionieren.
 
 ---
 
@@ -99,7 +100,7 @@ Die bisherigen A-Records für `@` ersetzen durch die 4 GitHub-Pages-IPs:
 1. [x] Homepage-Repo (`hsv-lichtenfels-homepage`) erstellt, gebaut & gepusht.
 2. [x] Impressum (`§ 5 DDG` / `§ 18 Abs. 2 MStV`), Datenschutz (DSGVO / TDDDG) & Kontaktformular eingebaut.
 3. [x] PWA (`hundesport-manager`) auf Live-Modus gestellt & Demo-Login entfernt.
-4. [ ] Apps Script via `clasp` deployen.
+4. [x] Apps Script via `clasp` deployed (**`@50`**).
 5. [ ] DNS-Einträge bei Strato setzen (MX/SPF/DKIM/DMARC **nicht** anfassen!).
 6. [ ] In beiden GitHub-Repos Custom Domain eintragen & **Enforce HTTPS** aktivieren (1–24 Std.).
 7. [ ] Google OAuth Origin ergänzen und alles einmal komplett durchtesten:
