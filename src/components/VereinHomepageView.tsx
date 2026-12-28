@@ -731,7 +731,7 @@ export function VereinHomepageView({
                   <span className="text-slate-700">Rally Obedience (RO)</span>
                 </div>
                 <div className="inline-flex items-center gap-2 rounded-full bg-slate-50 px-3.5 py-1.5 ring-1 ring-slate-200/80">
-                  <span className="font-bold text-blue-700">Fr, Sa o. n. Absprache</span>
+                  <span className="font-bold text-blue-700">Freitag oder Samstag (nach Absprache)</span>
                   <span className="text-slate-700">THS Gerätetraining</span>
                 </div>
               </div>
