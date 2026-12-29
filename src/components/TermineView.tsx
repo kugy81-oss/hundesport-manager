@@ -813,6 +813,11 @@ export function TermineView({
                           Meldeschluss: {tu.meldeschluss}
                         </span>
                       )}
+                      {tu.unterVorbehalt && (
+                        <span className="inline-flex items-center gap-1 rounded-md bg-amber-100 px-2 py-0.5 text-[11px] font-bold text-amber-900 ring-1 ring-amber-300">
+                          ⏳ Unter Vorbehalt
+                        </span>
+                      )}
                     </div>
 
                     <h3 className="mt-1 font-semibold text-slate-900">{tu.name}</h3>
