@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Cloud, Database, LogOut, PawPrint, Plus, ShieldCheck, X } from 'lucide-react';
+import { Check, Cloud, Database, LogOut, PawPrint, Pencil, Plus, ShieldCheck, X } from 'lucide-react';
 import { RO_KLASSEN, THS_DISZIPLINEN } from '../data/mockData';
 import { getSavedLiveApiUrl } from '../lib/api';
 import { getRoleLabel } from '../lib/auth';
@@ -33,6 +33,8 @@ export function SettingsModal({
   const [hunde, setHunde] = useState<string[]>(user.settings.hunde);
   const [standardHund, setStandardHund] = useState<string>(user.settings.standardHund);
   const [newHund, setNewHund] = useState('');
+  const [editingHund, setEditingHund] = useState<string | null>(null);
+  const [editingHundValue, setEditingHundValue] = useState('');
   const [standardSportart, setStandardSportart] = useState<Sportart>(
     user.settings.standardSportart
   );
@@ -65,6 +67,38 @@ export function SettingsModal({
     if (standardHund === name) {
       setStandardHund(next[0]);
     }
+    if (editingHund === name) {
+      setEditingHund(null);
+      setEditingHundValue('');
+    }
+  }
+
+  function handleSaveRenameHund() {
+    if (!editingHund) return;
+    const trimmed = editingHundValue.trim();
+    if (!trimmed) {
+      setEditingHund(null);
+      return;
+    }
+    if (trimmed !== editingHund && hunde.some((h) => h.toLowerCase() === trimmed.toLowerCase())) {
+      setEditingHund(null);
+      return;
+    }
+    const oldName = editingHund;
+    setHunde((prev) => prev.map((h) => (h === oldName ? trimmed : h)));
+    if (standardHund === oldName) {
+      setStandardHund(trimmed);
+    }
+    if (hundeMeta[oldName]) {
+      setHundeMeta((prev) => {
+        const next = { ...prev };
+        next[trimmed] = next[oldName];
+        if (trimmed !== oldName) delete next[oldName];
+        return next;
+      });
+    }
+    setEditingHund(null);
+    setEditingHundValue('');
   }
 
   function handleSubmit(e: React.FormEvent) {
@@ -158,6 +192,18 @@ export function SettingsModal({
                       {isDefault ? '★ ' : ''}
                       {h}
                     </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setEditingHund(h);
+                        setEditingHundValue(h);
+                      }}
+                      className="opacity-70 hover:opacity-100"
+                      aria-label={`${h} umbenennen`}
+                      title={`${h} bearbeiten`}
+                    >
+                      <Pencil className="h-3 w-3" />
+                    </button>
                     {hunde.length > 1 && (
                       <button
                         type="button"
@@ -172,6 +218,42 @@ export function SettingsModal({
                 );
               })}
             </div>
+            {editingHund && (
+              <div className="flex gap-2 rounded-xl bg-white p-2 ring-1 ring-teal-200">
+                <input
+                  type="text"
+                  autoFocus
+                  value={editingHundValue}
+                  onChange={(e) => setEditingHundValue(e.target.value)}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter') {
+                      e.preventDefault();
+                      handleSaveRenameHund();
+                    }
+                    if (e.key === 'Escape') {
+                      setEditingHund(null);
+                    }
+                  }}
+                  placeholder={`Neuer Name für ${editingHund}`}
+                  className="flex-1 rounded-lg border border-slate-200 px-2.5 py-1 text-xs text-slate-900"
+                />
+                <button
+                  type="button"
+                  onClick={handleSaveRenameHund}
+                  className="inline-flex items-center gap-1 rounded-lg bg-teal-700 px-2.5 py-1 text-xs font-semibold text-white"
+                >
+                  <Check className="h-3 w-3" />
+                  OK
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setEditingHund(null)}
+                  className="rounded-lg bg-slate-200 px-2 py-1 text-xs font-semibold text-slate-700"
+                >
+                  <X className="h-3 w-3" />
+                </button>
+              </div>
+            )}
             <div className="flex gap-2">
               <input
                 type="text"
