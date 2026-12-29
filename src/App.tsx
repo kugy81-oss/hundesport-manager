@@ -16,6 +16,7 @@ import { RoIcon, ThsIcon } from './components/SportIcons';
 import {
   addCustomTeam,
   assignTrainingskarte,
+  clearCachedLiveData,
   createTraining,
   createTurnier,
   deductTrainingskarte,
@@ -25,6 +26,7 @@ import {
   fetchAppData,
   flushOfflineQueue,
   getApiUrl,
+  getCachedLiveData,
   getCustomTeams,
   getMeldeConfig,
   getOfflineQueueCount,
@@ -104,17 +106,22 @@ export default function App() {
     () => activeUser?.settings.standardHund || ''
   );
 
-  const [data, setData] = useState<AppData>({
-    trainings: [],
-    zusagen: [],
-    turniere: [],
-    meldungen: [],
-    ergebnisse: [],
-    parcours: [],
-    abwesenheiten: [],
+  const [data, setData] = useState<AppData>(() => {
+    const cached = getCachedLiveData();
+    return (
+      cached || {
+        trainings: [],
+        zusagen: [],
+        turniere: [],
+        meldungen: [],
+        ergebnisse: [],
+        parcours: [],
+        abwesenheiten: [],
+      }
+    );
   });
-  const [mode, setMode] = useState<'api' | 'demo'>('demo');
-  const [loading, setLoading] = useState(true);
+  const [mode, setMode] = useState<'api' | 'demo'>('api');
+  const [loading, setLoading] = useState(() => !getCachedLiveData());
   const [error, setError] = useState<string | null>(null);
   const [offlineCount, setOfflineCount] = useState<number>(() => getOfflineQueueCount());
   const [liveTurnierId, setLiveTurnierId] = useState<string | undefined>(undefined);
@@ -268,6 +275,7 @@ export default function App() {
   }, [handleTokenLogin]);
 
   function handleLogout() {
+    clearCachedLiveData();
     setActiveUserId(null);
     setActiveUserIdState(null);
     setGoogleIdToken(null);

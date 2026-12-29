@@ -164,9 +164,27 @@ function doPost(e) {
     return jsonResponse({ ok: false, error: String(err) });
   } finally {
     if (hasLock) {
+      try { clearBootstrapCache_(); } catch (e) {}
       try { lock.releaseLock(); } catch (e) {}
     }
   }
+}
+
+function getBootstrapCacheVersion_() {
+  try {
+    const cache = CacheService.getScriptCache();
+    return cache.get('bootstrap_ver') || '1';
+  } catch (e) {
+    return '1';
+  }
+}
+
+function clearBootstrapCache_() {
+  try {
+    const cache = CacheService.getScriptCache();
+    cache.remove('public_bootstrap_v1');
+    cache.put('bootstrap_ver', String(Date.now()), 21600);
+  } catch (e) {}
 }
 
 function jsonResponse(obj) {
@@ -336,15 +354,24 @@ function getPublicBootstrapData_() {
   return data;
 }
 
-/** Authentifizierter Bootstrap mit rollenbasierter Filterung. */
+/** Authentifizierter Bootstrap mit rollenbasierter Filterung und 45s-ScriptCache. */
 function getBootstrapDataForUser_(actor) {
-  getTrainingsSheet_();
-  getOrCreateSheet(SHEETS.TRAININGS_ZUSAGEN, ZUSAGE_HEADERS);
-
   const isPrivileged = actor.role === 'admin' || actor.role === 'trainer';
   const isTemp = actor.role === 'temp';
   const isMemberOwn = actor.role === 'member_own';
   const actorNameLow = String(actor.name || '').trim().toLowerCase();
+
+  const cache = CacheService.getScriptCache();
+  const ver = getBootstrapCacheVersion_();
+  const cacheKey = ('ab_' + ver + '_' + actor.role + '_' + (isPrivileged ? 'all' : actorNameLow)).slice(0, 200);
+  const cached = cache.get(cacheKey);
+  if (cached) {
+    try { return JSON.parse(cached); } catch (e) {}
+  }
+
+  getTrainingsSheet_();
+  getOrCreateSheet(SHEETS.TRAININGS_ZUSAGEN, ZUSAGE_HEADERS);
+
   const ownFilter = (rows, field) =>
     isPrivileged
       ? rows
@@ -364,7 +391,7 @@ function getBootstrapDataForUser_(actor) {
     return !iso || iso >= cutoffIso;
   };
 
-  return {
+  const result = {
     trainings: readTrainings_()
       .filter((t) => isRecentOrFuture(t.datum))
       .map((t) => ({
@@ -377,6 +404,7 @@ function getBootstrapDataForUser_(actor) {
         Ort: t.ort,
         Thema: t.thema,
         Status: t.status,
+        Wertigkeit: t.wertigkeit ?? 0,
         _row: t.row,
       })),
     zusagen: isTemp ? [] : readSheetObjects(SHEETS.TRAININGS_ZUSAGEN),
@@ -400,6 +428,13 @@ function getBootstrapDataForUser_(actor) {
       ? ''
       : PropertiesService.getScriptProperties().getProperty('KASSE_ZAHLUNG_INFO') || '',
   };
+  try {
+    const serialized = JSON.stringify(result);
+    if (serialized.length < 95000) {
+      cache.put(cacheKey, serialized, 45);
+    }
+  } catch (e) {}
+  return result;
 }
 
 /** Einzelne Gast-Meldung per geheimem edit_token abrufen (für /gast/?edit=TOKEN, mit Rate-Limit). */

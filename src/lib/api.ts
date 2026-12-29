@@ -191,6 +191,26 @@ export async function fetchGastMeldungByToken(editToken: string): Promise<GastMe
   }
 }
 
+const STORAGE_LIVE_CACHE_KEY = 'hm_live_cache_v1';
+
+export function getCachedLiveData(): AppData | null {
+  try {
+    const raw = localStorage.getItem(STORAGE_LIVE_CACHE_KEY);
+    if (raw) return JSON.parse(raw) as AppData;
+  } catch {
+    // ignore
+  }
+  return null;
+}
+
+export function clearCachedLiveData(): void {
+  try {
+    localStorage.removeItem(STORAGE_LIVE_CACHE_KEY);
+  } catch {
+    // ignore
+  }
+}
+
 export async function fetchAppData(): Promise<{ data: AppData; mode: 'api' | 'demo' }> {
   const apiUrl = getApiUrl();
   if (!apiUrl) {
@@ -379,7 +399,7 @@ function parseNum(val: string | undefined): number | undefined {
       .filter(Boolean),
   }));
 
-  return {
+  const result: { data: AppData; mode: 'api' | 'demo' } = {
     data: {
       trainings,
       zusagen,
@@ -473,6 +493,14 @@ function parseNum(val: string | undefined): number | undefined {
     },
     mode: 'api',
   };
+  try {
+    if (idToken || loginToken) {
+      localStorage.setItem(STORAGE_LIVE_CACHE_KEY, JSON.stringify(result.data));
+    }
+  } catch {
+    // ignore quota errors
+  }
+  return result;
 }
 
 async function postToApi(action: string, payload: unknown): Promise<void> {
