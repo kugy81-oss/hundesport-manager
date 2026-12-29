@@ -1598,7 +1598,7 @@ export function AdminPwaView({
                 </label>
                 <label className="inline-flex cursor-pointer items-center gap-1.5 rounded-xl border border-teal-300 bg-teal-50 px-3.5 py-2 text-xs font-bold text-teal-800 hover:bg-teal-100">
                   <FileText className="h-3.5 w-3.5" />
-                  {pdfBusy ? '⏳ PDF wird ausgelesen…' : '📄 PDF / Bild hochladen'}
+                  {pdfBusy ? '⏳ KI liest aus…' : '📄 PDF / Bild hochladen'}
                   <input
                     type="file"
                     accept=".pdf,image/*"
@@ -1633,7 +1633,51 @@ export function AdminPwaView({
                         setPdfItems(res.items || []);
                         showToast(res.note || `${(res.items || []).length} Termin(e) erkannt.`);
                       } catch (err) {
-                        setError(err instanceof Error ? err.message : 'PDF-Import fehlgeschlagen.');
+                        setError(err instanceof Error ? err.message : 'PDF-/Bild-Import fehlgeschlagen.');
+                      } finally {
+                        setPdfBusy(false);
+                      }
+                    }}
+                  />
+                </label>
+                <label className="inline-flex cursor-pointer items-center gap-1.5 rounded-xl border border-sky-300 bg-sky-50 px-3.5 py-2 text-xs font-bold text-sky-800 hover:bg-sky-100">
+                  📷 Foto abfotografieren (KI)
+                  <input
+                    type="file"
+                    accept="image/*"
+                    capture="environment"
+                    disabled={pdfBusy}
+                    className="hidden"
+                    onChange={async (e) => {
+                      const file = e.target.files?.[0];
+                      e.target.value = '';
+                      if (!file) return;
+                      setPdfBusy(true);
+                      setError(null);
+                      try {
+                        const base64Data = await new Promise<string>((resolve, reject) => {
+                          const reader = new FileReader();
+                          reader.onload = () => {
+                            const res = String(reader.result || '');
+                            resolve(res.includes(',') ? res.split(',')[1] : res);
+                          };
+                          reader.onerror = () => reject(new Error('Foto konnte nicht gelesen werden.'));
+                          reader.readAsDataURL(file);
+                        });
+                        const res = await callAdminApi<{ items?: typeof pdfItems; note?: string }>(
+                          'extractTermineFromPdf',
+                          {
+                            base64Data,
+                            mimeType: file.type || 'image/jpeg',
+                            fileName: file.name || 'termin-foto.jpg',
+                          },
+                          getGoogleIdToken(),
+                          getQrLoginToken()
+                        );
+                        setPdfItems(res.items || []);
+                        showToast(res.note || `${(res.items || []).length} Termin(e) aus Foto erkannt.`);
+                      } catch (err) {
+                        setError(err instanceof Error ? err.message : 'Foto-Auslesung fehlgeschlagen.');
                       } finally {
                         setPdfBusy(false);
                       }
