@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { Globe, KeyRound, PawPrint, QrCode } from 'lucide-react';
 import { decodeGoogleJwt, setGoogleClientId } from '../lib/auth';
+import { APP_VERSION } from '../lib/version';
 import type { GoogleJwtPayload } from '../lib/auth';
 import type { UserAccount } from '../types';
 
@@ -274,6 +275,9 @@ export function LoginScreen({
               </div>
             </form>
           )}
+        </div>
+        <div className="mt-5 text-center text-[11px] font-medium text-slate-400">
+          HSV Lichtenfels e.V. · Version {APP_VERSION}
         </div>
       </div>
     </div>

@@ -87,6 +87,7 @@ import { TrainingskartenView } from './components/TrainingskartenView';
 import { KasseView } from './components/KasseView';
 import { SettingsModal } from './components/SettingsModal';
 import { TeamLoginModal } from './components/TeamLoginModal';
+import { APP_VERSION } from './lib/version';
 import type { AppData, AppTab, UserAccount, UserProfile, ZusageStatus } from './types';
 
 export default function App() {
@@ -463,6 +464,9 @@ export default function App() {
               <h1 className="text-lg font-extrabold tracking-tight text-slate-900">
                 Hundesport Manager
               </h1>
+              <span className="rounded-full bg-slate-100 px-2 py-0.5 text-[10px] font-semibold text-slate-500">
+                v{APP_VERSION}
+              </span>
               {offlineCount > 0 && (
                 <button
                   type="button"

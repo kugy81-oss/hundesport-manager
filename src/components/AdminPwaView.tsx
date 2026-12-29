@@ -25,6 +25,7 @@ import {
 } from 'lucide-react';
 import type { AdminUserRecord, AppData, Aushang, GastStatus, UserRole } from '../types';
 import { callAdminApi, getDemoKontaktAnfragen, getMeldeConfig, saveMeldeConfig } from '../lib/api';
+import { APP_VERSION } from '../lib/version';
 import { getGoogleIdToken, getQrLoginToken, getRoleLabel } from '../lib/auth';
 import { GastAdminView } from './GastAdminView';
 import { TrainingskartenView } from './TrainingskartenView';
@@ -550,7 +551,7 @@ export function AdminPwaView({
               <div>
                 <div className="text-sm font-bold leading-tight">HSV Admin-PWA</div>
                 <div className="text-[11px] text-slate-400">
-                  HSV Lichtenfels · Verwaltung
+                  HSV Lichtenfels · Verwaltung · v{APP_VERSION}
                 </div>
               </div>
             </div>
