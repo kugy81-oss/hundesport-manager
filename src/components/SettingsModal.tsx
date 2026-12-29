@@ -1,5 +1,6 @@
 import { useState } from 'react';
-import { Check, Cloud, Database, LogOut, PawPrint, Pencil, Plus, ShieldCheck, X } from 'lucide-react';
+import { Check, Cloud, Database, FileText, LogOut, PawPrint, Pencil, Plus, ShieldCheck, X } from 'lucide-react';
+import { DokumenteModal } from './DokumenteModal';
 import { RO_KLASSEN, THS_DISZIPLINEN } from '../data/mockData';
 import { getSavedLiveApiUrl } from '../lib/api';
 import { getRoleLabel } from '../lib/auth';
@@ -30,6 +31,7 @@ export function SettingsModal({
   onClose,
 }: SettingsModalProps) {
   const [displayName, setDisplayName] = useState<string>(user.name);
+  const [showDokumente, setShowDokumente] = useState(false);
   const [hunde, setHunde] = useState<string[]>(user.settings.hunde);
   const [standardHund, setStandardHund] = useState<string>(user.settings.standardHund);
   const [newHund, setNewHund] = useState('');
@@ -422,6 +424,18 @@ export function SettingsModal({
           )}
         </div>
 
+        <button
+          type="button"
+          onClick={() => setShowDokumente(true)}
+          className="mt-3 flex w-full items-center justify-between rounded-2xl bg-slate-50 px-4 py-3 text-left text-xs font-bold text-slate-800 ring-1 ring-slate-200/80 transition hover:bg-teal-50/60 hover:text-teal-900 hover:ring-teal-300"
+        >
+          <span className="flex items-center gap-2">
+            <FileText className="h-4 w-4 text-teal-700" />
+            Dokumente &amp; Satzung
+          </span>
+          <span className="text-[11px] font-semibold text-teal-700">Öffnen →</span>
+        </button>
+
         <div className="mt-4 flex gap-2 border-t border-slate-100 pt-3">
           <button
             type="button"
@@ -439,6 +453,11 @@ export function SettingsModal({
           </button>
         </div>
       </form>
+      <DokumenteModal
+        open={showDokumente}
+        canUpload={user.role === 'admin' || user.role === 'trainer'}
+        onClose={() => setShowDokumente(false)}
+      />
     </div>
   );
 }

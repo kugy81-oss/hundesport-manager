@@ -85,6 +85,10 @@ function doPost(e) {
         return jsonResponse({ ok: true, data: submitGastMeldung_(payload) });
       case 'uploadGastCsvBackup':
         return jsonResponse({ ok: true, data: uploadGastCsvBackup_(payload) });
+      case 'listDokumente':
+        return jsonResponse({ ok: true, data: listDokumente_() });
+      case 'uploadDokument':
+        return jsonResponse({ ok: true, data: uploadDokument_(body.idToken, body.loginToken, payload) });
       case 'updateGastMeldungByToken':
         return jsonResponse({ ok: true, data: updateGastMeldungByToken_(payload) });
       case 'getGastByToken':
@@ -1652,4 +1656,67 @@ function syncVereineFromData() {
   }
   sheet.setFrozenRows(1);
   return { added: toAppend.length, totalKnown: Object.keys(collected).length };
+}
+
+// ---------- Dokumente & Satzung (Tab "Dokumente" + Drive-Ordner "HSV_Dokumente") ----------
+
+const DOKUMENTE_HEADERS = ['ID', 'Kategorie', 'Titel', 'Beschreibung', 'URL', 'Dateiname', 'HochgeladenAm', 'Von'];
+
+function listDokumente_() {
+  const sheet = getOrCreateSheet('Dokumente', DOKUMENTE_HEADERS);
+  const rows = readSheetObjects('Dokumente');
+  return rows.map((r) => ({
+    id: r.ID || '',
+    kategorie: r.Kategorie || 'Verein & Satzung',
+    titel: r.Titel || r.Dateiname || 'Dokument',
+    beschreibung: r.Beschreibung || '',
+    url: r.URL || '',
+    dateiname: r.Dateiname || '',
+    hochgeladenAm: r.HochgeladenAm || '',
+    von: r.Von || '',
+  })).filter((d) => Boolean(d.url));
+}
+
+function uploadDokument_(idToken, loginToken, p) {
+  assertApiAdmin_(idToken, loginToken, true); // Admin oder Trainer darf hochladen
+  const fileName = String(p.fileName || '').trim();
+  const base64Data = String(p.base64Data || '').trim();
+  const mimeType = String(p.mimeType || 'application/pdf').trim();
+  const titel = String(p.titel || fileName || 'Dokument').trim().slice(0, 120);
+  const kategorie = String(p.kategorie || 'Verein & Satzung').trim().slice(0, 60);
+  const beschreibung = String(p.beschreibung || '').trim().slice(0, 240);
+  if (!fileName || !base64Data) {
+    throw new Error('Bitte eine Datei auswählen.');
+  }
+  if (base64Data.length > 14000000) {
+    throw new Error('Datei ist zu groß (max. ca. 10 MB).');
+  }
+
+  const folderName = 'HSV_Dokumente';
+  const it = DriveApp.getFoldersByName(folderName);
+  const folder = it.hasNext() ? it.next() : DriveApp.createFolder(folderName);
+  const bytes = Utilities.base64Decode(base64Data);
+  const blob = Utilities.newBlob(bytes, mimeType, fileName);
+  const file = folder.createFile(blob);
+  file.setSharing(DriveApp.Access.ANYONE_WITH_LINK, DriveApp.Permission.VIEW);
+
+  const url = 'https://drive.google.com/file/d/' + file.getId() + '/view';
+  const id = 'DOK-' + Utilities.getUuid().slice(0, 6).toUpperCase();
+  const now = Utilities.formatDate(new Date(), Session.getScriptTimeZone(), 'dd.MM.yyyy');
+  const von = String(_CURRENT_API_ACTOR_EMAIL || '').trim();
+
+  const sheet = getOrCreateSheet('Dokumente', DOKUMENTE_HEADERS);
+  sheet.appendRow([id, kategorie, titel, beschreibung, url, fileName, now, von]);
+  sheet.setFrozenRows(1);
+
+  return {
+    id: id,
+    kategorie: kategorie,
+    titel: titel,
+    beschreibung: beschreibung,
+    url: url,
+    dateiname: fileName,
+    hochgeladenAm: now,
+    von: von,
+  };
 }
