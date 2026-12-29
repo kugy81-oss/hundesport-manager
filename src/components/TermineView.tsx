@@ -862,126 +862,153 @@ export function TermineView({
         <div className="fixed inset-0 z-50 flex items-end justify-center bg-slate-900/50 p-0 sm:items-center sm:p-4">
           <form
             onSubmit={handleTrainingSubmit}
-            className="w-full max-w-md rounded-t-3xl bg-white p-5 shadow-xl sm:rounded-3xl"
+            className="flex max-h-[92dvh] w-full max-w-md flex-col overflow-hidden rounded-t-3xl bg-white shadow-2xl sm:rounded-3xl"
           >
-            <div className="flex items-center justify-between">
-              <h2 className="text-lg font-bold text-slate-900">Neues Training anlegen</h2>
-              <button
-                type="button"
-                onClick={() => setShowCreateModal(null)}
-                className="rounded-full p-1.5 text-slate-400 hover:bg-slate-100"
-              >
-                <X className="h-5 w-5" />
-              </button>
+            <div className="bg-gradient-to-r from-teal-700 to-emerald-700 px-5 py-4 text-white">
+              <div className="flex items-center justify-between">
+                <div>
+                  <h2 className="text-base font-extrabold tracking-tight">Neuen Termin anlegen</h2>
+                  <p className="text-[11px] text-teal-100">Training, Arbeitsdienst oder Vereinstermin</p>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setShowCreateModal(null)}
+                  className="rounded-full bg-white/15 p-1.5 text-white hover:bg-white/25"
+                >
+                  <X className="h-4 w-4" />
+                </button>
+              </div>
+              {/* Modus-Umschalter */}
+              <div className="mt-3 grid grid-cols-2 gap-1.5 rounded-2xl bg-black/15 p-1 text-xs font-bold">
+                <button
+                  type="button"
+                  className="rounded-xl bg-white py-1.5 text-teal-800 shadow-sm"
+                >
+                  🏃 Training / Termin
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setShowCreateModal('turnier')}
+                  className="rounded-xl py-1.5 text-white/90 hover:bg-white/10"
+                >
+                  🏆 Turnier
+                </button>
+              </div>
             </div>
 
-            <div className="mt-4 space-y-3">
-              <div className="grid grid-cols-2 gap-3">
-                <label className="block text-xs font-medium text-slate-600">
-                  Datum
+            <div className="flex-1 space-y-3 overflow-y-auto p-5">
+              <div className="space-y-3 rounded-2xl bg-slate-50 p-3.5 ring-1 ring-slate-200/70">
+                <div className="grid grid-cols-2 gap-2.5">
+                  <label className="block text-xs font-semibold text-slate-600">
+                    Datum *
+                    <input
+                      type="date"
+                      required
+                      value={trDatum}
+                      onChange={(e) => setTrDatum(e.target.value)}
+                      className="mt-1 w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs font-semibold text-slate-900"
+                    />
+                  </label>
+                  <label className="block text-xs font-semibold text-slate-600">
+                    Kategorie *
+                    <select
+                      value={trSportart}
+                      onChange={(e) =>
+                        setTrSportart(e.target.value as 'THS' | 'RO' | 'Alle' | 'Sonstiges')
+                      }
+                      className="mt-1 w-full rounded-xl border border-slate-200 bg-white px-2.5 py-2 text-xs font-semibold text-slate-900"
+                    >
+                      <option value="THS">Training · THS</option>
+                      <option value="RO">Training · RO</option>
+                      <option value="Alle">Training · Alle</option>
+                      <option value="Sonstiges">Allgemeiner Termin</option>
+                    </select>
+                  </label>
+                </div>
+
+                <div className="grid grid-cols-2 gap-2.5">
+                  <label className="block text-xs font-semibold text-slate-600">
+                    Start *
+                    <input
+                      type="time"
+                      required
+                      value={trUhrzeit}
+                      onChange={(e) => setTrUhrzeit(e.target.value)}
+                      className="mt-1 w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs font-semibold text-slate-900"
+                    />
+                  </label>
+                  <label className="block text-xs font-semibold text-slate-600">
+                    Ende (optional)
+                    <input
+                      type="time"
+                      value={trEnde}
+                      onChange={(e) => setTrEnde(e.target.value)}
+                      className="mt-1 w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs text-slate-900"
+                    />
+                  </label>
+                </div>
+              </div>
+
+              <div className="space-y-3 rounded-2xl bg-slate-50 p-3.5 ring-1 ring-slate-200/70">
+                <label className="block text-xs font-semibold text-slate-600">
+                  Thema / Schwerpunkt *
                   <input
-                    type="date"
+                    type="text"
                     required
-                    value={trDatum}
-                    onChange={(e) => setTrDatum(e.target.value)}
-                    className="mt-1 w-full rounded-xl border border-slate-200 px-3 py-2 text-sm text-slate-900"
+                    placeholder="z. B. Slalom & Hindernisbahn oder Arbeitsdienst"
+                    value={trThema}
+                    onChange={(e) => setTrThema(e.target.value)}
+                    className="mt-1 w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text-sm text-slate-900"
                   />
                 </label>
-                <label className="block text-xs font-medium text-slate-600">
-                  Kategorie / Sportart
+
+                <label className="block text-xs font-semibold text-slate-600">
+                  Karten-Wertigkeit (Einheiten pro Teilnahme)
                   <select
-                    value={trSportart}
-                    onChange={(e) =>
-                      setTrSportart(e.target.value as 'THS' | 'RO' | 'Alle' | 'Sonstiges')
-                    }
-                    className="mt-1 w-full rounded-xl border border-slate-200 px-3 py-2 text-sm text-slate-900"
+                    value={trWertigkeit}
+                    onChange={(e) => setTrWertigkeit(Number(e.target.value))}
+                    className="mt-1 w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs font-semibold text-slate-900"
                   >
-                    <option value="THS">Training · THS</option>
-                    <option value="RO">Training · Rally Obedience</option>
-                    <option value="Alle">Training · Alle / Gemischt</option>
-                    <option value="Sonstiges">Sonstiges (Vereinstermin)</option>
+                    <option value={0}>0 Pkt. (Standard – ohne Kartenabzug)</option>
+                    <option value={0.5}>0,5 Pkt. (Kurztraining / Junghunde)</option>
+                    <option value={1}>1 Pkt.</option>
+                    <option value={1.5}>1,5 Pkt.</option>
+                    <option value={2}>2 Pkt. (Intensiv- / Spezialtraining)</option>
                   </select>
                 </label>
-              </div>
 
-              <div className="grid grid-cols-2 gap-3">
-                <label className="block text-xs font-medium text-slate-600">
-                  Start
-                  <input
-                    type="time"
-                    required
-                    value={trUhrzeit}
-                    onChange={(e) => setTrUhrzeit(e.target.value)}
-                    className="mt-1 w-full rounded-xl border border-slate-200 px-3 py-2 text-sm text-slate-900"
-                  />
-                </label>
-                <label className="block text-xs font-medium text-slate-600">
-                  Ende (optional)
-                  <input
-                    type="time"
-                    value={trEnde}
-                    onChange={(e) => setTrEnde(e.target.value)}
-                    className="mt-1 w-full rounded-xl border border-slate-200 px-3 py-2 text-sm text-slate-900"
-                  />
-                </label>
-              </div>
-
-              <label className="block text-xs font-medium text-slate-600">
-                Thema / Schwerpunkt
-                <input
-                  type="text"
-                  required
-                  placeholder="z. B. Slalom & Hindernisbahn oder RO Klasse 1"
-                  value={trThema}
-                  onChange={(e) => setTrThema(e.target.value)}
-                  className="mt-1 w-full rounded-xl border border-slate-200 px-3 py-2 text-sm text-slate-900"
-                />
-              </label>
-
-              <label className="block text-xs font-medium text-slate-600">
-                Karten-Wertigkeit (Einheiten pro Teilnahme)
-                <select
-                  value={trWertigkeit}
-                  onChange={(e) => setTrWertigkeit(Number(e.target.value))}
-                  className="mt-1 w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text-sm font-semibold text-slate-900"
-                >
-                  <option value={0}>0 Einheiten (Standard-Training / ohne Kartenabzug)</option>
-                  <option value={0.5}>0,5 Einheiten (Kurztraining / Junghunde)</option>
-                  <option value={1}>1 Einheit</option>
-                  <option value={1.5}>1,5 Einheiten</option>
-                  <option value={2}>2 Einheiten (Intensiv- / Spezialtraining)</option>
-                </select>
-              </label>
-
-              <div className="grid grid-cols-2 gap-3">
-                <label className="block text-xs font-medium text-slate-600">
-                  Trainer
-                  <input
-                    type="text"
-                    value={trTrainer}
-                    onChange={(e) => setTrTrainer(e.target.value)}
-                    className="mt-1 w-full rounded-xl border border-slate-200 px-3 py-2 text-sm text-slate-900"
-                  />
-                </label>
-                <label className="block text-xs font-medium text-slate-600">
-                  Ort / Platz
-                  <input
-                    type="text"
-                    value={trOrt}
-                    onChange={(e) => setTrOrt(e.target.value)}
-                    className="mt-1 w-full rounded-xl border border-slate-200 px-3 py-2 text-sm text-slate-900"
-                  />
-                </label>
+                <div className="grid grid-cols-2 gap-2.5">
+                  <label className="block text-xs font-semibold text-slate-600">
+                    Trainer
+                    <input
+                      type="text"
+                      value={trTrainer}
+                      onChange={(e) => setTrTrainer(e.target.value)}
+                      className="mt-1 w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs text-slate-900"
+                    />
+                  </label>
+                  <label className="block text-xs font-semibold text-slate-600">
+                    Ort / Platz
+                    <input
+                      type="text"
+                      value={trOrt}
+                      onChange={(e) => setTrOrt(e.target.value)}
+                      className="mt-1 w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs text-slate-900"
+                    />
+                  </label>
+                </div>
               </div>
             </div>
 
-            <button
-              type="submit"
-              disabled={saving}
-              className="mt-5 w-full rounded-2xl bg-teal-700 py-3 text-sm font-semibold text-white shadow-sm disabled:opacity-50"
-            >
-              {saving ? 'Speichere...' : 'Training speichern'}
-            </button>
+            <div className="border-t border-slate-100 bg-white px-5 py-3.5">
+              <button
+                type="submit"
+                disabled={saving}
+                className="w-full rounded-2xl bg-gradient-to-r from-teal-700 to-emerald-700 py-3 text-sm font-bold text-white shadow-md transition hover:opacity-95 disabled:opacity-50"
+              >
+                {saving ? 'Speichere...' : 'Training / Termin speichern'}
+              </button>
+            </div>
           </form>
         </div>
       )}
@@ -991,106 +1018,172 @@ export function TermineView({
         <div className="fixed inset-0 z-50 flex items-end justify-center bg-slate-900/50 p-0 sm:items-center sm:p-4">
           <form
             onSubmit={handleTurnierSubmit}
-            className="w-full max-w-md rounded-t-3xl bg-white p-5 shadow-xl sm:rounded-3xl"
+            className="flex max-h-[92dvh] w-full max-w-md flex-col overflow-hidden rounded-t-3xl bg-white shadow-2xl sm:rounded-3xl"
           >
-            <div className="flex items-center justify-between">
-              <h2 className="text-lg font-bold text-slate-900">Neues Turnier anlegen</h2>
-              <button
-                type="button"
-                onClick={() => setShowCreateModal(null)}
-                className="rounded-full p-1.5 text-slate-400 hover:bg-slate-100"
-              >
-                <X className="h-5 w-5" />
-              </button>
+            <div
+              className={`bg-gradient-to-r px-5 py-4 text-white ${
+                tuSportart === 'RO'
+                  ? 'from-violet-700 to-purple-800'
+                  : 'from-amber-600 to-orange-700'
+              }`}
+            >
+              <div className="flex items-center justify-between">
+                <div>
+                  <h2 className="text-base font-extrabold tracking-tight">Neues Turnier anlegen</h2>
+                  <p className="text-[11px] text-white/85">
+                    Speichert direkt in Turniere_{tuSportart} (nicht als Training)
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setShowCreateModal(null)}
+                  className="rounded-full bg-white/15 p-1.5 text-white hover:bg-white/25"
+                >
+                  <X className="h-4 w-4" />
+                </button>
+              </div>
+              {/* Modus-Umschalter */}
+              <div className="mt-3 grid grid-cols-2 gap-1.5 rounded-2xl bg-black/15 p-1 text-xs font-bold">
+                <button
+                  type="button"
+                  onClick={() => setShowCreateModal('training')}
+                  className="rounded-xl py-1.5 text-white/90 hover:bg-white/10"
+                >
+                  🏃 Training / Termin
+                </button>
+                <button
+                  type="button"
+                  className="rounded-xl bg-white py-1.5 text-slate-900 shadow-sm"
+                >
+                  🏆 Turnier
+                </button>
+              </div>
             </div>
 
-            <div className="mt-4 space-y-3">
-              <div className="grid grid-cols-2 gap-3">
-                <label className="block text-xs font-medium text-slate-600">
-                  Datum (Start)
+            <div className="flex-1 space-y-3 overflow-y-auto p-5">
+              {/* Sportart Pills */}
+              <div className="grid grid-cols-2 gap-2">
+                <button
+                  type="button"
+                  onClick={() => setTuSportart('THS')}
+                  className={`rounded-2xl py-2.5 text-xs font-extrabold transition ${
+                    tuSportart === 'THS'
+                      ? 'bg-amber-600 text-white shadow-sm'
+                      : 'bg-slate-100 text-slate-600 hover:bg-slate-200'
+                  }`}
+                >
+                  🏆 THS-Turnier
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setTuSportart('RO')}
+                  className={`rounded-2xl py-2.5 text-xs font-extrabold transition ${
+                    tuSportart === 'RO'
+                      ? 'bg-violet-700 text-white shadow-sm'
+                      : 'bg-slate-100 text-slate-600 hover:bg-slate-200'
+                  }`}
+                >
+                  🐾 Rally Obedience
+                </button>
+              </div>
+
+              <div className="space-y-3 rounded-2xl bg-slate-50 p-3.5 ring-1 ring-slate-200/70">
+                <div className="grid grid-cols-2 gap-2.5">
+                  <label className="block text-xs font-semibold text-slate-600">
+                    Datum (Start) *
+                    <input
+                      type="date"
+                      required
+                      value={tuDatum}
+                      onChange={(e) => setTuDatum(e.target.value)}
+                      className="mt-1 w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs font-semibold text-slate-900"
+                    />
+                  </label>
+                  <label className="block text-xs font-semibold text-slate-600">
+                    Datum bis (optional)
+                    <input
+                      type="date"
+                      min={tuDatum}
+                      value={tuDatumBis}
+                      onChange={(e) => setTuDatumBis(e.target.value)}
+                      className="mt-1 w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs text-slate-900"
+                    />
+                  </label>
+                </div>
+
+                {/* Heimturnier Quick-Button */}
+                <button
+                  type="button"
+                  onClick={() => setTuVerein('HSV Lichtenfels e.V.')}
+                  className={`flex w-full items-center justify-center gap-1.5 rounded-xl px-3 py-2 text-xs font-bold transition ${
+                    tuVerein.toLowerCase().includes('lichtenfels')
+                      ? 'bg-emerald-600 text-white shadow-sm'
+                      : 'bg-white text-teal-800 ring-1 ring-teal-200 hover:bg-teal-50'
+                  }`}
+                >
+                  🏠 Heimturnier HSV Lichtenfels e.V.
+                </button>
+
+                <label className="block text-xs font-semibold text-slate-600">
+                  Ausrichtender Verein / Ort *
                   <input
-                    type="date"
+                    type="text"
                     required
-                    value={tuDatum}
-                    onChange={(e) => setTuDatum(e.target.value)}
-                    className="mt-1 w-full rounded-xl border border-slate-200 px-3 py-2 text-sm text-slate-900"
+                    placeholder="z. B. HSV Lichtenfels e.V."
+                    value={tuVerein}
+                    onChange={(e) => setTuVerein(e.target.value)}
+                    className="mt-1 w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text-sm text-slate-900"
                   />
                 </label>
-                <label className="block text-xs font-medium text-slate-600">
-                  Datum bis (optional)
+
+                <label className="block text-xs font-semibold text-slate-600">
+                  Turniername
                   <input
-                    type="date"
-                    min={tuDatum}
-                    value={tuDatumBis}
-                    onChange={(e) => setTuDatumBis(e.target.value)}
-                    className="mt-1 w-full rounded-xl border border-slate-200 px-3 py-2 text-sm text-slate-900"
+                    type="text"
+                    placeholder="z. B. Frühjahrs- / Herbstturnier"
+                    value={tuName}
+                    onChange={(e) => setTuName(e.target.value)}
+                    className="mt-1 w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text-sm text-slate-900"
                   />
                 </label>
               </div>
-              <label className="block text-xs font-medium text-slate-600">
-                Sportart
-                <select
-                  value={tuSportart}
-                  onChange={(e) => setTuSportart(e.target.value as 'THS' | 'RO')}
-                  className="mt-1 w-full rounded-xl border border-slate-200 px-3 py-2 text-sm text-slate-900"
-                >
-                  <option value="THS">THS</option>
-                  <option value="RO">Rally Obedience (RO)</option>
-                </select>
-              </label>
 
-              <label className="block text-xs font-medium text-slate-600">
-                Ausrichtender Verein / Ort
-                <input
-                  type="text"
-                  required
-                  placeholder="z. B. HSV Nürnberg-Schwaig e.V."
-                  value={tuVerein}
-                  onChange={(e) => setTuVerein(e.target.value)}
-                  className="mt-1 w-full rounded-xl border border-slate-200 px-3 py-2 text-sm text-slate-900"
-                />
-              </label>
-
-              <label className="block text-xs font-medium text-slate-600">
-                Turniername
-                <input
-                  type="text"
-                  placeholder="z. B. Herbstturnier"
-                  value={tuName}
-                  onChange={(e) => setTuName(e.target.value)}
-                  className="mt-1 w-full rounded-xl border border-slate-200 px-3 py-2 text-sm text-slate-900"
-                />
-              </label>
-
-              <div className="grid grid-cols-2 gap-3">
-                <label className="block text-xs font-medium text-slate-600">
-                  Leistungsrichter (optional)
+              <div className="grid grid-cols-2 gap-2.5 rounded-2xl bg-slate-50 p-3.5 ring-1 ring-slate-200/70">
+                <label className="block text-xs font-semibold text-slate-600">
+                  Leistungsrichter
                   <input
                     type="text"
+                    placeholder="optional"
                     value={tuRichter}
                     onChange={(e) => setTuRichter(e.target.value)}
-                    className="mt-1 w-full rounded-xl border border-slate-200 px-3 py-2 text-sm text-slate-900"
+                    className="mt-1 w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs text-slate-900"
                   />
                 </label>
-                <label className="block text-xs font-medium text-slate-600">
-                  Meldeschluss (optional)
+                <label className="block text-xs font-semibold text-slate-600">
+                  Meldeschluss
                   <input
                     type="date"
                     value={tuMeldeschluss}
                     onChange={(e) => setTuMeldeschluss(e.target.value)}
-                    className="mt-1 w-full rounded-xl border border-slate-200 px-3 py-2 text-sm text-slate-900"
+                    className="mt-1 w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs text-slate-900"
                   />
                 </label>
               </div>
             </div>
 
-            <button
-              type="submit"
-              disabled={saving}
-              className="mt-5 w-full rounded-2xl bg-teal-700 py-3 text-sm font-semibold text-white shadow-sm disabled:opacity-50"
-            >
-              {saving ? 'Speichere...' : 'Turnier speichern'}
-            </button>
+            <div className="border-t border-slate-100 bg-white px-5 py-3.5">
+              <button
+                type="submit"
+                disabled={saving}
+                className={`w-full rounded-2xl bg-gradient-to-r py-3 text-sm font-bold text-white shadow-md transition hover:opacity-95 disabled:opacity-50 ${
+                  tuSportart === 'RO'
+                    ? 'from-violet-700 to-purple-800'
+                    : 'from-amber-600 to-orange-700'
+                }`}
+              >
+                {saving ? 'Speichere...' : `${tuSportart}-Turnier speichern`}
+              </button>
+            </div>
           </form>
         </div>
       )}
