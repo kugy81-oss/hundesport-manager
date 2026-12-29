@@ -43,10 +43,16 @@ Wenn du mehrere Starter deines Vereins auf einmal melden möchtest:
 
 ---
 
-## 4. Hinweise für den Turnier- / Seminartag
+## 4. Aktuelle Funktionen (Version `v1.04 · © kugy81`)
+
+- **Vereinfachtes THS-Meldeformular (Basis VDH PO 2025):** Oben nur die schnellen Pflichtangaben (Hundeführer, Geburtsdatum mit automatischer AK-Erkennung, Verein, E-Mail, Hund, **15-stellige Chipnummer** mit Live-Prüfung, Disziplinen & Teilnahmeerklärung). Alle erweiterten Felder (LU-Name, Rasse, ZB/Reg.-Nr., Adresse, abweichender Eigentümer) sind optional aufklappbar und werden 1:1 in das **druckbare A4-PDF-Meldeformular 2025** übernommen.
+- **CSV-Sammelanmeldung für Vereine:** Spaltenformat `Hundefuehrer;Geburtsdatum;Verein;Email;Hund;Chipnummer;Disziplinen` inkl. Ausfüllhinweis, Live-Prüfung auf 15-stellige Chipnummern, Fallback-E-Mail und automatischem Herausfiltern der Musterzeilen (`Max Mustermann` / `Anna Muster`). Jede hochgeladene CSV wird zusätzlich als private Sicherheitskopie in Google Drive (`HSV_Gast_CSV_Backups/<Jahr>/`) archiviert.
+- **Bestätigungs-Mail mit QR-Code & 7-Tage-Ablauf:** Nach dem Absenden erhält jeder Starter automatisch eine HTML-Bestätigungsmail (abgesendet über `info@hsv-lichtenfels.de`) mit **temporärem Portal-Zugang** und **QR-Code** (eingebettet + als PNG-Anhang) für spätere Änderungen oder Nachmeldungen. Der Zugangslink ist **max. 1 Woche (7 Tage) nach der Veranstaltung** gültig und wird danach DSGVO-konform automatisch gelöscht.
+
+## 5. Hinweise für den Turnier- / Seminartag
 
 - Bitte bringe den **gültigen Impfpass** (mit aktueller Tollwutimpfung), den **Haftpflichtnachweis** sowie bei Turnieren deine **Leistungsurkunde (LU)** mit.
 - Bei Fragen erreichst du uns jederzeit über das Kontaktformular auf `https://hsv-lichtenfels.de/`.
 
 **Wir freuen uns auf euch!**
-**HSV Lichtenfels e.V.**
+**HSV Lichtenfels e.V.** (`v1.04 · © kugy81`)

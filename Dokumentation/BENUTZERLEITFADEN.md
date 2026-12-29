@@ -125,3 +125,15 @@ Kein Netzempfang am Hundeplatz? Kein Problem:
 - Neue Eingaben werden automatisch lokal in der **Offline-Warteschlange** vorgemerkt.
 - Oben im Header erscheint dann ein Hinweis **`Sync (N)`**.
 - Sobald dein Smartphone wieder online ist, werden die Einträge automatisch synchronisiert (oder sofort per Tipp auf **`Sync (N)`**).
+
+---
+
+## ✨ Neuheiten & Hinweise (Version `v1.04 · © kugy81`)
+
+- **Sportart-Filter in der Terminansicht:** Direkt unter `Alle | Trainings | Turniere | Sonstiges` kannst du jetzt jederzeit zwischen **`Alle Sportarten`**, **`THS`** und **`RO`** umschalten (Standard: `Alle Sportarten`, sodass sowohl THS- als auch RO-Turniere sofort sichtbar sind).
+- **Turniere unter Vorbehalt:** Vorläufige Termine tragen das bernsteinfarbene Badge **`⏳ Unter Vorbehalt`**.
+- **Klickbare Standorte:** Ortsangaben bei Trainings und Turnieren öffnen direkt die Navigation in **Google Maps**.
+- **Hunde bearbeiten:** Im Zahnrad-Menü (`Einstellungen`) lassen sich bestehende Hunde über das Stift-Symbol umbenennen.
+- **📄 Dokumente & Satzung:** Über das Zahnrad-Menü (`Einstellungen → Dokumente & Satzung`) hast du jederzeit Zugriff auf Vereinssatzung, Ordnungen und App-Anleitungen (Admins & Trainer können dort neue PDFs direkt in Google Drive hochladen).
+- **Hüttenkasse (flexibles Essen & Bezahlt-Status):** Für gekochtes Essen mit wechselndem Preis steht die Box **„Flexibles Essen / Sonderbetrag“** (`4 €`, `5 €`, `6 €`, `8 €` oder freier Betrag) bereit. Trainer und Admins können direkt beim Buchen **`✓ Direkt bezahlt`** setzen oder offene Posten per Klick im **`Kassenbuch`** abrechnen.
+- **Terminbearbeitung für Trainer & Admins:** Trainer und Admins sehen auf jeder Termin- und Turnierkarte einen **`Bearbeiten`**-Button inkl. Kategorie-Wechsel (`Training` ⇄ `Allg. Termin` ⇄ `Turnier`).

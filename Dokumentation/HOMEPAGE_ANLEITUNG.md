@@ -74,3 +74,8 @@ Füllt ein Besucher das Formular unter **Kontakt & Probetraining** aus, passiert
 - **Spam-Schutz:** Unsichtbares Honeypot-Feld, Rate-Limit (**max. 3 Anfragen / E-Mail** bzw. **20 insgesamt** je 10 Minuten), E-Mail-Formatprüfung, Feldlängenlimits (Name ≤ 100, Nachricht ≤ 3.000 Zeichen), feste Themen-Allowlist, `LockService` und Formel-Injection-Schutz (`safeSheetCell_`).
 - **E-Mail-Obfuskation:** Im Impressum und im Kontaktbereich steht lesbar **`info [at] hsv-lichtenfels [punkt] de`** – erst beim Klick setzt der Browser die klickbare `mailto:`-Adresse zusammen, damit einfache Scraper-Bots sie nicht automatisch auslesen können.
 - **Content-Security-Policy (CSP):** Begrenzt erlaubte Quellen im Browser streng auf die Homepage selbst und die Google-Apps-Script-API.
+
+### Anklickbare Termine & externe Teilnahme (Stand `v1.04 · © kugy81`)
+- Alle Einträge unter **Nächste Trainings**, **Allgemeine Termine**, **Bevorstehende Turniere** und **Seminare & Kurse** sind anklickbar und öffnen ein Detail-Modal mit Datum, Uhrzeit, klickbarem Google-Maps-Standort und der **reinen Anzahl der Anmeldungen** (ohne Namen, DSGVO-sicher).
+- Über den Button **„Anfrage zur externen Teilnahme“** springt der Besucher direkt zum Kontaktformular mit vorausgefülltem Thema und Termin-Text; bei freigeschalteten Heimturnieren und Seminaren führt ein zweiter Button direkt ins Gastportal.
+- Turnier-Spalten (`Verein-NR`, `Name der Prüfung/Turnier`, `abgesagt`, `istHeimturnier`) werden 1:1 aus dem Google Sheet ausgelesen.
