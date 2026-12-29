@@ -73,9 +73,14 @@ Die bisherigen A-Records für `@` ersetzen durch die 4 GitHub-Pages-IPs:
 ## 4. Google Cloud & Apps Script anpassen
 
 ### Google OAuth (für Google-Login in der App)
-- [ ] In der **Google Cloud Console → APIs & Dienste → Anmeldedaten** bei eurer OAuth 2.0 Client-ID unter **Autorisierte JavaScript-Quellen** ergänzen:
-  - `https://app.hsv-lichtenfels.de`
-  - *(bestehende Einträge vorerst behalten, bis der Wechsel getestet ist)*
+- [ ] In der **Google Cloud Console** die neue Domain als autorisierte JavaScript-Quelle eintragen:
+  1. Öffnen: https://console.cloud.google.com/apis/credentials (mit dem Konto, in dem die OAuth-Client-ID liegt).
+  2. Oben links im Projekt-Dropdown das **Hundesport-Manager-Projekt** auswählen.
+  3. Unter **„OAuth 2.0-Client-IDs“** die Web-Client-ID (`290663410914-g4tn3b…`) öffnen.
+  4. Bei **„Autorisierte JavaScript-Quellen“** (*Authorized JavaScript origins*) auf **„+ URI hinzufügen“** klicken und exakt eintragen (ohne abschließendes `/`):
+     - `https://app.hsv-lichtenfels.de`
+     - *(bestehende Einträge wie `https://kugy81-oss.github.io` vorerst behalten, bis der Wechsel getestet ist)*
+  5. Unten auf **„Speichern“** klicken *(Änderung braucht ca. 5–10 Minuten bis sie aktiv ist)*.
 
 ### Google Apps Script Backend
 - [x] Aktueller Live-Stand ist via `clasp` deployed (**Deployment `@50`** inkl. `AufHomepage`, `Kontakt_Anfragen`, `Wertigkeit`, `update/deleteTrainingById`, `update/deleteTurnierById`, `toggle/deleteAushangById`, `LockService`, BCC & öffentlicher Homepage-Freigabe):
