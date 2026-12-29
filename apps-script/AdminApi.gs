@@ -2101,6 +2101,15 @@ function handleAdminApi_(body) {
       return adminRunTerminReminders(p.testEmail);
     case 'toggleTerminReminderTrigger':
       return adminToggleTerminReminderTrigger(Boolean(p.enable));
+    case 'extractTermineFromText': {
+      assertAdmin_();
+      const rawText = String(p.text || '').trim();
+      if (!rawText) throw new Error('Bitte einen Text einfügen.');
+      const b64 = Utilities.base64Encode(Utilities.newBlob(rawText, 'text/plain').getBytes());
+      return adminExtractTermineFromPdf(b64, 'text/plain', 'text-import.txt');
+    }
+    case 'saveTraining':
+      return adminSaveTraining(p);
     case 'setMeldeConfig': {
       assertAdmin_();
       const props = PropertiesService.getScriptProperties();

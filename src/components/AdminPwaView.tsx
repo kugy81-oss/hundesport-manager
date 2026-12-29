@@ -100,6 +100,21 @@ export function AdminPwaView({
   const [infoAufHomepage, setInfoAufHomepage] = useState(false);
   const [infoSendMail, setInfoSendMail] = useState(true);
   const [sendingInfo, setSendingInfo] = useState(false);
+
+  // KI Text-Import für Termine / WhatsApp-Nachrichten
+  const [kiText, setKiText] = useState('');
+  const [kiBusy, setKiBusy] = useState(false);
+  const [kiSaving, setKiSaving] = useState(false);
+  const [kiForm, setKiForm] = useState<{
+    datum: string;
+    uhrzeit: string;
+    ende: string;
+    sportart: 'THS' | 'RO' | 'Alle' | 'Sonstiges';
+    thema: string;
+    ort: string;
+    trainer: string;
+    wertigkeit: number;
+  } | null>(null);
   const [meldeConfig, setMeldeConfig] = useState(() => getMeldeConfig());
 
   const toggleMelde = (key: 'thsAktiv' | 'roAktiv') => {
@@ -1470,6 +1485,218 @@ export function AdminPwaView({
                 </div>
               </div>
             </div>
+
+          {/* KI-Text-Import für Termine / WhatsApp-Nachrichten */}
+          <div className="space-y-3 rounded-2xl border border-teal-200 bg-white p-5 shadow-sm">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div>
+                <h2 className="text-base font-bold text-slate-900">
+                  ✨ Termin aus Text / WhatsApp-Nachricht erstellen
+                </h2>
+                <p className="text-xs text-slate-500">
+                  Einfach eine Einladung oder WhatsApp-Nachricht einfügen – die KI liest Datum, Uhrzeit, Treffpunkt &amp; Thema automatisch aus.
+                </p>
+              </div>
+            </div>
+            <textarea
+              rows={4}
+              value={kiText}
+              onChange={(e) => setKiText(e.target.value)}
+              placeholder="z. B. Neujahrswanderung 2027 am 1. Januar 2027 um 14:00 Uhr, Treffpunkt Pflanzkerwa (Maps-Link)…"
+              className="w-full rounded-xl border border-slate-200 bg-slate-50/50 px-3 py-2 text-sm focus:border-teal-600 focus:bg-white focus:outline-none"
+            />
+            <div className="flex flex-wrap items-center gap-2">
+              <button
+                type="button"
+                disabled={kiBusy || !kiText.trim()}
+                onClick={async () => {
+                  setKiBusy(true);
+                  setError(null);
+                  try {
+                    const res = await callAdminApi<{
+                      items?: Array<{
+                        datum?: string;
+                        uhrzeit?: string;
+                        ende?: string;
+                        sportart?: string;
+                        titel?: string;
+                        ort?: string;
+                        person?: string;
+                      }>;
+                    }>(
+                      'extractTermineFromText',
+                      { text: kiText.trim() },
+                      getGoogleIdToken(),
+                      getQrLoginToken()
+                    );
+                    const first = res.items?.[0];
+                    const mapsMatch = kiText.match(/https?:\/\/[^\s)]+/);
+                    const ortBase = (first?.ort || '').trim();
+                    const ortCombined =
+                      mapsMatch && !ortBase.includes(mapsMatch[0])
+                        ? [ortBase, mapsMatch[0]].filter(Boolean).join(' · ')
+                        : ortBase || (mapsMatch ? mapsMatch[0] : 'Vereinsgelände');
+                    const rawSport = String(first?.sportart || '').trim();
+                    const sportart: 'THS' | 'RO' | 'Alle' | 'Sonstiges' =
+                      rawSport === 'THS' || rawSport === 'RO' || rawSport === 'Alle'
+                        ? rawSport
+                        : 'Sonstiges';
+                    setKiForm({
+                      datum: first?.datum || todayIso,
+                      uhrzeit: first?.uhrzeit || '14:00',
+                      ende: first?.ende || '',
+                      sportart,
+                      thema:
+                        first?.titel ||
+                        kiText
+                          .split('\n')[0]
+                          .replace(/[^\w\sÄÖÜäöüß.,:-]/g, '')
+                          .trim() ||
+                        'Vereinstermin',
+                      ort: ortCombined,
+                      trainer: first?.person || 'Verein',
+                      wertigkeit: 0,
+                    });
+                    showToast('✨ Termin aus Text ausgelesen – bitte kurz prüfen und speichern.');
+                  } catch (err) {
+                    setError(err instanceof Error ? err.message : 'Text konnte nicht ausgelesen werden.');
+                  } finally {
+                    setKiBusy(false);
+                  }
+                }}
+                className="inline-flex items-center gap-1.5 rounded-xl bg-teal-700 px-4 py-2 text-xs font-bold text-white hover:bg-teal-800 disabled:opacity-50"
+              >
+                {kiBusy ? '⏳ KI liest aus…' : '✨ Aus Text auslesen'}
+              </button>
+              {kiForm && (
+                <button
+                  type="button"
+                  onClick={() => setKiForm(null)}
+                  className="rounded-xl border border-slate-200 px-3 py-2 text-xs font-semibold text-slate-600 hover:bg-slate-50"
+                >
+                  Zurücksetzen
+                </button>
+              )}
+            </div>
+
+            {kiForm && (
+              <form
+                onSubmit={async (e) => {
+                  e.preventDefault();
+                  setKiSaving(true);
+                  setError(null);
+                  try {
+                    await callAdminApi(
+                      'saveTraining',
+                      {
+                        datum: kiForm.datum,
+                        uhrzeit: kiForm.uhrzeit,
+                        ende: kiForm.ende,
+                        sportart: kiForm.sportart,
+                        thema: kiForm.thema,
+                        ort: kiForm.ort,
+                        trainer: kiForm.trainer,
+                        wertigkeit: kiForm.wertigkeit,
+                        status: 'Geplant',
+                      },
+                      getGoogleIdToken(),
+                      getQrLoginToken()
+                    );
+                    await onRefreshAppData();
+                    setKiForm(null);
+                    setKiText('');
+                    showToast('✅ Termin erfolgreich gespeichert!');
+                  } catch (err) {
+                    setError(err instanceof Error ? err.message : 'Termin konnte nicht gespeichert werden.');
+                  } finally {
+                    setKiSaving(false);
+                  }
+                }}
+                className="mt-2 space-y-3 rounded-xl border border-teal-200 bg-teal-50/40 p-4"
+              >
+                <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
+                  <div>
+                    <label className="mb-1 block text-xs font-semibold text-slate-600">Datum *</label>
+                    <input
+                      type="date"
+                      required
+                      value={kiForm.datum}
+                      onChange={(e) => setKiForm({ ...kiForm, datum: e.target.value })}
+                      className="w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text-sm"
+                    />
+                  </div>
+                  <div>
+                    <label className="mb-1 block text-xs font-semibold text-slate-600">Uhrzeit *</label>
+                    <input
+                      type="time"
+                      required
+                      value={kiForm.uhrzeit}
+                      onChange={(e) => setKiForm({ ...kiForm, uhrzeit: e.target.value })}
+                      className="w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text-sm"
+                    />
+                  </div>
+                  <div>
+                    <label className="mb-1 block text-xs font-semibold text-slate-600">Sportart / Kategorie</label>
+                    <select
+                      value={kiForm.sportart}
+                      onChange={(e) =>
+                        setKiForm({ ...kiForm, sportart: e.target.value as 'THS' | 'RO' | 'Alle' | 'Sonstiges' })
+                      }
+                      className="w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text-sm"
+                    >
+                      <option value="Sonstiges">Sonstiges (z. B. Wanderung / Event)</option>
+                      <option value="Alle">Alle</option>
+                      <option value="THS">THS</option>
+                      <option value="RO">RO</option>
+                    </select>
+                  </div>
+                  <div>
+                    <label className="mb-1 block text-xs font-semibold text-slate-600">Karten-Wertigkeit (Pkt.)</label>
+                    <select
+                      value={String(kiForm.wertigkeit)}
+                      onChange={(e) => setKiForm({ ...kiForm, wertigkeit: Number(e.target.value) })}
+                      className="w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text-sm"
+                    >
+                      <option value="0">0 Pkt. (Kostenlos / Standard)</option>
+                      <option value="0.5">0,5 Pkt.</option>
+                      <option value="1">1 Pkt.</option>
+                      <option value="1.5">1,5 Pkt.</option>
+                      <option value="2">2 Pkt.</option>
+                    </select>
+                  </div>
+                </div>
+                <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                  <div>
+                    <label className="mb-1 block text-xs font-semibold text-slate-600">Titel / Thema *</label>
+                    <input
+                      required
+                      value={kiForm.thema}
+                      onChange={(e) => setKiForm({ ...kiForm, thema: e.target.value })}
+                      className="w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text-sm"
+                    />
+                  </div>
+                  <div>
+                    <label className="mb-1 block text-xs font-semibold text-slate-600">Ort / Treffpunkt (inkl. Maps-Link)</label>
+                    <input
+                      value={kiForm.ort}
+                      onChange={(e) => setKiForm({ ...kiForm, ort: e.target.value })}
+                      className="w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text-sm"
+                    />
+                  </div>
+                </div>
+                <div className="flex justify-end">
+                  <button
+                    type="submit"
+                    disabled={kiSaving}
+                    className="inline-flex items-center gap-1.5 rounded-xl bg-emerald-700 px-4 py-2 text-xs font-bold text-white hover:bg-emerald-800 disabled:opacity-50"
+                  >
+                    <Check className="h-3.5 w-3.5" />
+                    {kiSaving ? 'Speichert…' : 'Termin jetzt speichern'}
+                  </button>
+                </div>
+              </form>
+            )}
+          </div>
 
           <div className="space-y-3 rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
             {(() => {
