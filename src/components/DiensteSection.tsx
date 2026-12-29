@@ -8,9 +8,11 @@ interface DiensteSectionProps {
 }
 
 export function DiensteSection({ dienste, userName, onToggleHelfer }: DiensteSectionProps) {
-  if (dienste.length === 0) return null;
+  const todayIso = new Date().toISOString().slice(0, 10);
+  const upcoming = dienste.filter((d) => !d.datum || d.datum >= todayIso);
+  if (upcoming.length === 0) return null;
 
-  const sorted = [...dienste].sort((a, b) => a.datum.localeCompare(b.datum));
+  const sorted = [...upcoming].sort((a, b) => a.datum.localeCompare(b.datum));
 
   return (
     <div className="mt-5 space-y-2.5">

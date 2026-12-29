@@ -159,10 +159,31 @@ export function TermineView({
         if (zeitFilter === 'alle') return true;
         const endDatum =
           entry.kind === 'turnier' && entry.item.datumBis ? entry.item.datumBis : entry.datum;
-        return endDatum >= todayIso;
+        if (endDatum >= todayIso) return true;
+        if (entry.kind === 'turnier') {
+          const t = entry.item;
+          const vereinLow = (t.verein || '').trim().toLowerCase();
+          const nameLow = (t.name || '').trim().toLowerCase();
+          const hatAngemeldet = (data.meldungen || []).some((m) => {
+            if (m.status !== 'Angemeldet' || m.sportart !== t.sportart) return false;
+            const dateMatch = m.datum >= t.datum && m.datum <= endDatum;
+            const ortLow = (m.ort || '').trim().toLowerCase();
+            const mNameLow = (m.turniername || '').trim().toLowerCase();
+            return (
+              dateMatch &&
+              ((vereinLow && ortLow === vereinLow) || (nameLow && mNameLow === nameLow))
+            );
+          });
+          if (!hatAngemeldet) return false;
+          const hatErgebnisse = (data.ergebnisse || []).some(
+            (e) => e.sportart === t.sportart && e.datum >= t.datum && e.datum <= endDatum
+          );
+          return !hatErgebnisse;
+        }
+        return false;
       })
       .sort((a, b) => a.datum.localeCompare(b.datum));
-  }, [data.trainings, data.turniere, typFilter, sportFilter, zeitFilter, todayIso]);
+  }, [data.trainings, data.turniere, data.meldungen, data.ergebnisse, typFilter, sportFilter, zeitFilter, todayIso]);
 
   async function handleTrainingSubmit(e: React.FormEvent) {
     e.preventDefault();
