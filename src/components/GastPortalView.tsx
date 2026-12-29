@@ -57,6 +57,7 @@ interface SelectedEvent {
 
 interface CsvBulkRow {
   handlerName: string;
+  birthDate: string;
   clubName: string;
   email: string;
   dogName: string;
@@ -73,9 +74,9 @@ function downloadBulkTemplate() {
   const csv =
     '\uFEFF' +
     [
-      'Hundefuehrer;Verein;Email;Hund;Chipnummer;Disziplinen',
-      'Max Mustermann;HSV Beispiel e.V.;max@beispiel.de;Bello;276098101234567;VK 1, DK',
-      'Anna Muster;HSV Beispiel e.V.;anna@beispiel.de;Luna;276098109876543;SVK',
+      'Hundefuehrer;Geburtsdatum;Verein;Email;Hund;Chipnummer;Disziplinen',
+      'Max Mustermann;14.05.1992;HSV Beispiel e.V.;max@beispiel.de;Bello;276098101234567;VK 1, DK',
+      'Anna Muster;03.11.2008;HSV Beispiel e.V.;anna@beispiel.de;Luna;276098109876543;SVK, CSC',
     ].join('\n');
   const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
   const url = URL.createObjectURL(blob);
@@ -89,17 +90,32 @@ function downloadBulkTemplate() {
 function parseBulkCsv(text: string): CsvBulkRow[] {
   const lines = text
     .replace(/\r/g, '')
+    .replace(/^\uFEFF/, '')
     .split('\n')
     .map((l) => l.trim())
     .filter(Boolean);
   if (lines.length < 2) return [];
-  const delim = lines[0].includes(';') ? ';' : lines[0].includes('\t') ? '\t' : ',';
+  const header = lines[0].toLowerCase();
+  const delim = header.includes(';') ? ';' : header.includes('\t') ? '\t' : ',';
+  const hasBirthCol = header.includes('geburt') || header.includes('geb');
   return lines
     .slice(1)
     .map((line) => {
       const cols = line.split(delim).map((c) => c.replace(/^"|"$/g, '').trim());
+      if (hasBirthCol) {
+        return {
+          handlerName: cols[0] || '',
+          birthDate: cols[1] || '',
+          clubName: cols[2] || '',
+          email: cols[3] || '',
+          dogName: cols[4] || '',
+          chipNumber: cols[5] || '',
+          disziplinen: cols[6] || '',
+        };
+      }
       return {
         handlerName: cols[0] || '',
+        birthDate: '',
         clubName: cols[1] || '',
         email: cols[2] || '',
         dogName: cols[3] || '',
@@ -139,7 +155,18 @@ export function GastPortalView({
     });
   }, [editTokenParam, existingToEdit]);
 
-  const [selectedEvent, setSelectedEvent] = useState<SelectedEvent | null>(null);
+  const [selectedEvent, setSelectedEvent] = useState<SelectedEvent | null>(() => {
+    if (new URLSearchParams(window.location.search).get('preview') === 'ths') {
+      return {
+        type: 'THS-Turnier',
+        key: 'preview-ths',
+        title: 'THS Heimturnier HSV Lichtenfels (Vorschau)',
+        date: '2027-05-02',
+        meta: 'HSV Lichtenfels e.V.',
+      };
+    }
+    return null;
+  });
   const [mode, setMode] = useState<'einzel' | 'sammel'>('einzel');
   const [handlerName, setHandlerName] = useState('');
   const [clubName, setClubName] = useState('');
@@ -351,7 +378,15 @@ export function GastPortalView({
             email: r.email || email.trim(),
             dogName: r.dogName,
             chipNumber: r.chipNumber,
-            disziplinen: selectedEvent.type === 'Seminar' ? 'Seminar' : r.disziplinen || availableDisziplinen[0] || 'VK 1',
+            disziplinen:
+              selectedEvent.type === 'Seminar'
+                ? 'Seminar'
+                : [
+                    r.disziplinen || availableDisziplinen[0] || 'VK 1',
+                    r.birthDate ? `(Geb.: ${r.birthDate})` : '',
+                  ]
+                    .filter(Boolean)
+                    .join(' '),
           });
         }
         setConfirmed({
@@ -744,19 +779,28 @@ export function GastPortalView({
                 </button>
               </div>
 
+              <div className="rounded-xl bg-white p-3 text-[11px] leading-relaxed text-slate-600 ring-1 ring-slate-200">
+                <strong>Ausfüllhinweis (Pflichtspalten in dieser Reihenfolge):</strong>
+                <div className="mt-1 overflow-x-auto rounded-lg bg-slate-50 px-2 py-1 font-mono text-[10px] text-slate-800">
+                  Hundefuehrer;Geburtsdatum;Verein;Email;Hund;Chipnummer;Disziplinen
+                </div>
+                <ul className="mt-2 list-disc space-y-0.5 pl-4">
+                  <li><strong>Geburtsdatum:</strong> <code>TT.MM.JJJJ</code> (für die Altersklasse / AK)</li>
+                  <li><strong>Chipnummer:</strong> exakt <strong>15-stellig</strong> (ohne Leerzeichen, in Excel ggf. als Text formatieren)</li>
+                  <li><strong>Disziplinen:</strong> z. B. <code>DK, SVK, VK 1, VK 2, VK 3, HL, CSC, Shorty, GL</code></li>
+                </ul>
+              </div>
+
               {showHowTo && (
                 <div className="rounded-xl bg-white p-3 text-[11px] leading-relaxed text-slate-600 ring-1 ring-slate-200">
                   <strong>So funktioniert die Sammelanmeldung:</strong>
                   <ol className="mt-1 list-decimal space-y-1 pl-4">
                     <li>CSV-Vorlage herunterladen und in Excel/LibreOffice öffnen.</li>
-                    <li>
-                      Pro Starter eine Zeile ausfüllen:{' '}
-                      <code>Hundefuehrer;Verein;Email;Hund;Chipnummer;Disziplinen</code>.
-                    </li>
+                    <li>Pro Starter eine Zeile ausfüllen (Spalte Chipnummer als „Text“ formatieren, damit Excel keine Dezimalzahl daraus macht).</li>
                     <li>
                       Erlaubte Disziplinen hier: <code>{availableDisziplinen.join(', ') || 'Seminar'}</code>.
                     </li>
-                    <li>Als <code>.csv</code> speichern und unten hochladen.</li>
+                    <li>Als <code>.csv</code> speichern (Trennzeichen Semikolon <code>;</code>) und unten hochladen.</li>
                   </ol>
                 </div>
               )}
@@ -791,13 +835,24 @@ export function GastPortalView({
               {bulkRows.length > 0 && (
                 <div className="rounded-xl bg-white p-2.5 text-xs ring-1 ring-slate-200">
                   <div className="font-bold text-teal-800">{bulkRows.length} Starter erkannt:</div>
-                  <ul className="mt-1 max-h-36 space-y-1 overflow-y-auto text-[11px] text-slate-600">
-                    {bulkRows.map((r, i) => (
-                      <li key={i}>
-                        • <strong>{r.handlerName}</strong> ({r.clubName}) &amp; {r.dogName} —{' '}
-                        {r.disziplinen}
-                      </li>
-                    ))}
+                  <ul className="mt-1 max-h-40 space-y-1.5 overflow-y-auto text-[11px] text-slate-600">
+                    {bulkRows.map((r, i) => {
+                      const chipDigits = r.chipNumber.replace(/\s+/g, '');
+                      const chipOk = /^\d{15}$/.test(chipDigits);
+                      return (
+                        <li key={i} className="rounded-lg bg-slate-50 px-2 py-1">
+                          • <strong>{r.handlerName}</strong>
+                          {r.birthDate ? ` (Geb. ${r.birthDate})` : ''} · {r.clubName} · Hund: <strong>{r.dogName}</strong>
+                          <br />
+                          <span className="text-[10px]">
+                            Disz.: <strong>{r.disziplinen}</strong> · Chip:{' '}
+                            <span className={chipOk ? 'text-emerald-700' : 'font-bold text-rose-600'}>
+                              {r.chipNumber || 'fehlt'} {chipOk ? '✓' : '(sollte 15-stellig sein!)'}
+                            </span>
+                          </span>
+                        </li>
+                      );
+                    })}
                   </ul>
                 </div>
               )}
