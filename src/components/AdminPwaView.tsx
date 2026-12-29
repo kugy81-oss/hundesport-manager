@@ -24,7 +24,7 @@ import {
   X,
 } from 'lucide-react';
 import type { AdminUserRecord, AppData, Aushang, GastStatus, UserRole } from '../types';
-import { callAdminApi, getDemoKontaktAnfragen, getMeldeConfig, saveMeldeConfig } from '../lib/api';
+import { callAdminApi, getMeldeConfig, saveMeldeConfig } from '../lib/api';
 import { APP_VERSION } from '../lib/version';
 import { getGoogleIdToken, getQrLoginToken, getRoleLabel } from '../lib/auth';
 import { GastAdminView } from './GastAdminView';
@@ -50,72 +50,10 @@ interface AdminPwaViewProps {
   onUpdateGastStatus: (registrationId: string, status: GastStatus) => Promise<void>;
 }
 
-const DEMO_ADMIN_USERS_KEY = 'hm_demo_admin_users_v2';
-const DEMO_ADMIN_AUSHANG_KEY = 'hm_demo_admin_aushaenge_v1';
-
 function addDaysIso(days: number): string {
   const d = new Date();
   d.setDate(d.getDate() + days);
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
-}
-
-function loadDemoUsers(): AdminUserRecord[] {
-  try {
-    const raw = localStorage.getItem(DEMO_ADMIN_USERS_KEY);
-    if (raw) {
-      const parsed = JSON.parse(raw) as AdminUserRecord[];
-      if (Array.isArray(parsed) && parsed.length > 0) return parsed;
-    }
-  } catch {
-    // ignore
-  }
-  const initial: AdminUserRecord[] = [
-    {
-      row: 2,
-      email: 'marco.spuhler@hsv-lichtenfels.de',
-      name: 'Marco',
-      role: 'admin',
-      hunde: 'Ella, Aslan, Bambam',
-      letzterLogin: 'Heute',
-      loginToken: 'demo-token-marco',
-      titel: ['Vorstand', 'Trainer'],
-    },
-    {
-      row: 3,
-      email: 'kevin@verein.example',
-      name: 'Kevin',
-      role: 'admin',
-      hunde: 'Amy, Fae',
-      letzterLogin: 'Gestern',
-      loginToken: 'demo-token-kevin',
-      titel: ['Trainer', 'Vorstand'],
-    },
-    {
-      row: 4,
-      email: 'daniela@verein.example',
-      name: 'Daniela',
-      role: 'member',
-      hunde: 'Bambam',
-      letzterLogin: 'Gestern',
-      loginToken: 'demo-token-daniela',
-      titel: ['Mitglied'],
-    },
-    {
-      row: 5,
-      email: 'kurs.gast@example.de',
-      name: 'Sabine (Kursteilnehmerin)',
-      role: 'temp',
-      hunde: 'Milo',
-      letzterLogin: '',
-      loginToken: 'demo-token-temp-1',
-      gueltigBis: addDaysIso(14),
-      eventRef: 'THS Heimturnier / Basiskurs',
-      gesperrt: false,
-      abgelaufen: false,
-    },
-  ];
-  localStorage.setItem(DEMO_ADMIN_USERS_KEY, JSON.stringify(initial));
-  return initial;
 }
 
 export function AdminPwaView({
@@ -129,17 +67,9 @@ export function AdminPwaView({
   onUpdateGastStatus,
 }: AdminPwaViewProps) {
   const [activeTab, setActiveTab] = useState<AdminTab>('dashboard');
-  const [benutzer, setBenutzer] = useState<AdminUserRecord[]>(() => loadDemoUsers());
-  const [aushaenge, setAushaenge] = useState<Aushang[]>(() => {
-    try {
-      const raw = localStorage.getItem(DEMO_ADMIN_AUSHANG_KEY);
-      if (raw) return JSON.parse(raw) as Aushang[];
-    } catch {
-      // ignore
-    }
-    return data.aushaenge || [];
-  });
-  const [loading, setLoading] = useState(false);
+  const [benutzer, setBenutzer] = useState<AdminUserRecord[]>([]);
+  const [aushaenge, setAushaenge] = useState<Aushang[]>(() => data.aushaenge || []);
+  const [loading, setLoading] = useState(true);
   const [toast, setToast] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
 
@@ -224,9 +154,11 @@ export function AdminPwaView({
   };
 
   const loadAdminOverview = useCallback(async () => {
-    if (mode !== 'api') {
-      setBenutzer(loadDemoUsers());
-      return;
+    try {
+      localStorage.removeItem('hm_demo_admin_users_v2');
+      localStorage.removeItem('hm_demo_admin_aushaenge_v1');
+    } catch {
+      // ignore
     }
     setLoading(true);
     setError(null);
@@ -242,7 +174,7 @@ export function AdminPwaView({
     } finally {
       setLoading(false);
     }
-  }, [mode]);
+  }, []);
 
   useEffect(() => {
     void loadAdminOverview();
@@ -328,63 +260,24 @@ export function AdminPwaView({
     if (!uName.trim()) return;
     setError(null);
     try {
-      if (mode === 'api') {
-        const method = editingUser ? 'updateBenutzer' : 'saveBenutzer';
-        const res = await callAdminApi<{ overview?: { benutzer?: AdminUserRecord[] } }>(
-          method,
-          {
-            row: editingUser?.row,
-            name: uName.trim(),
-            email: uEmail.trim(),
-            role: uRole,
-            hunde: uHunde.trim() || 'Mein Hund',
-            gueltigBis: uGueltigBis.trim(),
-            eventRef: uEventRef.trim(),
-            gesperrt: uGesperrt,
-            titel: uTitel.join(', '),
-          },
-          getGoogleIdToken(),
-          getQrLoginToken()
-        );
-        if (res.overview?.benutzer) setBenutzer(res.overview.benutzer);
-      } else {
-        const nextList = editingUser
-          ? benutzer.map((u) =>
-              u.row === editingUser.row
-                ? {
-                    ...u,
-                    name: uName.trim(),
-                    email: uEmail.trim() || u.email,
-                    role: uRole,
-                    hunde: uHunde.trim() || 'Mein Hund',
-                    gueltigBis: uGueltigBis.trim(),
-                    eventRef: uEventRef.trim(),
-                    gesperrt: uGesperrt,
-                    titel: uTitel,
-                    abgelaufen: Boolean(uGueltigBis.trim() && uGueltigBis.trim() < todayIso),
-                  }
-                : u
-            )
-          : [
-              ...benutzer,
-              {
-                row: Math.max(1, ...benutzer.map((x) => x.row)) + 1,
-                name: uName.trim(),
-                email: uEmail.trim() || `qr-${Date.now().toString(36)}@verein.local`,
-                role: uRole,
-                hunde: uHunde.trim() || 'Mein Hund',
-                letzterLogin: '',
-                loginToken: `tok-${Date.now().toString(36)}`,
-                gueltigBis: uGueltigBis.trim(),
-                eventRef: uEventRef.trim(),
-                gesperrt: uGesperrt,
-                titel: uTitel,
-                abgelaufen: Boolean(uGueltigBis.trim() && uGueltigBis.trim() < todayIso),
-              },
-            ];
-        setBenutzer(nextList);
-        localStorage.setItem(DEMO_ADMIN_USERS_KEY, JSON.stringify(nextList));
-      }
+      const method = editingUser ? 'updateBenutzer' : 'saveBenutzer';
+      const res = await callAdminApi<{ overview?: { benutzer?: AdminUserRecord[] } }>(
+        method,
+        {
+          row: editingUser?.row,
+          name: uName.trim(),
+          email: uEmail.trim(),
+          role: uRole,
+          hunde: uHunde.trim() || 'Mein Hund',
+          gueltigBis: uGueltigBis.trim(),
+          eventRef: uEventRef.trim(),
+          gesperrt: uGesperrt,
+          titel: uTitel.join(', '),
+        },
+        getGoogleIdToken(),
+        getQrLoginToken()
+      );
+      if (res.overview?.benutzer) setBenutzer(res.overview.benutzer);
       showToast(editingUser ? 'Benutzer aktualisiert.' : 'Neuer Benutzer angelegt.');
       resetUserForm();
     } catch (err) {
@@ -395,28 +288,22 @@ export function AdminPwaView({
   const handleToggleLock = async (u: AdminUserRecord) => {
     const nextLocked = !u.gesperrt;
     try {
-      if (mode === 'api') {
-        const res = await callAdminApi<{ overview?: { benutzer?: AdminUserRecord[] } }>(
-          'updateBenutzer',
-          {
-            row: u.row,
-            name: u.name,
-            email: u.email,
-            role: u.role,
-            hunde: u.hunde,
-            gueltigBis: u.gueltigBis || '',
-            eventRef: u.eventRef || '',
-            gesperrt: nextLocked,
-          },
-          getGoogleIdToken(),
-          getQrLoginToken()
-        );
-        if (res.overview?.benutzer) setBenutzer(res.overview.benutzer);
-      } else {
-        const nextList = benutzer.map((x) => (x.row === u.row ? { ...x, gesperrt: nextLocked } : x));
-        setBenutzer(nextList);
-        localStorage.setItem(DEMO_ADMIN_USERS_KEY, JSON.stringify(nextList));
-      }
+      const res = await callAdminApi<{ overview?: { benutzer?: AdminUserRecord[] } }>(
+        'updateBenutzer',
+        {
+          row: u.row,
+          name: u.name,
+          email: u.email,
+          role: u.role,
+          hunde: u.hunde,
+          gueltigBis: u.gueltigBis || '',
+          eventRef: u.eventRef || '',
+          gesperrt: nextLocked,
+        },
+        getGoogleIdToken(),
+        getQrLoginToken()
+      );
+      if (res.overview?.benutzer) setBenutzer(res.overview.benutzer);
       showToast(nextLocked ? `${u.name} wurde gesperrt.` : `${u.name} wurde entsperrt.`);
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Status konnte nicht geändert werden.');
@@ -426,19 +313,13 @@ export function AdminPwaView({
   const handleDeleteUser = async (u: AdminUserRecord) => {
     if (!window.confirm(`Benutzer „${u.name}“ wirklich löschen?`)) return;
     try {
-      if (mode === 'api') {
-        const res = await callAdminApi<{ overview?: { benutzer?: AdminUserRecord[] } }>(
-          'deleteBenutzer',
-          { row: u.row },
-          getGoogleIdToken(),
-          getQrLoginToken()
-        );
-        if (res.overview?.benutzer) setBenutzer(res.overview.benutzer);
-      } else {
-        const nextList = benutzer.filter((x) => x.row !== u.row);
-        setBenutzer(nextList);
-        localStorage.setItem(DEMO_ADMIN_USERS_KEY, JSON.stringify(nextList));
-      }
+      const res = await callAdminApi<{ overview?: { benutzer?: AdminUserRecord[] } }>(
+        'deleteBenutzer',
+        { row: u.row },
+        getGoogleIdToken(),
+        getQrLoginToken()
+      );
+      if (res.overview?.benutzer) setBenutzer(res.overview.benutzer);
       showToast(`${u.name} gelöscht.`);
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Fehler beim Löschen.');
@@ -485,27 +366,7 @@ export function AdminPwaView({
           }.`
         );
       } else {
-        if (infoPostBoard || infoAufHomepage) {
-          const newItem: Aushang = {
-            id: `AUS-${Date.now().toString(36).toUpperCase()}`,
-            titel: infoTitel.trim(),
-            text: infoPdfUrl.trim() ? `${infoText.trim()}\n\n📄 Ausschreibung / PDF: ${infoPdfUrl.trim()}` : infoText.trim(),
-            typ: infoTyp,
-            aktiv: true,
-            aufHomepage: infoAufHomepage,
-            erstelltAm: new Date().toLocaleDateString('de-DE'),
-          };
-          const next = [newItem, ...aushaenge];
-          setAushaenge(next);
-          localStorage.setItem(DEMO_ADMIN_AUSHANG_KEY, JSON.stringify(next));
-        }
-        showToast(
-          `Demo-Modus: ${infoPostBoard || infoAufHomepage ? 'Aushang erstellt' : ''}${
-            infoAufHomepage ? ' (inkl. Homepage)' : ''
-          }${
-            infoSendMail ? ' (Rundmail wird im Live-Modus über Gmail/MailApp versendet)' : ''
-          }.`
-        );
+        setError('Live-Verbindung zu Google Sheets erforderlich.');
       }
       setInfoTitel('');
       setInfoText('');
@@ -789,31 +650,23 @@ export function AdminPwaView({
                           onClick={async () => {
                             setError(null);
                             try {
-                              if (mode === 'api') {
-                                await callAdminApi(
-                                  'updateBenutzer',
-                                  {
-                                    row: u.row,
-                                    name: u.name,
-                                    email: u.email,
-                                    role: u.role,
-                                    hunde: u.hunde,
-                                    gueltigBis: u.gueltigBis || '',
-                                    eventRef: u.eventRef || '',
-                                    gesperrt: false,
-                                    titel: u.titel || [],
-                                  },
-                                  getGoogleIdToken(),
-                                  getQrLoginToken()
-                                );
-                                await loadAdminOverview();
-                              } else {
-                                const nextList = benutzer.map((item) =>
-                                  item.row === u.row ? { ...item, gesperrt: false } : item
-                                );
-                                setBenutzer(nextList);
-                                localStorage.setItem(DEMO_ADMIN_USERS_KEY, JSON.stringify(nextList));
-                              }
+                              await callAdminApi(
+                                'updateBenutzer',
+                                {
+                                  row: u.row,
+                                  name: u.name,
+                                  email: u.email,
+                                  role: u.role,
+                                  hunde: u.hunde,
+                                  gueltigBis: u.gueltigBis || '',
+                                  eventRef: u.eventRef || '',
+                                  gesperrt: false,
+                                  titel: u.titel || [],
+                                },
+                                getGoogleIdToken(),
+                                getQrLoginToken()
+                              );
+                              await loadAdminOverview();
                               showToast(`${u.name || u.email} wurde freigegeben.`);
                             } catch (err) {
                               setError(err instanceof Error ? err.message : 'Freigabe fehlgeschlagen.');
@@ -1043,6 +896,11 @@ export function AdminPwaView({
 
             {/* Benutzerliste */}
             <div className="space-y-2">
+              {loading && benutzer.length === 0 && (
+                <div className="rounded-2xl border border-slate-200 bg-white p-6 text-center text-sm text-slate-500">
+                  Lade Benutzer aus Google Sheets…
+                </div>
+              )}
               {filteredUsers.map((u) => {
                 const isExpired = Boolean(u.gueltigBis && u.gueltigBis < todayIso);
                 return (
@@ -1343,22 +1201,14 @@ export function AdminPwaView({
                           onClick={async () => {
                             const nextAktiv = !a.aktiv;
                             try {
-                              if (mode === 'api') {
-                                const res = await callAdminApi<{ aushaenge?: Aushang[] }>(
-                                  'toggleAushangById',
-                                  { id: a.id, aktiv: nextAktiv },
-                                  getGoogleIdToken(),
-                                  getQrLoginToken()
-                                );
-                                if (res?.aushaenge) setAushaenge(res.aushaenge);
-                                await onRefreshAppData();
-                              } else {
-                                const next = aushaenge.map((item) =>
-                                  item.id === a.id ? { ...item, aktiv: nextAktiv } : item
-                                );
-                                setAushaenge(next);
-                                localStorage.setItem(DEMO_ADMIN_AUSHANG_KEY, JSON.stringify(next));
-                              }
+                              const res = await callAdminApi<{ aushaenge?: Aushang[] }>(
+                                'toggleAushangById',
+                                { id: a.id, aktiv: nextAktiv },
+                                getGoogleIdToken(),
+                                getQrLoginToken()
+                              );
+                              if (res?.aushaenge) setAushaenge(res.aushaenge);
+                              await onRefreshAppData();
                               showToast(nextAktiv ? 'Aushang aktiviert.' : 'Aushang deaktiviert.');
                             } catch (err) {
                               setError(err instanceof Error ? err.message : 'Status konnte nicht geändert werden.');
@@ -1377,20 +1227,14 @@ export function AdminPwaView({
                           onClick={async () => {
                             if (!window.confirm(`Meldung „${a.titel}“ endgültig löschen?`)) return;
                             try {
-                              if (mode === 'api') {
-                                const res = await callAdminApi<{ aushaenge?: Aushang[] }>(
-                                  'deleteAushangById',
-                                  { id: a.id },
-                                  getGoogleIdToken(),
-                                  getQrLoginToken()
-                                );
-                                if (res?.aushaenge) setAushaenge(res.aushaenge);
-                                await onRefreshAppData();
-                              } else {
-                                const next = aushaenge.filter((item) => item.id !== a.id);
-                                setAushaenge(next);
-                                localStorage.setItem(DEMO_ADMIN_AUSHANG_KEY, JSON.stringify(next));
-                              }
+                              const res = await callAdminApi<{ aushaenge?: Aushang[] }>(
+                                'deleteAushangById',
+                                { id: a.id },
+                                getGoogleIdToken(),
+                                getQrLoginToken()
+                              );
+                              if (res?.aushaenge) setAushaenge(res.aushaenge);
+                              await onRefreshAppData();
                               showToast('Aushang gelöscht.');
                             } catch (err) {
                               setError(err instanceof Error ? err.message : 'Aushang konnte nicht gelöscht werden.');
@@ -1468,8 +1312,7 @@ export function AdminPwaView({
 
             {/* Kontaktanfragen von der Homepage */}
             {(() => {
-              const anfragen =
-                mode === 'demo' ? getDemoKontaktAnfragen() : data.kontaktAnfragen || [];
+              const anfragen = data.kontaktAnfragen || [];
               return (
                 <section className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
                   <div className="flex items-center justify-between gap-2">

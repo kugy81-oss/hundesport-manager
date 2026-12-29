@@ -276,26 +276,13 @@ export default function App() {
   }
 
   if (vereinMode) {
-    let homepageAushaenge = data.aushaenge || [];
-    if (mode === 'demo') {
-      try {
-        const raw = localStorage.getItem('hm_demo_admin_aushaenge_v1');
-        if (raw) {
-          const demoSaved = JSON.parse(raw) as typeof homepageAushaenge;
-          const seen = new Set(demoSaved.map((a) => a.id));
-          homepageAushaenge = [...demoSaved, ...homepageAushaenge.filter((a) => !seen.has(a.id))];
-        }
-      } catch {
-        // ignore storage errors
-      }
-    }
     const meldeCfg = getMeldeConfig();
     return (
       <VereinHomepageView
         trainings={data.trainings}
         turniere={data.turniere}
         seminare={data.seminare || []}
-        aushaenge={homepageAushaenge}
+        aushaenge={data.aushaenge || []}
         thsAnmeldungAktiv={meldeCfg.thsAktiv}
         roAnmeldungAktiv={meldeCfg.roAktiv}
         onSubmitKontakt={async (input) => {
