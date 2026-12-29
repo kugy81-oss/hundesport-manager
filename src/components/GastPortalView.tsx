@@ -87,18 +87,29 @@ function downloadBulkTemplate() {
   URL.revokeObjectURL(url);
 }
 
-function parseBulkCsv(text: string): CsvBulkRow[] {
+function isSampleBulkRow(r: CsvBulkRow): boolean {
+  const name = r.handlerName.toLowerCase();
+  const mail = r.email.toLowerCase();
+  const club = r.clubName.toLowerCase();
+  const chip = r.chipNumber.replace(/\s+/g, '');
+  if (name === 'max mustermann' || name === 'anna muster') return true;
+  if (mail === 'max@beispiel.de' || mail === 'anna@beispiel.de') return true;
+  if (club === 'hsv beispiel e.v.' && (chip === '276098101234567' || chip === '276098109876543')) return true;
+  return false;
+}
+
+function parseBulkCsv(text: string): { rows: CsvBulkRow[]; skippedSamples: number } {
   const lines = text
     .replace(/\r/g, '')
     .replace(/^\uFEFF/, '')
     .split('\n')
     .map((l) => l.trim())
     .filter(Boolean);
-  if (lines.length < 2) return [];
+  if (lines.length < 2) return { rows: [], skippedSamples: 0 };
   const header = lines[0].toLowerCase();
   const delim = header.includes(';') ? ';' : header.includes('\t') ? '\t' : ',';
   const hasBirthCol = header.includes('geburt') || header.includes('geb');
-  return lines
+  const parsed = lines
     .slice(1)
     .map((line) => {
       const cols = line.split(delim).map((c) => c.replace(/^"|"$/g, '').trim());
@@ -124,6 +135,8 @@ function parseBulkCsv(text: string): CsvBulkRow[] {
       };
     })
     .filter((r) => r.handlerName && r.dogName);
+  const rows = parsed.filter((r) => !isSampleBulkRow(r));
+  return { rows, skippedSamples: parsed.length - rows.length };
 }
 
 export function GastPortalView({
@@ -175,6 +188,7 @@ export function GastPortalView({
   const [chipNumber, setChipNumber] = useState('');
   const [disziplinen, setDisziplinen] = useState<string[]>([]);
   const [bulkRows, setBulkRows] = useState<CsvBulkRow[]>([]);
+  const [skippedSamples, setSkippedSamples] = useState(0);
   const [showHowTo, setShowHowTo] = useState(false);
 
   // Offizielles Meldeformular THS (Version 2025) – Zusatzfelder
@@ -396,6 +410,7 @@ export function GastPortalView({
           count: bulkRows.length,
         });
         setBulkRows([]);
+        setSkippedSamples(0);
       } catch (err) {
         setError(err instanceof Error ? err.message : 'Sammelanmeldung fehlgeschlagen');
       } finally {
@@ -845,12 +860,22 @@ export function GastPortalView({
                       const f = e.target.files?.[0];
                       if (!f) return;
                       const reader = new FileReader();
-                      reader.onload = () => setBulkRows(parseBulkCsv(String(reader.result || '')));
+                      reader.onload = () => {
+                        const res = parseBulkCsv(String(reader.result || ''));
+                        setBulkRows(res.rows);
+                        setSkippedSamples(res.skippedSamples);
+                      };
                       reader.readAsText(f, 'utf-8');
                     }}
                   />
                 </label>
               </div>
+
+              {skippedSamples > 0 && (
+                <div className="rounded-xl bg-amber-50 px-2.5 py-1.5 text-[11px] font-semibold text-amber-800 ring-1 ring-amber-200">
+                  {skippedSamples} {skippedSamples === 1 ? 'Musterzeile' : 'Musterzeilen'} (Max Mustermann / Anna Muster) automatisch ignoriert.
+                </div>
+              )}
 
               {bulkRows.length > 0 && (
                 <div className="rounded-xl bg-white p-2.5 text-xs ring-1 ring-slate-200">
