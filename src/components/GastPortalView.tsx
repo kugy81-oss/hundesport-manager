@@ -10,11 +10,20 @@ import {
   Globe,
   GraduationCap,
   HelpCircle,
+  Printer,
   Send,
   Upload,
 } from 'lucide-react';
 import { RO_KLASSEN, THS_DISZIPLINEN } from '../data/mockData';
 import { fetchGastMeldungByToken } from '../lib/api';
+import {
+  calcAgeYears,
+  printThsMeldeformular,
+  THS_ALTERSKLASSEN,
+  THS_ERKLAERUNG_TEXT,
+  THS_FORM_AUSDAUER,
+  THS_FORM_DISZIPLINEN_EINZEL,
+} from '../lib/thsMeldeformularPrint';
 import { RoIcon, ThsIcon } from './SportIcons';
 import type { GastEventType, GastMeldung, SeminarEvent, Turnier } from '../types';
 
@@ -140,6 +149,70 @@ export function GastPortalView({
   const [disziplinen, setDisziplinen] = useState<string[]>([]);
   const [bulkRows, setBulkRows] = useState<CsvBulkRow[]>([]);
   const [showHowTo, setShowHowTo] = useState(false);
+
+  // Offizielles Meldeformular THS (Version 2025) – Zusatzfelder
+  const [tsNummer, setTsNummer] = useState('');
+  const [hundNameLu, setHundNameLu] = useState('');
+  const [hundRasse, setHundRasse] = useState('');
+  const [hundGeschlecht, setHundGeschlecht] = useState<'Rüde' | 'Hündin' | ''>('');
+  const [hundWurftag, setHundWurftag] = useState('');
+  const [hundZbRegNr, setHundZbRegNr] = useState('');
+  const [hundLuKennung, setHundLuKennung] = useState('');
+  const [hfAdresse, setHfAdresse] = useState('');
+  const [hfGeschlecht, setHfGeschlecht] = useState<'Weiblich' | 'Männlich' | ''>('');
+  const [hfTelefon, setHfTelefon] = useState('');
+  const [hfVerband, setHfVerband] = useState('BLV');
+  const [hfMitglNr, setHfMitglNr] = useState('');
+  const [hfGeb, setHfGeb] = useState('');
+  const [showEigentuemer, setShowEigentuemer] = useState(false);
+  const [eigName, setEigName] = useState('');
+  const [eigVerband, setEigVerband] = useState('');
+  const [eigMitglNr, setEigMitglNr] = useState('');
+  const [altersklasse, setAltersklasse] = useState('');
+  const [cscTeamname, setCscTeamname] = useState('');
+  const [cscSektion, setCscSektion] = useState('');
+  const [shortyTeamname, setShortyTeamname] = useState('');
+  const [shortySektion, setShortySektion] = useState('');
+  const [ausdauerDistanz, setAusdauerDistanz] = useState('');
+  const [bemerkungen, setBemerkungen] = useState('');
+  const [erklaerungOk, setErklaerungOk] = useState(false);
+  const [showErklaerung, setShowErklaerung] = useState(false);
+
+  const isThsEinzelForm = selectedEvent?.type === 'THS-Turnier' && mode === 'einzel';
+  const buildThsFormData = () => ({
+    pruefungAm: selectedEvent?.date || '',
+    ausrichter: selectedEvent?.meta || 'HSV Lichtenfels e.V.',
+    tsNummer: tsNummer.trim(),
+    turnierName: selectedEvent?.title || '',
+    hundNameLu: hundNameLu.trim() || dogName.trim(),
+    hundRufname: dogName.trim(),
+    hundRasse: hundRasse.trim(),
+    hundGeschlecht,
+    hundWurftag,
+    hundZbRegNr: hundZbRegNr.trim(),
+    hundLuKennung: hundLuKennung.trim(),
+    hundChipTaeto: chipNumber.trim(),
+    hfName: handlerName.trim(),
+    hfAdresse: hfAdresse.trim(),
+    hfGeschlecht,
+    hfTelefon: hfTelefon.trim(),
+    hfEmail: email.trim(),
+    hfVerband: hfVerband.trim(),
+    hfMitglNr: hfMitglNr.trim(),
+    hfVerein: clubName.trim(),
+    hfGeb,
+    eigName: eigName.trim(),
+    eigVerband: eigVerband.trim(),
+    eigMitglNr: eigMitglNr.trim(),
+    altersklasse,
+    disziplinen,
+    cscTeamname: cscTeamname.trim(),
+    cscSektion,
+    shortyTeamname: shortyTeamname.trim(),
+    shortySektion,
+    ausdauerDistanz,
+    bemerkungen: bemerkungen.trim(),
+  });
 
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -299,8 +372,26 @@ export function GastPortalView({
       setError('Bitte mindestens eine Disziplin / Startklasse auswählen.');
       return;
     }
+    if (isThsEinzelForm && !erklaerungOk && !existingToEdit) {
+      setError('Bitte bestätige die Erklärung zur Teilnahme (VDH/dhv/TierSchHuV/DSGVO).');
+      return;
+    }
     setSaving(true);
     try {
+      const diszText =
+        selectedEvent.type === 'Seminar'
+          ? 'Seminar'
+          : isThsEinzelForm
+            ? [
+                ...disziplinen,
+                altersklasse ? `(${altersklasse})` : '',
+                cscTeamname.trim() ? `CSC-Team: ${cscTeamname.trim()}${cscSektion ? ` ${cscSektion}` : ''}` : '',
+                shortyTeamname.trim() ? `Shorty-Team: ${shortyTeamname.trim()}${shortySektion ? ` ${shortySektion}` : ''}` : '',
+                ausdauerDistanz ? `Distanz: ${ausdauerDistanz}` : '',
+              ]
+                .filter(Boolean)
+                .join(', ')
+            : disziplinen.join(', ');
       const res = await onSubmitGastMeldung({
         eventType: selectedEvent.type,
         eventTitle: selectedEvent.title,
@@ -310,7 +401,7 @@ export function GastPortalView({
         email: email.trim(),
         dogName: dogName.trim(),
         chipNumber: chipNumber.trim(),
-        disziplinen: selectedEvent.type === 'Seminar' ? 'Seminar' : disziplinen.join(', '),
+        disziplinen: diszText,
       });
       setConfirmed(res);
     } catch (err) {
@@ -363,6 +454,19 @@ export function GastPortalView({
           <div className="mt-3 inline-block rounded-xl bg-slate-100 px-3 py-1.5 font-mono text-xs font-bold text-slate-700">
             Anmelde-ID: {confirmed.registrationId}
           </div>
+
+          {selectedEvent?.type === 'THS-Turnier' && !confirmed.count && (
+            <div className="mt-3">
+              <button
+                type="button"
+                onClick={() => printThsMeldeformular(buildThsFormData(), confirmed.registrationId)}
+                className="inline-flex items-center gap-2 rounded-xl bg-slate-900 px-4 py-2 text-xs font-bold text-white shadow-sm hover:bg-slate-800"
+              >
+                <Printer className="h-4 w-4" />
+                Meldeformular THS 2025 drucken / PDF
+              </button>
+            </div>
+          )}
 
           {editUrl && !confirmed.count && (
             <div className="mt-4 rounded-2xl bg-teal-50/70 p-4 ring-1 ring-teal-200">
@@ -697,6 +801,442 @@ export function GastPortalView({
                   </ul>
                 </div>
               )}
+            </div>
+          ) : isThsEinzelForm ? (
+            <div className="space-y-4">
+              <div className="flex items-center justify-between gap-2 rounded-2xl bg-teal-50/70 px-3.5 py-2.5 text-xs ring-1 ring-teal-200">
+                <div>
+                  <div className="font-extrabold text-teal-900">MELDEFORMULAR TURNIERHUNDSPORT (2025)</div>
+                  <div className="text-[11px] text-teal-700">
+                    Prüfung am {fmtDatum(selectedEvent.date)} · {selectedEvent.meta}
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => printThsMeldeformular(buildThsFormData())}
+                  className="inline-flex shrink-0 items-center gap-1 rounded-xl bg-white px-2.5 py-1.5 text-[11px] font-bold text-teal-800 shadow-sm ring-1 ring-teal-200"
+                >
+                  <Printer className="h-3.5 w-3.5" />
+                  Drucken / PDF
+                </button>
+              </div>
+
+              <label className="block text-xs font-semibold text-slate-600">
+                Terminschutz-Nr. (TS, optional)
+                <input
+                  type="text"
+                  placeholder="falls bekannt"
+                  value={tsNummer}
+                  onChange={(e) => setTsNummer(e.target.value)}
+                  className="mt-1 w-full rounded-xl border border-slate-200 px-3 py-1.5 text-xs text-slate-900"
+                />
+              </label>
+
+              {/* Angaben zum Hund */}
+              <div className="space-y-2.5 rounded-2xl bg-slate-50 p-3.5 ring-1 ring-slate-200/80">
+                <div className="text-xs font-extrabold uppercase tracking-wide text-slate-700">
+                  Angaben zum Hund
+                </div>
+                <label className="block text-xs font-semibold text-slate-600">
+                  Name laut Leistungsurkunde (LU)
+                  <input
+                    type="text"
+                    placeholder="Offizieller Name"
+                    value={hundNameLu}
+                    onChange={(e) => setHundNameLu(e.target.value)}
+                    className="mt-1 w-full rounded-xl border border-slate-200 bg-white px-3 py-1.5 text-xs text-slate-900"
+                  />
+                </label>
+                <div className="grid grid-cols-2 gap-2.5">
+                  <label className="block text-xs font-semibold text-slate-600">
+                    Rufname *
+                    <input
+                      type="text"
+                      required
+                      placeholder="z. B. Nala"
+                      value={dogName}
+                      onChange={(e) => setDogName(e.target.value)}
+                      className="mt-1 w-full rounded-xl border border-slate-200 bg-white px-3 py-1.5 text-xs text-slate-900"
+                    />
+                  </label>
+                  <label className="block text-xs font-semibold text-slate-600">
+                    Rasse
+                    <input
+                      type="text"
+                      placeholder="z. B. Malinois"
+                      value={hundRasse}
+                      onChange={(e) => setHundRasse(e.target.value)}
+                      className="mt-1 w-full rounded-xl border border-slate-200 bg-white px-3 py-1.5 text-xs text-slate-900"
+                    />
+                  </label>
+                </div>
+                <div className="grid grid-cols-2 gap-2.5">
+                  <label className="block text-xs font-semibold text-slate-600">
+                    Wurftag {hundWurftag && calcAgeYears(hundWurftag, selectedEvent.date) ? `(${calcAgeYears(hundWurftag, selectedEvent.date)} J.)` : ''}
+                    <input
+                      type="date"
+                      value={hundWurftag}
+                      onChange={(e) => setHundWurftag(e.target.value)}
+                      className="mt-1 w-full rounded-xl border border-slate-200 bg-white px-3 py-1.5 text-xs text-slate-900"
+                    />
+                  </label>
+                  <div className="text-xs font-semibold text-slate-600">
+                    Geschlecht
+                    <div className="mt-1 grid grid-cols-2 gap-1.5">
+                      {(['Rüde', 'Hündin'] as const).map((g) => (
+                        <button
+                          key={g}
+                          type="button"
+                          onClick={() => setHundGeschlecht(hundGeschlecht === g ? '' : g)}
+                          className={`rounded-xl py-1.5 text-xs font-semibold ${
+                            hundGeschlecht === g ? 'bg-teal-700 text-white' : 'bg-white text-slate-700 ring-1 ring-slate-200'
+                          }`}
+                        >
+                          {g}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+                </div>
+                <div className="grid grid-cols-2 gap-2.5">
+                  <label className="block text-xs font-semibold text-slate-600">
+                    ZB/Reg. Nr.
+                    <input
+                      type="text"
+                      value={hundZbRegNr}
+                      onChange={(e) => setHundZbRegNr(e.target.value)}
+                      className="mt-1 w-full rounded-xl border border-slate-200 bg-white px-3 py-1.5 text-xs text-slate-900"
+                    />
+                  </label>
+                  <label className="block text-xs font-semibold text-slate-600">
+                    LU-Kennung
+                    <input
+                      type="text"
+                      value={hundLuKennung}
+                      onChange={(e) => setHundLuKennung(e.target.value)}
+                      className="mt-1 w-full rounded-xl border border-slate-200 bg-white px-3 py-1.5 text-xs text-slate-900"
+                    />
+                  </label>
+                </div>
+                <label className="block text-xs font-semibold text-slate-600">
+                  Chip / Täto *
+                  <input
+                    type="text"
+                    required
+                    placeholder="15-stellige Chipnummer"
+                    value={chipNumber}
+                    onChange={(e) => setChipNumber(e.target.value)}
+                    className="mt-1 w-full rounded-xl border border-slate-200 bg-white px-3 py-1.5 text-xs text-slate-900"
+                  />
+                </label>
+              </div>
+
+              {/* Angaben zur Teilnehmerin / zum Teilnehmer */}
+              <div className="space-y-2.5 rounded-2xl bg-slate-50 p-3.5 ring-1 ring-slate-200/80">
+                <div className="text-xs font-extrabold uppercase tracking-wide text-slate-700">
+                  Angaben zur Teilnehmerin / zum Teilnehmer
+                </div>
+                <label className="block text-xs font-semibold text-slate-600">
+                  Name (Vor- &amp; Nachname) *
+                  <input
+                    type="text"
+                    required
+                    value={handlerName}
+                    onChange={(e) => setHandlerName(e.target.value)}
+                    className="mt-1 w-full rounded-xl border border-slate-200 bg-white px-3 py-1.5 text-xs text-slate-900"
+                  />
+                </label>
+                <div className="grid grid-cols-2 gap-2.5">
+                  <label className="block text-xs font-semibold text-slate-600">
+                    Postadresse
+                    <input
+                      type="text"
+                      placeholder="Straße, PLZ Ort"
+                      value={hfAdresse}
+                      onChange={(e) => setHfAdresse(e.target.value)}
+                      className="mt-1 w-full rounded-xl border border-slate-200 bg-white px-3 py-1.5 text-xs text-slate-900"
+                    />
+                  </label>
+                  <div className="text-xs font-semibold text-slate-600">
+                    Geschlecht
+                    <div className="mt-1 grid grid-cols-2 gap-1.5">
+                      {(['Weiblich', 'Männlich'] as const).map((g) => (
+                        <button
+                          key={g}
+                          type="button"
+                          onClick={() => setHfGeschlecht(hfGeschlecht === g ? '' : g)}
+                          className={`rounded-xl py-1.5 text-xs font-semibold ${
+                            hfGeschlecht === g ? 'bg-teal-700 text-white' : 'bg-white text-slate-700 ring-1 ring-slate-200'
+                          }`}
+                        >
+                          {g === 'Weiblich' ? 'W' : 'M'}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+                </div>
+                <div className="grid grid-cols-2 gap-2.5">
+                  <label className="block text-xs font-semibold text-slate-600">
+                    Telefon
+                    <input
+                      type="tel"
+                      value={hfTelefon}
+                      onChange={(e) => setHfTelefon(e.target.value)}
+                      className="mt-1 w-full rounded-xl border border-slate-200 bg-white px-3 py-1.5 text-xs text-slate-900"
+                    />
+                  </label>
+                  <label className="block text-xs font-semibold text-slate-600">
+                    E-Mail *
+                    <input
+                      type="email"
+                      required
+                      value={email}
+                      onChange={(e) => setEmail(e.target.value)}
+                      className="mt-1 w-full rounded-xl border border-slate-200 bg-white px-3 py-1.5 text-xs text-slate-900"
+                    />
+                  </label>
+                </div>
+                <div className="grid grid-cols-3 gap-2">
+                  <label className="block text-xs font-semibold text-slate-600">
+                    Verband
+                    <input
+                      type="text"
+                      value={hfVerband}
+                      onChange={(e) => setHfVerband(e.target.value)}
+                      className="mt-1 w-full rounded-xl border border-slate-200 bg-white px-2.5 py-1.5 text-xs text-slate-900"
+                    />
+                  </label>
+                  <label className="block text-xs font-semibold text-slate-600">
+                    Mitgl.nr.
+                    <input
+                      type="text"
+                      value={hfMitglNr}
+                      onChange={(e) => setHfMitglNr(e.target.value)}
+                      className="mt-1 w-full rounded-xl border border-slate-200 bg-white px-2.5 py-1.5 text-xs text-slate-900"
+                    />
+                  </label>
+                  <label className="block text-xs font-semibold text-slate-600">
+                    Geb. {hfGeb && calcAgeYears(hfGeb, selectedEvent.date) ? `(${calcAgeYears(hfGeb, selectedEvent.date)} J.)` : ''}
+                    <input
+                      type="date"
+                      value={hfGeb}
+                      onChange={(e) => setHfGeb(e.target.value)}
+                      className="mt-1 w-full rounded-xl border border-slate-200 bg-white px-2 py-1.5 text-xs text-slate-900"
+                    />
+                  </label>
+                </div>
+                <label className="block text-xs font-semibold text-slate-600">
+                  Verein *
+                  <input
+                    type="text"
+                    required
+                    placeholder="z. B. HSV Lichtenfels e.V."
+                    value={clubName}
+                    onChange={(e) => setClubName(e.target.value)}
+                    className="mt-1 w-full rounded-xl border border-slate-200 bg-white px-3 py-1.5 text-xs text-slate-900"
+                  />
+                </label>
+              </div>
+
+              {/* Abweichender Eigentümer (optional) */}
+              <div className="rounded-2xl bg-slate-50 p-3 ring-1 ring-slate-200/80">
+                <button
+                  type="button"
+                  onClick={() => setShowEigentuemer((v) => !v)}
+                  className="flex w-full items-center justify-between text-xs font-bold text-slate-700"
+                >
+                  <span>Abweichende/r Hundeeigentümer/in (optional)</span>
+                  <span>{showEigentuemer ? '−' : '+'}</span>
+                </button>
+                {showEigentuemer && (
+                  <div className="mt-2.5 space-y-2">
+                    <input
+                      type="text"
+                      placeholder="Name"
+                      value={eigName}
+                      onChange={(e) => setEigName(e.target.value)}
+                      className="w-full rounded-xl border border-slate-200 bg-white px-3 py-1.5 text-xs"
+                    />
+                    <div className="grid grid-cols-2 gap-2">
+                      <input
+                        type="text"
+                        placeholder="Verband"
+                        value={eigVerband}
+                        onChange={(e) => setEigVerband(e.target.value)}
+                        className="w-full rounded-xl border border-slate-200 bg-white px-3 py-1.5 text-xs"
+                      />
+                      <input
+                        type="text"
+                        placeholder="Mitgl.nr."
+                        value={eigMitglNr}
+                        onChange={(e) => setEigMitglNr(e.target.value)}
+                        className="w-full rounded-xl border border-slate-200 bg-white px-3 py-1.5 text-xs"
+                      />
+                    </div>
+                  </div>
+                )}
+              </div>
+
+              {/* Altersklasse & Disziplinen */}
+              <div className="space-y-3 rounded-2xl bg-slate-50 p-3.5 ring-1 ring-slate-200/80">
+                <div>
+                  <div className="text-xs font-extrabold uppercase tracking-wide text-slate-700">
+                    Altersklasse
+                  </div>
+                  <div className="mt-1.5 flex flex-wrap gap-1.5">
+                    {THS_ALTERSKLASSEN.map((ak) => (
+                      <button
+                        key={ak}
+                        type="button"
+                        onClick={() => setAltersklasse(altersklasse === ak ? '' : ak)}
+                        className={`rounded-lg px-2.5 py-1 text-[11px] font-semibold ${
+                          altersklasse === ak ? 'bg-slate-900 text-white' : 'bg-white text-slate-700 ring-1 ring-slate-200'
+                        }`}
+                      >
+                        {ak}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+
+                <div>
+                  <div className="text-xs font-extrabold uppercase tracking-wide text-slate-700">
+                    Meldung / Disziplinen *
+                  </div>
+                  <div className="mt-1.5 flex flex-wrap gap-1.5">
+                    {THS_FORM_DISZIPLINEN_EINZEL.map((d) => {
+                      const sel = disziplinen.includes(d);
+                      return (
+                        <button
+                          key={d}
+                          type="button"
+                          onClick={() => toggleDisz(d)}
+                          className={`rounded-lg px-2.5 py-1 text-xs font-semibold ${
+                            sel ? 'bg-teal-700 text-white' : 'bg-white text-slate-700 ring-1 ring-slate-200'
+                          }`}
+                        >
+                          {sel ? '✓ ' : ''}
+                          {d}
+                        </button>
+                      );
+                    })}
+                    {(['CSC-Mannschaft', 'Shorty-Mannschaft', ...THS_FORM_AUSDAUER] as const).map((d) => {
+                      const sel = disziplinen.includes(d);
+                      return (
+                        <button
+                          key={d}
+                          type="button"
+                          onClick={() => toggleDisz(d)}
+                          className={`rounded-lg px-2.5 py-1 text-xs font-semibold ${
+                            sel ? 'bg-teal-700 text-white' : 'bg-white text-slate-700 ring-1 ring-slate-200'
+                          }`}
+                        >
+                          {sel ? '✓ ' : ''}
+                          {d}
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+
+                {disziplinen.includes('CSC-Mannschaft') && (
+                  <div className="grid grid-cols-2 gap-2 rounded-xl bg-white p-2.5 ring-1 ring-slate-200">
+                    <input
+                      type="text"
+                      placeholder="CSC-Teamname"
+                      value={cscTeamname}
+                      onChange={(e) => setCscTeamname(e.target.value)}
+                      className="rounded-lg border border-slate-200 px-2.5 py-1 text-xs"
+                    />
+                    <select
+                      value={cscSektion}
+                      onChange={(e) => setCscSektion(e.target.value)}
+                      className="rounded-lg border border-slate-200 bg-white px-2 py-1 text-xs"
+                    >
+                      <option value="">Sektion wählen</option>
+                      <option>Sektion 1</option>
+                      <option>Sektion 2</option>
+                      <option>Sektion 3</option>
+                    </select>
+                  </div>
+                )}
+
+                {disziplinen.includes('Shorty-Mannschaft') && (
+                  <div className="grid grid-cols-2 gap-2 rounded-xl bg-white p-2.5 ring-1 ring-slate-200">
+                    <input
+                      type="text"
+                      placeholder="Shorty-Teamname"
+                      value={shortyTeamname}
+                      onChange={(e) => setShortyTeamname(e.target.value)}
+                      className="rounded-lg border border-slate-200 px-2.5 py-1 text-xs"
+                    />
+                    <select
+                      value={shortySektion}
+                      onChange={(e) => setShortySektion(e.target.value)}
+                      className="rounded-lg border border-slate-200 bg-white px-2 py-1 text-xs"
+                    >
+                      <option value="">Sektion wählen</option>
+                      <option>Sektion 1</option>
+                      <option>Sektion 2</option>
+                    </select>
+                  </div>
+                )}
+
+                {THS_FORM_AUSDAUER.some((a) => disziplinen.includes(a)) && (
+                  <div className="flex flex-wrap gap-1.5">
+                    {(['Sprint', 'Kurz', 'Lang'] as const).map((dist) => (
+                      <button
+                        key={dist}
+                        type="button"
+                        onClick={() => setAusdauerDistanz(ausdauerDistanz === dist ? '' : dist)}
+                        className={`rounded-lg px-2.5 py-1 text-xs font-semibold ${
+                          ausdauerDistanz === dist ? 'bg-amber-600 text-white' : 'bg-white text-slate-700 ring-1 ring-slate-200'
+                        }`}
+                      >
+                        Distanz: {dist}
+                      </button>
+                    ))}
+                  </div>
+                )}
+              </div>
+
+              <label className="block text-xs font-semibold text-slate-600">
+                Bemerkungen
+                <textarea
+                  rows={2}
+                  value={bemerkungen}
+                  onChange={(e) => setBemerkungen(e.target.value)}
+                  className="mt-1 w-full rounded-xl border border-slate-200 px-3 py-1.5 text-xs text-slate-900"
+                />
+              </label>
+
+              {/* Erklärung zur Teilnahme */}
+              <div className="rounded-2xl bg-amber-50/70 p-3 text-xs ring-1 ring-amber-200">
+                <label className="flex items-start gap-2 font-semibold text-slate-800">
+                  <input
+                    type="checkbox"
+                    checked={erklaerungOk}
+                    onChange={(e) => setErklaerungOk(e.target.checked)}
+                    className="mt-0.5 h-4 w-4 shrink-0 rounded border-slate-300 text-teal-700"
+                  />
+                  <span>
+                    Ich bestätige die{' '}
+                    <button
+                      type="button"
+                      onClick={() => setShowErklaerung((v) => !v)}
+                      className="font-bold text-teal-800 underline"
+                    >
+                      Erklärung zur Teilnahme (VDH/dhv/TierSchHuV/DSGVO)
+                    </button>
+                    . *
+                  </span>
+                </label>
+                {showErklaerung && (
+                  <p className="mt-2 whitespace-pre-line rounded-xl bg-white p-2.5 text-[10px] leading-relaxed text-slate-600 ring-1 ring-amber-200">
+                    {THS_ERKLAERUNG_TEXT}
+                  </p>
+                )}
+              </div>
             </div>
           ) : (
             <>
