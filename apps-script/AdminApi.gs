@@ -1360,7 +1360,7 @@ function sendMeldeschlussReminders() {
         'endet der Meldeschluss am ' + t.meldeschluss + ' (in ' + diffDays + ' Tag(en)).\n\n' +
         'Du stehst aktuell noch auf „Interessiert“ (' + m.disziplin + ' mit ' + m.hund + ').\n' +
         'Bitte stelle deinen Status in der App auf „Angemeldet“ oder „Abgesagt“:\n' +
-        'https://kugy81-oss.github.io/hundesport-manager/\n\n' +
+        'https://app.hsv-lichtenfels.de/\n\n' +
         'Sportliche Grüße\nDein Hundesport Manager';
       try {
         MailApp.sendEmail(email, subject, body);
@@ -1438,7 +1438,7 @@ function sendTerminReminders(options) {
       (nextTu
         ? 'Nächstes Turnier: ' + (nextTu.name || nextTu.verein) + ' am ' + nextTu.datum + '\n'
         : '') +
-      '\nZur App: https://kugy81-oss.github.io/hundesport-manager/\n\nSportliche Grüße\nHSV Lichtenfels';
+      '\nZur App: https://app.hsv-lichtenfels.de/\n\nSportliche Grüße\nHSV Lichtenfels';
     MailApp.sendEmail(testEmail, subject, body);
     return { sent: 1, test: true };
   }
@@ -1463,7 +1463,7 @@ function sendTerminReminders(options) {
         '• ' + tr.thema + ' (' + tr.sportart + ')\n' +
         '• Datum: ' + tr.datum + (tr.uhrzeit ? ' um ' + tr.uhrzeit + ' Uhr' : '') + '\n' +
         '• Ort: ' + (tr.ort || 'Vereinsgelände') + '\n\n' +
-        'Bis morgen!\nhttps://kugy81-oss.github.io/hundesport-manager/';
+        'Bis morgen!\nhttps://app.hsv-lichtenfels.de/';
       try {
         MailApp.sendEmail(email, subject, body);
         sent++;
@@ -1497,7 +1497,7 @@ function sendTerminReminders(options) {
         '• Datum: ' + tu.datum + '\n' +
         '• Ausrichter: ' + tu.verein + '\n' +
         '• Gemeldet: ' + m.disziplin + ' mit ' + m.hund + ' (' + m.status + ')\n\n' +
-        'Viel Erfolg!\nhttps://kugy81-oss.github.io/hundesport-manager/';
+        'Viel Erfolg!\nhttps://app.hsv-lichtenfels.de/';
       try {
         MailApp.sendEmail(email, subject, body);
         sent++;
@@ -1855,7 +1855,7 @@ function adminSendEventInfo(p) {
     const body =
       text +
       (pdfUrl ? '\n\n📄 Ausschreibung / Dokument:\n' + pdfUrl : '') +
-      '\n\n🔗 Zur Vereins-App / Infos:\nhttps://kugy81-oss.github.io/hundesport-manager/\n\n' +
+      '\n\n🔗 Zur Vereins-App / Infos:\nhttps://app.hsv-lichtenfels.de/\n\n' +
       'Sportliche Grüße\nHSV Lichtenfels';
 
     Object.keys(recipients).forEach((email) => {

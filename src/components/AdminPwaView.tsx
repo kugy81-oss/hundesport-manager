@@ -1005,7 +1005,7 @@ export function AdminPwaView({
                             Link
                           </button>
                           <a
-                            href={`mailto:${encodeURIComponent(u.email && !u.email.endsWith('@verein.local') ? u.email : '')}?subject=${encodeURIComponent('Dein Zugang zum Hundesport Manager (HSV Lichtenfels)')}&body=${encodeURIComponent(`Hallo ${u.name},\n\nhier ist dein persönlicher Zugangslink für den Hundesport Manager:\nhttps://kugy81-oss.github.io/hundesport-manager/?login=${u.loginToken}\n\nEinfach auf dem Handy antippen – du bist sofort eingeloggt.\n\nSportliche Grüße\nHSV Lichtenfels`)}`}
+                            href={`mailto:${encodeURIComponent(u.email && !u.email.endsWith('@verein.local') ? u.email : '')}?subject=${encodeURIComponent('Dein Zugang zum Hundesport Manager (HSV Lichtenfels)')}&body=${encodeURIComponent(`Hallo ${u.name},\n\nhier ist dein persönlicher Zugangslink für den Hundesport Manager:\n${window.location.origin}${window.location.pathname.replace(/\/admin\/?$/, '/')}?login=${u.loginToken}\n\nEinfach auf dem Handy antippen – du bist sofort eingeloggt.\n\nSportliche Grüße\nHSV Lichtenfels`)}`}
                             className="inline-flex items-center gap-1 rounded-xl border border-teal-200 bg-teal-50 px-2.5 py-1.5 text-xs font-semibold text-teal-800 hover:bg-teal-100"
                             title="Zugangslink per E-Mail verschicken"
                           >

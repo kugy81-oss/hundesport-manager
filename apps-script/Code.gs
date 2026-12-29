@@ -1170,7 +1170,7 @@ function submitGastMeldung_(p) {
 
   if (p.email) {
     try {
-      const editUrl = 'https://kugy81-oss.github.io/hundesport-manager/gast/?edit=' + encodeURIComponent(editToken);
+      const editUrl = 'https://app.hsv-lichtenfels.de/gast/?edit=' + encodeURIComponent(editToken);
       MailApp.sendEmail(
         p.email,
         'Bestätigung Gast-Meldung: ' + (p.eventTitle || p.eventType) + ' (' + regId + ')',
