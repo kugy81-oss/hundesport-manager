@@ -201,21 +201,26 @@ export function AdminPwaView({
 
   const toggleMelde = (key: 'thsAktiv' | 'roAktiv') => {
     const next = { ...meldeConfig, [key]: !meldeConfig[key] };
+    const label = `${key === 'thsAktiv' ? 'THS' : 'RO'}-Turnieranmeldung`;
     setMeldeConfig(next);
     saveMeldeConfig(next);
     if (mode === 'api') {
+      setBusyAction(`Speichere ${label}…`);
       void callAdminApi('setMeldeConfig', next, getGoogleIdToken(), getQrLoginToken())
         .then(() => {
           showToast(
-            `${key === 'thsAktiv' ? 'THS' : 'RO'}-Turnieranmeldung live ${next[key] ? 'aktiviert' : 'deaktiviert'}.`
+            `${label} live ${next[key] ? 'aktiviert' : 'deaktiviert'}.`
           );
         })
         .catch((err) => {
           setError(err instanceof Error ? err.message : 'Schalter konnte nicht gespeichert werden.');
+        })
+        .finally(() => {
+          setBusyAction(null);
         });
     } else {
       showToast(
-        `${key === 'thsAktiv' ? 'THS' : 'RO'}-Turnieranmeldung ${next[key] ? 'aktiviert' : 'deaktiviert'}.`
+        `${label} ${next[key] ? 'aktiviert' : 'deaktiviert'}.`
       );
     }
   };
@@ -552,7 +557,7 @@ export function AdminPwaView({
   ];
 
   return (
-    <div className="min-h-screen bg-slate-50 pb-20">
+    <div className="min-h-screen bg-slate-50 pb-20 [&_button]:cursor-pointer [&_button]:transition [&_button]:active:scale-[0.97] [&_button:disabled]:cursor-wait [&_button:disabled]:opacity-60">
       {/* Topbar */}
       <header className="sticky top-0 z-30 border-b border-slate-200 bg-slate-900 text-white shadow-sm">
         <div className="mx-auto flex max-w-6xl items-center justify-between px-4 py-3">
@@ -577,13 +582,20 @@ export function AdminPwaView({
           </div>
           <button
             type="button"
-            onClick={() => {
-              void loadAdminOverview();
-              void onRefreshAppData();
+            onClick={async () => {
+              setBusyAction('Aktualisiere Daten…');
+              try {
+                await Promise.all([loadAdminOverview(), onRefreshAppData()]);
+                showToast('✅ Daten aktualisiert.');
+              } catch (err) {
+                setError(err instanceof Error ? err.message : 'Aktualisieren fehlgeschlagen.');
+              } finally {
+                setBusyAction(null);
+              }
             }}
             className="inline-flex items-center gap-1.5 rounded-xl bg-slate-800 px-3 py-1.5 text-xs font-medium text-slate-200 hover:bg-slate-700"
           >
-            <RefreshCw className={`h-3.5 w-3.5 ${loading ? 'animate-spin' : ''}`} />
+            <RefreshCw className={`h-3.5 w-3.5 ${loading || busyAction === 'Aktualisiere Daten…' ? 'animate-spin' : ''}`} />
             Aktualisieren
           </button>
         </div>
@@ -1438,6 +1450,7 @@ export function AdminPwaView({
                           type="button"
                           onClick={async () => {
                             const nextAktiv = !a.aktiv;
+                            setBusyAction(nextAktiv ? 'Aktiviere Aushang…' : 'Deaktiviere Aushang…');
                             try {
                               const res = await callAdminApi<{ aushaenge?: Aushang[] }>(
                                 'toggleAushangById',
@@ -1450,6 +1463,8 @@ export function AdminPwaView({
                               showToast(nextAktiv ? 'Aushang aktiviert.' : 'Aushang deaktiviert.');
                             } catch (err) {
                               setError(err instanceof Error ? err.message : 'Status konnte nicht geändert werden.');
+                            } finally {
+                              setBusyAction(null);
                             }
                           }}
                           className={`rounded-lg px-2.5 py-1 text-[11px] font-semibold ring-1 transition ${
@@ -1464,6 +1479,7 @@ export function AdminPwaView({
                           type="button"
                           onClick={async () => {
                             if (!window.confirm(`Meldung „${a.titel}“ endgültig löschen?`)) return;
+                            setBusyAction('Lösche Aushang…');
                             try {
                               const res = await callAdminApi<{ aushaenge?: Aushang[] }>(
                                 'deleteAushangById',
@@ -1476,6 +1492,8 @@ export function AdminPwaView({
                               showToast('Aushang gelöscht.');
                             } catch (err) {
                               setError(err instanceof Error ? err.message : 'Aushang konnte nicht gelöscht werden.');
+                            } finally {
+                              setBusyAction(null);
                             }
                           }}
                           className="inline-flex items-center gap-1 rounded-lg bg-rose-50 px-2.5 py-1 text-[11px] font-semibold text-rose-700 ring-1 ring-rose-200 hover:bg-rose-100"
@@ -1643,6 +1661,7 @@ export function AdminPwaView({
                         showToast(`🧪 [DEMO] Test-Erinnerung an ${targetMail} simuliert.`);
                         return;
                       }
+                      setBusyAction(`Sende Test-Mail an ${targetMail}…`);
                       try {
                         await callAdminApi(
                           'runTerminReminders',
@@ -1653,6 +1672,8 @@ export function AdminPwaView({
                         showToast(`🧪 Test-Erinnerung an ${targetMail} gesendet!`);
                       } catch (err) {
                         setError(err instanceof Error ? err.message : String(err));
+                      } finally {
+                        setBusyAction(null);
                       }
                     }}
                     className="rounded-xl border border-teal-200 bg-teal-50 px-3 py-1.5 text-xs font-bold text-teal-800 hover:bg-teal-100"
@@ -1666,6 +1687,7 @@ export function AdminPwaView({
                         showToast('📧 [DEMO] Erinnerungen für morgige Termine simuliert.');
                         return;
                       }
+                      setBusyAction('Sende Termin-Erinnerungen…');
                       try {
                         const r = await callAdminApi<{ sent?: number }>(
                           'runTerminReminders',
@@ -1676,6 +1698,8 @@ export function AdminPwaView({
                         showToast(`📧 ${r.sent || 0} Termin-Erinnerung(en) gesendet.`);
                       } catch (err) {
                         setError(err instanceof Error ? err.message : String(err));
+                      } finally {
+                        setBusyAction(null);
                       }
                     }}
                     className="rounded-xl bg-teal-700 px-3 py-1.5 text-xs font-bold text-white hover:bg-teal-800"
@@ -1689,6 +1713,7 @@ export function AdminPwaView({
                         showToast('⏰ [DEMO] Tägliche Automatik (18:00 Uhr) umgeschaltet.');
                         return;
                       }
+                      setBusyAction('Aktiviere Automatik (18:00)…');
                       try {
                         await callAdminApi(
                           'toggleTerminReminderTrigger',
@@ -1699,6 +1724,8 @@ export function AdminPwaView({
                         showToast('⏰ Tägliche Termin-Erinnerung (18:00 Uhr) aktiviert!');
                       } catch (err) {
                         setError(err instanceof Error ? err.message : String(err));
+                      } finally {
+                        setBusyAction(null);
                       }
                     }}
                     className="rounded-xl border border-slate-200 bg-slate-50 px-3 py-1.5 text-xs font-bold text-slate-700 hover:bg-slate-100"
@@ -2366,6 +2393,7 @@ export function AdminPwaView({
                       type="button"
                       onClick={async () => {
                         if (!window.confirm(`Turnier „${t.name || t.verein}“ (${t.datum}) wirklich aus der Datenbank löschen?`)) return;
+                        setBusyAction('Lösche Turnier…');
                         try {
                           if (mode === 'api') {
                             await callAdminApi(
@@ -2379,6 +2407,8 @@ export function AdminPwaView({
                           showToast('Turnier gelöscht.');
                         } catch (err) {
                           setError(err instanceof Error ? err.message : 'Turnier konnte nicht gelöscht werden.');
+                        } finally {
+                          setBusyAction(null);
                         }
                       }}
                       className="inline-flex items-center gap-1 rounded-xl border border-rose-200 bg-rose-50 px-3 py-1.5 text-xs font-semibold text-rose-700 hover:bg-rose-100"
@@ -2617,6 +2647,7 @@ export function AdminPwaView({
                         type="button"
                         onClick={async () => {
                           if (!window.confirm(`Termin „${tr.thema}“ (${tr.datum}) wirklich endgültig löschen?`)) return;
+                          setBusyAction('Lösche Termin…');
                           try {
                             if (mode === 'api') {
                               await callAdminApi(
@@ -2630,6 +2661,8 @@ export function AdminPwaView({
                             showToast('Termin gelöscht.');
                           } catch (err) {
                             setError(err instanceof Error ? err.message : 'Termin konnte nicht gelöscht werden.');
+                          } finally {
+                            setBusyAction(null);
                           }
                         }}
                         className="inline-flex items-center gap-1 rounded-xl border border-rose-200 bg-rose-50 px-3 py-1.5 text-xs font-semibold text-rose-700 hover:bg-rose-100"
@@ -2812,6 +2845,7 @@ export function AdminPwaView({
                             type="button"
                             onClick={async () => {
                               if (!window.confirm(`Dienst „${d.typ}“ (${d.datum}) wirklich endgültig löschen?`)) return;
+                              setBusyAction('Lösche Dienst…');
                               try {
                                 if (mode === 'api') {
                                   await callAdminApi(
@@ -2825,6 +2859,8 @@ export function AdminPwaView({
                                 showToast('Dienst gelöscht.');
                               } catch (err) {
                                 setError(err instanceof Error ? err.message : 'Dienst konnte nicht gelöscht werden.');
+                              } finally {
+                                setBusyAction(null);
                               }
                             }}
                             className="inline-flex items-center gap-1 rounded-xl border border-rose-200 bg-rose-50 px-3 py-1.5 text-xs font-semibold text-rose-700 hover:bg-rose-100"
