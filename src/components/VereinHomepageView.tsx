@@ -49,6 +49,29 @@ export function VereinHomepageView({
     setPage(next);
     window.scrollTo({ top: 0, behavior: 'smooth' });
   };
+  const getMapsUrl = (location: string): string => {
+    const q = String(location || '').trim();
+    if (!q) return '';
+    if (/^https?:\/\//i.test(q)) return q;
+    const lower = q.toLowerCase();
+    if (
+      lower.includes('vereinsgelände') ||
+      lower.includes('schönsreuth') ||
+      lower.includes('hangleite') ||
+      lower === 'platz'
+    ) {
+      return (
+        'https://www.google.com/maps/search/?api=1&query=' +
+        encodeURIComponent('HSV Lichtenfels, Hangleite, 96215 Lichtenfels')
+      );
+    }
+    return 'https://www.google.com/maps/search/?api=1&query=' + encodeURIComponent(q);
+  };
+  const getLocationLabel = (location: string): string => {
+    const q = String(location || '').trim();
+    if (/^https?:\/\//i.test(q)) return 'Standort in Google Maps';
+    return q;
+  };
   const renderProtectedMail = () => {
     const user = ['in', 'fo'].join('');
     const host = ['hsv-lichtenfels', 'de'].join('.');
@@ -757,7 +780,16 @@ export function VereinHomepageView({
                             <div className="font-bold text-slate-900">{tr.thema}</div>
                             <div className="text-[11px] text-slate-500">
                               {tr.datum}
-                              {tr.uhrzeit ? ` · ${tr.uhrzeit}` : ''} · {tr.ort}
+                              {tr.uhrzeit ? ` · ${tr.uhrzeit}` : ''} ·{' '}
+                              <a
+                                href={getMapsUrl(tr.ort)}
+                                target="_blank"
+                                rel="noopener noreferrer"
+                                className="inline-flex items-center gap-0.5 font-medium text-blue-700 hover:underline"
+                              >
+                                <MapPin className="h-3 w-3 shrink-0" />
+                                {getLocationLabel(tr.ort)}
+                              </a>
                             </div>
                           </div>
                           <span className="shrink-0 rounded-full bg-blue-50 px-2 py-0.5 text-[10px] font-bold text-blue-800">
@@ -787,7 +819,16 @@ export function VereinHomepageView({
                           <div className="font-bold text-slate-900">{tr.thema}</div>
                           <div className="text-[11px] text-slate-500">
                             {tr.datum}
-                            {tr.uhrzeit ? ` · ${tr.uhrzeit}` : ''} · {tr.ort}
+                            {tr.uhrzeit ? ` · ${tr.uhrzeit}` : ''} ·{' '}
+                            <a
+                              href={getMapsUrl(tr.ort)}
+                              target="_blank"
+                              rel="noopener noreferrer"
+                              className="inline-flex items-center gap-0.5 font-medium text-blue-700 hover:underline"
+                            >
+                              <MapPin className="h-3 w-3 shrink-0" />
+                              {getLocationLabel(tr.ort)}
+                            </a>
                           </div>
                         </div>
                       ))
@@ -939,6 +980,16 @@ export function VereinHomepageView({
                 </p>
                 <p className="mt-3 text-xs leading-relaxed text-slate-600">
                   E-Mail: {renderProtectedMail()}
+                  <br />
+                  <a
+                    href={getMapsUrl('HSV Lichtenfels, Hangleite, 96215 Lichtenfels')}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="mt-1 inline-flex items-center gap-1 font-semibold text-blue-700 hover:underline"
+                  >
+                    <MapPin className="h-3.5 w-3.5 shrink-0" />
+                    Route in Google Maps öffnen →
+                  </a>
                 </p>
               </div>
               <div className="rounded-2xl bg-white p-6 shadow-sm ring-1 ring-slate-200/70">

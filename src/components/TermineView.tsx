@@ -19,6 +19,7 @@ import {
 } from 'lucide-react';
 import { RO_KLASSEN, THS_DISZIPLINEN } from '../data/mockData';
 import { downloadIcsEvent } from '../lib/ics';
+import { getLocationLabel, getMapsUrl } from '../lib/maps';
 import type {
   Abwesenheit,
   AppData,
@@ -451,10 +452,17 @@ export function TermineView({
                       <h3 className="mt-1 font-semibold text-slate-900">{tr.thema}</h3>
 
                       <div className="mt-1.5 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-slate-500">
-                        <span className="flex items-center gap-1">
-                          <MapPin className="h-3.5 w-3.5" />
-                          {tr.ort}
-                        </span>
+                        <a
+                          href={getMapsUrl(tr.ort)}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          onClick={(e) => e.stopPropagation()}
+                          title="Standort in Google Maps öffnen"
+                          className="flex items-center gap-1 text-teal-700 hover:underline"
+                        >
+                          <MapPin className="h-3.5 w-3.5 shrink-0" />
+                          {getLocationLabel(tr.ort)}
+                        </a>
                         {tr.trainer && (
                           <span className="flex items-center gap-1">
                             <User className="h-3.5 w-3.5" />
@@ -728,10 +736,17 @@ export function TermineView({
                     <h3 className="mt-1 font-semibold text-slate-900">{tu.name}</h3>
 
                     <div className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-slate-500">
-                      <span className="flex items-center gap-1">
-                        <MapPin className="h-3.5 w-3.5" />
-                        {tu.verein}
-                      </span>
+                      <a
+                        href={getMapsUrl(tu.verein)}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        onClick={(e) => e.stopPropagation()}
+                        title="Standort in Google Maps öffnen"
+                        className="flex items-center gap-1 text-teal-700 hover:underline"
+                      >
+                        <MapPin className="h-3.5 w-3.5 shrink-0" />
+                        {getLocationLabel(tu.verein)}
+                      </a>
                       {tu.richter && (
                         <span className="flex items-center gap-1">
                           <User className="h-3.5 w-3.5" />
