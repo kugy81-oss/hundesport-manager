@@ -314,6 +314,43 @@ function getPublicBootstrapData_() {
       ErstelltAm: r.ErstelltAm || '',
     }));
 
+  // Nur anonyme Anmelde-Zahlen (keine Namen!) für die öffentliche Homepage berechnen
+  const trainingCountMap = {};
+  try {
+    readSheetObjects(SHEETS.TRAININGS_ZUSAGEN).forEach((z) => {
+      const st = String(z.Status || '').toLowerCase();
+      if (st === 'abgesagt' || st === 'absage' || st === 'nein') return;
+      const tid = String(z.TrainingID || z.Training_ID || z.ID || '').trim();
+      if (tid) trainingCountMap[tid] = (trainingCountMap[tid] || 0) + 1;
+    });
+  } catch (e) {}
+
+  const turnierCountMap = {};
+  try {
+    readSheetObjects(SHEETS.MELDELISTEN).forEach((m) => {
+      const st = String(m.Status || '').toLowerCase();
+      if (st === 'abgesagt' || st === 'storniert') return;
+      const key = String(m.TurnierID || m.Turnier_ID || m.Turnier || '').trim().toLowerCase();
+      if (key) turnierCountMap[key] = (turnierCountMap[key] || 0) + 1;
+    });
+  } catch (e) {}
+
+  const seminarCountMap = {};
+  try {
+    readSheetObjects('Gast_Meldungen').forEach((g) => {
+      const st = String(g.status || g.Status || '').toLowerCase();
+      if (st === 'abgelehnt') return;
+      const evType = String(g.event_type || '').toLowerCase();
+      const evTitle = String(g.event_title || '').trim().toLowerCase();
+      if (!evTitle) return;
+      if (evType === 'seminar') {
+        seminarCountMap[evTitle] = (seminarCountMap[evTitle] || 0) + 1;
+      } else {
+        turnierCountMap[evTitle] = (turnierCountMap[evTitle] || 0) + 1;
+      }
+    });
+  } catch (e) {}
+
   const publicTrainings = readSheetObjects(SHEETS.TRAININGS)
     .filter((r) => String(r.Status || 'Geplant').toLowerCase() !== 'abgesagt' && isRecentOrFuture(r.Datum))
     .map((r) => ({
@@ -326,13 +363,31 @@ function getPublicBootstrapData_() {
       Ort: r.Ort || 'Vereinsgelände Schönsreuth',
       Thema: r.Thema || 'Training',
       Status: r.Status || 'Geplant',
+      Anmeldungen: trainingCountMap[String(r.ID || '').trim()] || 0,
     }));
+
+  const attachTurnierCount = (r) => {
+    const idKey = String(r.ID || '').trim().toLowerCase();
+    const nameKey = String(r.Name || r.Turniername || r.Verein || '').trim().toLowerCase();
+    const count = (idKey && turnierCountMap[idKey] ? turnierCountMap[idKey] : 0) +
+      (nameKey && nameKey !== idKey && turnierCountMap[nameKey] ? turnierCountMap[nameKey] : 0);
+    return Object.assign({}, r, { Anmeldungen: count });
+  };
+
+  const publicSeminare = readSheetObjects('Seminare').map((s) => {
+    const key = String(s.thema || s.Thema || '').trim().toLowerCase();
+    return Object.assign({}, s, { Anmeldungen: seminarCountMap[key] || 0 });
+  });
 
   const data = {
     trainings: publicTrainings,
     zusagen: [],
-    turniereTHS: readSheetObjects(SHEETS.TURNIERE_THS).filter((r) => isRecentOrFuture(r['Datum bis:'] || r.Datum)),
-    turniereRO: readSheetObjects(SHEETS.TURNIERE_RO).filter((r) => isRecentOrFuture(r['Datum bis:'] || r.Datum)),
+    turniereTHS: readSheetObjects(SHEETS.TURNIERE_THS)
+      .filter((r) => isRecentOrFuture(r['Datum bis:'] || r.Datum))
+      .map(attachTurnierCount),
+    turniereRO: readSheetObjects(SHEETS.TURNIERE_RO)
+      .filter((r) => isRecentOrFuture(r['Datum bis:'] || r.Datum))
+      .map(attachTurnierCount),
     meldelisten: [],
     datenbank: [],
     parcours: [],
@@ -342,7 +397,7 @@ function getPublicBootstrapData_() {
     trainingskarten: [],
     kursKatalog: [],
     kartenLog: [],
-    seminare: readSheetObjects('Seminare'),
+    seminare: publicSeminare,
     gastMeldungen: [],
     kasseArtikel: [],
     kasseBuchungen: [],
