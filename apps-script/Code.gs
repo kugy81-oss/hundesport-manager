@@ -162,6 +162,14 @@ function doPost(e) {
       case 'updateGastStatus':
         requireAuth_(body, ['admin', 'trainer']);
         return jsonResponse({ ok: true, data: updateGastStatus_(payload) });
+      case 'setKasseBuchungBezahlt': {
+        const actor = requireAuth_(body, ['admin', 'trainer']);
+        return jsonResponse({ ok: true, data: setKasseBuchungBezahlt_(payload, actor) });
+      }
+      case 'markKasseMemberPaid': {
+        const actor = requireAuth_(body, ['admin', 'trainer']);
+        return jsonResponse({ ok: true, data: markKasseMemberPaid_(payload, actor) });
+      }
 
       // Admin-API
       case 'adminApi':

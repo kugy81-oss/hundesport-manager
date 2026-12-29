@@ -16,8 +16,12 @@ interface KasseViewProps {
     menge: number;
     einzelpreis: number;
     gebuchtVon: string;
+    bezahlt?: boolean;
+    customPrice?: boolean;
   }) => Promise<void>;
   onDelete: (id: string) => Promise<void>;
+  onToggleBezahlt?: (id: string, bezahlt: boolean) => Promise<void>;
+  onMarkAllPaid?: (mitglied: string) => Promise<void>;
 }
 
 function fmtEuro(val: number): string {
@@ -33,9 +37,13 @@ export function KasseView({
   memberNames,
   onBook,
   onDelete,
+  onToggleBezahlt,
+  onMarkAllPaid,
 }: KasseViewProps) {
   const [selectedMember, setSelectedMember] = useState<string>(currentUserName);
   const [busyId, setBusyId] = useState<string | null>(null);
+  const [busyPayId, setBusyPayId] = useState<string | null>(null);
+  const [busyPayAll, setBusyPayAll] = useState(false);
   const [flashMsg, setFlashMsg] = useState<string | null>(null);
 
   const now = new Date();
@@ -51,6 +59,7 @@ export function KasseView({
 
   const [customArtikel, setCustomArtikel] = useState('Essen');
   const [customPreis, setCustomPreis] = useState('');
+  const [customBezahlt, setCustomBezahlt] = useState(false);
   const [customBusy, setCustomBusy] = useState(false);
 
   async function handleCustomBook(e: React.FormEvent) {
@@ -59,16 +68,22 @@ export function KasseView({
     if (!customArtikel.trim() || Number.isNaN(preisNum) || preisNum <= 0) return;
     setCustomBusy(true);
     try {
+      const isPaid = Boolean(canBookForOthers && customBezahlt);
       await onBook({
         mitglied: targetMember,
         artikel: customArtikel.trim(),
         menge: 1,
         einzelpreis: Math.round(preisNum * 100) / 100,
         gebuchtVon: currentUserName,
+        bezahlt: isPaid,
+        customPrice: true,
       });
-      setFlashMsg(`+1 ${customArtikel.trim()} (${fmtEuro(preisNum)}) für ${targetMember} gebucht`);
+      setFlashMsg(
+        `+1 ${customArtikel.trim()} (${fmtEuro(preisNum)}, ${isPaid ? 'direkt bezahlt' : 'offen'}) für ${targetMember} gebucht`
+      );
       setCustomPreis('');
-      setTimeout(() => setFlashMsg(null), 2600);
+      setCustomBezahlt(false);
+      setTimeout(() => setFlashMsg(null), 2800);
     } finally {
       setCustomBusy(false);
     }
@@ -302,14 +317,53 @@ export function KasseView({
               {customBusy ? '…' : 'Buchen'}
             </button>
           </div>
+          {canBookForOthers && (
+            <label className="mt-2 inline-flex cursor-pointer items-center gap-1.5 text-[11px] font-bold text-emerald-800">
+              <input
+                type="checkbox"
+                checked={customBezahlt}
+                onChange={(e) => setCustomBezahlt(e.target.checked)}
+                className="h-3.5 w-3.5 rounded border-emerald-400 text-emerald-600"
+              />
+              ✓ Direkt bezahlt (wird im Kassenbuch dokumentiert)
+            </label>
+          )}
         </form>
       </section>
 
       {/* Letzte Buchungen */}
       <section className="rounded-3xl bg-white p-4 shadow-sm ring-1 ring-slate-200/70">
-        <h3 className="mb-2.5 text-sm font-extrabold text-slate-900">
-          Letzte Buchungen ({targetMember})
-        </h3>
+        <div className="mb-2.5 flex flex-wrap items-center justify-between gap-2">
+          <h3 className="text-sm font-extrabold text-slate-900">
+            Letzte Buchungen ({targetMember})
+          </h3>
+          {canBookForOthers && onMarkAllPaid && openTotal > 0 && (
+            <button
+              type="button"
+              disabled={busyPayAll}
+              onClick={async () => {
+                if (
+                  !window.confirm(
+                    `Alle offenen Posten von ${targetMember} (${fmtEuro(openTotal)}) als bezahlt im Kassenbuch abrechnen?`
+                  )
+                ) {
+                  return;
+                }
+                setBusyPayAll(true);
+                try {
+                  await onMarkAllPaid(targetMember);
+                  setFlashMsg(`✓ Alle offenen Posten (${fmtEuro(openTotal)}) für ${targetMember} im Kassenbuch abgerechnet`);
+                  setTimeout(() => setFlashMsg(null), 3200);
+                } finally {
+                  setBusyPayAll(false);
+                }
+              }}
+              className="rounded-xl bg-emerald-600 px-3 py-1.5 text-[11px] font-bold text-white shadow-sm hover:bg-emerald-700 disabled:opacity-50"
+            >
+              {busyPayAll ? 'Rechne ab…' : `✓ Alles bezahlt (${fmtEuro(openTotal)})`}
+            </button>
+          )}
+        </div>
         {memberBuchungen.length === 0 ? (
           <p className="py-4 text-center text-xs text-slate-400">
             Noch keine Buchungen vorhanden.
@@ -323,7 +377,39 @@ export function KasseView({
                     <span>
                       {b.menge}× {b.artikel}
                     </span>
-                    {b.bezahlt ? (
+                    {canBookForOthers && onToggleBezahlt ? (
+                      <button
+                        type="button"
+                        disabled={busyPayId === b.id}
+                        title={
+                          b.bezahlt
+                            ? 'Klicken, um wieder auf „Offen“ zu setzen (wird im Kassenbuch protokolliert)'
+                            : 'Klicken, um als „Bezahlt“ im Kassenbuch zu verbuchen'
+                        }
+                        onClick={async () => {
+                          const nextVal = !b.bezahlt;
+                          setBusyPayId(b.id);
+                          try {
+                            await onToggleBezahlt(b.id, nextVal);
+                            setFlashMsg(
+                              nextVal
+                                ? `✓ ${b.artikel} (${fmtEuro(b.gesamt)}) als bezahlt im Kassenbuch verbucht`
+                                : `${b.artikel} (${fmtEuro(b.gesamt)}) wieder auf „Offen“ gesetzt`
+                            );
+                            setTimeout(() => setFlashMsg(null), 2800);
+                          } finally {
+                            setBusyPayId(null);
+                          }
+                        }}
+                        className={`rounded-full px-2 py-0.5 text-[10px] font-bold transition active:scale-95 disabled:opacity-50 ${
+                          b.bezahlt
+                            ? 'bg-emerald-100 text-emerald-700 ring-1 ring-emerald-200 hover:bg-emerald-200'
+                            : 'bg-amber-100 text-amber-800 ring-1 ring-amber-300 hover:bg-emerald-600 hover:text-white hover:ring-emerald-600'
+                        }`}
+                      >
+                        {busyPayId === b.id ? '…' : b.bezahlt ? '✓ Bezahlt' : 'Offen → Bezahlt'}
+                      </button>
+                    ) : b.bezahlt ? (
                       <span className="rounded-full bg-emerald-100 px-1.5 py-0.5 text-[10px] font-bold text-emerald-700">
                         Bezahlt
                       </span>

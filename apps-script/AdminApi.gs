@@ -1625,6 +1625,48 @@ const SHEET_KASSE_ARTIKEL = 'Kasse_Artikel';
 const KASSE_ARTIKEL_HEADERS = ['ID', 'Name', 'Kategorie', 'Preis', 'Aktiv'];
 const SHEET_KASSE_BUCHUNGEN = 'Kasse_Buchungen';
 const KASSE_BUCHUNGEN_HEADERS = ['ID', 'Datum', 'Monat', 'Zeitpunkt', 'Mitglied', 'Artikel', 'Menge', 'Einzelpreis', 'Gesamt', 'GebuchtVon', 'Bezahlt'];
+const SHEET_KASSENBUCH = 'Kassenbuch';
+const KASSENBUCH_HEADERS = [
+  'ID',
+  'Zeitstempel',
+  'Datum',
+  'Monat',
+  'Aktion',
+  'BuchungsID',
+  'Mitglied',
+  'Artikel',
+  'Menge',
+  'Betrag',
+  'Bezahlt',
+  'GebuchtVon',
+  'Notiz',
+];
+
+function appendKassenbuchLog_(entry) {
+  const sheet = getOrCreateSheet(SHEET_KASSENBUCH, KASSENBUCH_HEADERS);
+  const now = new Date();
+  const zeitstempel = Utilities.formatDate(now, tz_(), 'dd.MM.yyyy HH:mm:ss');
+  const datum = Utilities.formatDate(now, tz_(), 'yyyy-MM-dd');
+  const monat = datum.slice(0, 7);
+  const logId = 'KBL-' + Utilities.getUuid().slice(0, 6).toUpperCase();
+  const betragNum = Number(entry.betrag || 0);
+  sheet.appendRow([
+    logId,
+    zeitstempel,
+    datum,
+    monat,
+    String(entry.aktion || 'Buchung'),
+    String(entry.buchungsId || ''),
+    safeSheetCell_(entry.mitglied || ''),
+    safeSheetCell_(entry.artikel || ''),
+    Number(entry.menge || 1),
+    betragNum.toFixed(2).replace('.', ','),
+    entry.bezahlt ? 'Ja' : 'Nein',
+    safeSheetCell_(entry.gebuchtVon || ''),
+    safeSheetCell_(entry.notiz || ''),
+  ]);
+  sheet.setFrozenRows(1);
+}
 
 function ensureKasseArtikelSheet_() {
   const sheet = getOrCreateSheet(SHEET_KASSE_ARTIKEL, KASSE_ARTIKEL_HEADERS);
@@ -1681,14 +1723,19 @@ function saveKasseBuchung_(p, actor) {
   const menge = Math.max(1, parseInt(String(p.menge || '1'), 10) || 1);
 
   // Preis serverseitig aus Kasse_Artikel nachschlagen (Manipulationsschutz)
+  // Ausnahme: Admins/Trainer dürfen bei customPrice === true einen flexiblen Essens-/Sonderpreis setzen
   const katalog = readKasseArtikel_();
   const artMatch = katalog.find(
     (a) => a.aktiv && a.name.trim().toLowerCase() === artikelName.toLowerCase()
   );
-  const einzel = artMatch
-    ? Number(artMatch.preis || 0)
-    : Math.max(0, parseFloat(String(p.einzelpreis || '0').replace(',', '.')) || 0);
+  const reqEinzel = Math.max(0, parseFloat(String(p.einzelpreis || '0').replace(',', '.')) || 0);
+  const einzel = isPriv && p.customPrice === true && reqEinzel > 0
+    ? reqEinzel
+    : artMatch
+      ? Number(artMatch.preis || 0)
+      : reqEinzel;
   const gesamt = Math.round(menge * einzel * 100) / 100;
+  const isBezahlt = Boolean(isPriv && p.bezahlt === true);
   const id = 'KB-' + Utilities.getUuid().slice(0, 6).toUpperCase();
   sheet.appendRow([
     id,
@@ -1701,9 +1748,24 @@ function saveKasseBuchung_(p, actor) {
     einzel.toFixed(2).replace('.', ','),
     gesamt.toFixed(2).replace('.', ','),
     safeSheetCell_(gebuchtVon),
-    'Nein',
+    isBezahlt ? 'Ja' : 'Nein',
   ]);
-  return { id: id, gesamt: gesamt };
+  try {
+    appendKassenbuchLog_({
+      aktion: isBezahlt ? 'Buchung (direkt bezahlt)' : 'Buchung',
+      buchungsId: id,
+      mitglied: mitglied,
+      artikel: artikelName,
+      menge: menge,
+      betrag: gesamt,
+      bezahlt: isBezahlt,
+      gebuchtVon: gebuchtVon,
+      notiz: isBezahlt ? 'Direkt bei Buchung bezahlt' : 'Auf Strichliste gebucht',
+    });
+  } catch (logErr) {
+    console.warn('Kassenbuch-Log fehlgeschlagen:', logErr);
+  }
+  return { id: id, gesamt: gesamt, bezahlt: isBezahlt };
 }
 
 function deleteKasseBuchung_(p, actor) {
@@ -1723,11 +1785,107 @@ function deleteKasseBuchung_(p, actor) {
       if (String(values[i][10] || '').trim().toLowerCase() === 'ja') {
         throw new Error('Bereits bezahlte Buchungen können nicht gelöscht werden.');
       }
+      const betragNum = Math.abs(parseFloat(String(values[i][8] || '0').replace(',', '.')) || 0);
+      try {
+        appendKassenbuchLog_({
+          aktion: 'Storno',
+          buchungsId: targetId,
+          mitglied: values[i][4] || '',
+          artikel: values[i][5] || '',
+          menge: Number(values[i][6] || 1),
+          betrag: -betragNum,
+          bezahlt: false,
+          gebuchtVon: (actor && (actor.name || actor.email)) || values[i][9] || '',
+          notiz: 'Offene Buchung storniert',
+        });
+      } catch (logErr) {
+        console.warn('Kassenbuch-Log fehlgeschlagen:', logErr);
+      }
       sheet.deleteRow(i + 1);
       return { deleted: true };
     }
   }
   return { deleted: false };
+}
+
+function setKasseBuchungBezahlt_(p, actor) {
+  const isPriv = actor && (actor.role === 'admin' || actor.role === 'trainer');
+  if (!isPriv) {
+    throw new Error('Nur Trainer und Admins dürfen den Bezahlt-Status ändern.');
+  }
+  const sheet = getOrCreateSheet(SHEET_KASSE_BUCHUNGEN, KASSE_BUCHUNGEN_HEADERS);
+  const targetId = String(p.id || '').trim();
+  if (!targetId) throw new Error('Buchungs-ID fehlt.');
+  const nextBezahlt = Boolean(p.bezahlt);
+  const values = sheet.getDataRange().getDisplayValues();
+  for (let i = 1; i < values.length; i++) {
+    if (String(values[i][0] || '').trim() === targetId) {
+      sheet.getRange(i + 1, 11).setValue(nextBezahlt ? 'Ja' : 'Nein');
+      const betragNum = parseFloat(String(values[i][8] || '0').replace(',', '.')) || 0;
+      try {
+        appendKassenbuchLog_({
+          aktion: nextBezahlt ? 'Bezahlt' : 'Offen gesetzt',
+          buchungsId: targetId,
+          mitglied: values[i][4] || '',
+          artikel: values[i][5] || '',
+          menge: Number(values[i][6] || 1),
+          betrag: betragNum,
+          bezahlt: nextBezahlt,
+          gebuchtVon: (actor && (actor.name || actor.email)) || '',
+          notiz: nextBezahlt ? 'Als bezahlt markiert' : 'Bezahlt-Status zurückgesetzt',
+        });
+      } catch (logErr) {
+        console.warn('Kassenbuch-Log fehlgeschlagen:', logErr);
+      }
+      return { updated: true, bezahlt: nextBezahlt };
+    }
+  }
+  throw new Error('Buchung nicht gefunden: ' + targetId);
+}
+
+function markKasseMemberPaid_(p, actor) {
+  const isPriv = actor && (actor.role === 'admin' || actor.role === 'trainer');
+  if (!isPriv) {
+    throw new Error('Nur Trainer und Admins dürfen offene Posten abrechnen.');
+  }
+  const sheet = getOrCreateSheet(SHEET_KASSE_BUCHUNGEN, KASSE_BUCHUNGEN_HEADERS);
+  const values = sheet.getDataRange().getDisplayValues();
+  const targetM = String(p.mitglied || '').trim().toLowerCase();
+  const targetMonat = String(p.monat || '').trim();
+  if (!targetM) throw new Error('Mitglied fehlt.');
+  let count = 0;
+  let summe = 0;
+  let displayName = String(p.mitglied || '').trim();
+  for (let i = 1; i < values.length; i++) {
+    const m = String(values[i][4] || '').trim().toLowerCase();
+    const mon = String(values[i][2] || '').trim();
+    const bez = String(values[i][10] || '').trim().toLowerCase();
+    if (m === targetM && (!targetMonat || mon === targetMonat) && bez !== 'ja') {
+      sheet.getRange(i + 1, 11).setValue('Ja');
+      displayName = values[i][4] || displayName;
+      summe += parseFloat(String(values[i][8] || '0').replace(',', '.')) || 0;
+      count++;
+    }
+  }
+  summe = Math.round(summe * 100) / 100;
+  if (count > 0) {
+    try {
+      appendKassenbuchLog_({
+        aktion: 'Abrechnung',
+        buchungsId: count + ' Posten',
+        mitglied: displayName,
+        artikel: 'Abrechnung offener Posten',
+        menge: count,
+        betrag: summe,
+        bezahlt: true,
+        gebuchtVon: (actor && (actor.name || actor.email)) || '',
+        notiz: targetMonat ? 'Monat ' + targetMonat : 'Alle offenen Posten beglichen',
+      });
+    } catch (logErr) {
+      console.warn('Kassenbuch-Log fehlgeschlagen:', logErr);
+    }
+  }
+  return { updated: count, summe: summe };
 }
 
 function adminSaveKasseArtikel(a) {
@@ -1755,16 +1913,38 @@ function adminMarkKasseBezahlt(mitglied, monat) {
   const targetM = String(mitglied || '').trim().toLowerCase();
   const targetMonat = String(monat || '').trim();
   let updated = 0;
+  let summe = 0;
+  let displayName = String(mitglied || '').trim();
   for (let i = 1; i < values.length; i++) {
     const m = String(values[i][4] || '').trim().toLowerCase();
     const mon = String(values[i][2] || '').trim();
     const bez = String(values[i][10] || '').trim().toLowerCase();
     if (m === targetM && (!targetMonat || mon === targetMonat) && bez !== 'ja') {
       sheet.getRange(i + 1, 11).setValue('Ja');
+      displayName = values[i][4] || displayName;
+      summe += parseFloat(String(values[i][8] || '0').replace(',', '.')) || 0;
       updated++;
     }
   }
-  return { updated: updated, overview: adminGetOverview() };
+  summe = Math.round(summe * 100) / 100;
+  if (updated > 0) {
+    try {
+      appendKassenbuchLog_({
+        aktion: 'Admin-Abrechnung',
+        buchungsId: updated + ' Posten',
+        mitglied: displayName,
+        artikel: 'Abrechnung offener Posten',
+        menge: updated,
+        betrag: summe,
+        bezahlt: true,
+        gebuchtVon: getActorEmail_(),
+        notiz: targetMonat ? 'Monatsabrechnung ' + targetMonat : 'Komplett-Abrechnung',
+      });
+    } catch (logErr) {
+      console.warn('Kassenbuch-Log fehlgeschlagen:', logErr);
+    }
+  }
+  return { updated: updated, summe: summe, overview: adminGetOverview() };
 }
 
 function adminSaveKasseZahlungInfo(text) {

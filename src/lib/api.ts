@@ -1101,6 +1101,8 @@ export async function saveKasseBuchung(input: {
   menge: number;
   einzelpreis: number;
   gebuchtVon: string;
+  bezahlt?: boolean;
+  customPrice?: boolean;
 }): Promise<AppData> {
   return syncOrQueue('saveKasseBuchung', input, () => {
     const data = loadLocalData();
@@ -1119,7 +1121,7 @@ export async function saveKasseBuchung(input: {
       einzelpreis: input.einzelpreis,
       gesamt,
       gebuchtVon: input.gebuchtVon,
-      bezahlt: false,
+      bezahlt: Boolean(input.bezahlt),
     };
     const next: AppData = {
       ...data,
@@ -1136,6 +1138,37 @@ export async function deleteKasseBuchung(id: string): Promise<AppData> {
     const next: AppData = {
       ...data,
       kasseBuchungen: (data.kasseBuchungen || []).filter((b) => b.id !== id),
+    };
+    saveLocalData(next);
+    return next;
+  });
+}
+
+export async function setKasseBuchungBezahlt(id: string, bezahlt: boolean): Promise<AppData> {
+  return syncOrQueue('setKasseBuchungBezahlt', { id, bezahlt }, () => {
+    const data = loadLocalData();
+    const next: AppData = {
+      ...data,
+      kasseBuchungen: (data.kasseBuchungen || []).map((b) =>
+        b.id === id ? { ...b, bezahlt } : b
+      ),
+    };
+    saveLocalData(next);
+    return next;
+  });
+}
+
+export async function markKasseMemberPaid(mitglied: string, monat?: string): Promise<AppData> {
+  return syncOrQueue('markKasseMemberPaid', { mitglied, monat }, () => {
+    const data = loadLocalData();
+    const targetM = mitglied.trim().toLowerCase();
+    const next: AppData = {
+      ...data,
+      kasseBuchungen: (data.kasseBuchungen || []).map((b) =>
+        b.mitglied.trim().toLowerCase() === targetM && (!monat || b.monat === monat)
+          ? { ...b, bezahlt: true }
+          : b
+      ),
     };
     saveLocalData(next);
     return next;

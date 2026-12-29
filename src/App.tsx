@@ -31,6 +31,7 @@ import {
   getMeldeConfig,
   getOfflineQueueCount,
   getSavedLiveApiUrl,
+  markKasseMemberPaid,
   resetDemoData,
   saveAbwesenheit,
   saveErgebnis,
@@ -39,6 +40,7 @@ import {
   saveMeldungenBatch,
   saveParcours,
   setApiUrl,
+  setKasseBuchungBezahlt,
   setTrainingZusage,
   submitGastMeldung,
   submitKontaktAnfrage,
@@ -776,6 +778,16 @@ export default function App() {
             }}
             onDelete={async (id) => {
               const next = await deleteKasseBuchung(id);
+              setData(next);
+              setOfflineCount(getOfflineQueueCount());
+            }}
+            onToggleBezahlt={async (id, bezahlt) => {
+              const next = await setKasseBuchungBezahlt(id, bezahlt);
+              setData(next);
+              setOfflineCount(getOfflineQueueCount());
+            }}
+            onMarkAllPaid={async (mitglied) => {
+              const next = await markKasseMemberPaid(mitglied);
               setData(next);
               setOfflineCount(getOfflineQueueCount());
             }}
