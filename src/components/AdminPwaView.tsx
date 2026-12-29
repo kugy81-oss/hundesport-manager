@@ -247,6 +247,7 @@ export function AdminPwaView({
     verein: '',
     richter: '',
     abgesagt: false,
+    unterVorbehalt: false,
     kategorie: 'turnier_THS' as
       | 'turnier_THS'
       | 'turnier_RO'
@@ -2490,6 +2491,7 @@ export function AdminPwaView({
                             verein: t.verein || '',
                             richter: t.richter || '',
                             abgesagt: Boolean(t.abgesagt),
+                            unterVorbehalt: Boolean(t.unterVorbehalt),
                             kategorie: t.sportart === 'RO' ? 'turnier_RO' : 'turnier_THS',
                           });
                         }}
@@ -2595,6 +2597,15 @@ export function AdminPwaView({
                             onChange={(e) => setTuEdit((p) => ({ ...p, abgesagt: e.target.checked }))}
                           />
                           Turnier abgesagt
+                        </label>
+                        <label className="inline-flex items-center gap-1.5 text-xs font-semibold text-amber-800">
+                          <input
+                            type="checkbox"
+                            checked={tuEdit.unterVorbehalt}
+                            onChange={(e) => setTuEdit((p) => ({ ...p, unterVorbehalt: e.target.checked }))}
+                            className="h-3.5 w-3.5 rounded border-amber-400 text-amber-700"
+                          />
+                          ⏳ Unter Vorbehalt
                         </label>
                         <div className="flex gap-2">
                           <button

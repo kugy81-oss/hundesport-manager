@@ -407,7 +407,7 @@ function getPublicBootstrapData_() {
       roAktiv: PropertiesService.getScriptProperties().getProperty('MELDE_RO_AKTIV') !== 'false',
     },
   };
-  try { cache.put('public_bootstrap_v1', JSON.stringify(data), 20); } catch (e) {}
+  try { cache.put('public_bootstrap_v1', JSON.stringify(data), 180); } catch (e) {}
   return data;
 }
 
@@ -488,7 +488,7 @@ function getBootstrapDataForUser_(actor) {
   try {
     const serialized = JSON.stringify(result);
     if (serialized.length < 95000) {
-      cache.put(cacheKey, serialized, 45);
+      cache.put(cacheKey, serialized, 180);
     }
   } catch (e) {}
   return result;
@@ -728,6 +728,14 @@ function safeSheetCell_(v) {
 
 function verifyGoogleToken_(idToken) {
   if (!idToken) throw new Error('Kein Google ID-Token übergeben.');
+  const cache = CacheService.getScriptCache();
+  const digest = Utilities.computeDigest(Utilities.DigestAlgorithm.SHA_256, String(idToken));
+  const tokHash = digest.map(function (b) { return ('0' + ((b + 256) % 256).toString(16)).slice(-2); }).join('').slice(0, 32);
+  const cacheKey = 'gtok_' + tokHash;
+  const cached = cache.get(cacheKey);
+  if (cached) {
+    try { return JSON.parse(cached); } catch (e) {}
+  }
   const resp = UrlFetchApp.fetch(
     'https://oauth2.googleapis.com/tokeninfo?id_token=' + encodeURIComponent(idToken),
     { muteHttpExceptions: true }
@@ -742,6 +750,7 @@ function verifyGoogleToken_(idToken) {
   if (info.aud !== expectedAud) {
     throw new Error('Google Token Client-ID stimmt nicht überein.');
   }
+  try { cache.put(cacheKey, JSON.stringify(info), 60); } catch (e) {}
   if (!info.email) throw new Error('Keine E-Mail im Google Token enthalten.');
   const rawEmail = String(info.email).trim().toLowerCase();
   const canonicalEmail =
