@@ -1995,6 +1995,15 @@ function handleAdminApi_(body) {
   const method = String(body.method || '');
   assertApiAdmin_(body.idToken, body.loginToken, Boolean(TRAINER_ALLOWED_ADMIN_METHODS[method]));
   const p = body.payload || {};
+  // Bei schreibenden Admin-/Trainer-Aktionen den Bootstrap-Cache sofort invalidieren
+  const isReadOnly =
+    method === 'getOverview' ||
+    method === 'getPwaOverview' ||
+    method === 'extractTermineFromText' ||
+    method === 'extractTermineFromPdf';
+  if (!isReadOnly && typeof clearBootstrapCache_ === 'function') {
+    try { clearBootstrapCache_(); } catch (e) {}
+  }
   switch (method) {
     case 'getOverview':
       return adminGetOverview();
