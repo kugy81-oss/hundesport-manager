@@ -242,7 +242,14 @@ export async function fetchAppData(): Promise<{ data: AppData; mode: 'api' | 'de
     datum: normalizeDate(r.Datum),
     uhrzeit: r.Uhrzeit || '',
     ende: r.Ende || '',
-    sportart: (r.Sportart === 'RO' ? 'RO' : r.Sportart === 'Alle' ? 'Alle' : 'THS'),
+    sportart:
+      r.Sportart === 'Sonstiges'
+        ? 'Sonstiges'
+        : r.Sportart === 'RO'
+          ? 'RO'
+          : r.Sportart === 'Alle'
+            ? 'Alle'
+            : 'THS',
     trainer: r.Trainer || '',
     ort: r.Ort || 'Vereinsgelände',
     thema: r.Thema || '',
