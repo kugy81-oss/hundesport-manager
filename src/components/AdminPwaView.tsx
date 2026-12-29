@@ -106,6 +106,7 @@ export function AdminPwaView({
   const [kiBusy, setKiBusy] = useState(false);
   const [kiSaving, setKiSaving] = useState(false);
   const [pdfBusy, setPdfBusy] = useState(false);
+  const [importUnterVorbehalt, setImportUnterVorbehalt] = useState(true);
   const [pdfItems, setPdfItems] = useState<
     Array<{
       typ?: string;
@@ -121,9 +122,11 @@ export function AdminPwaView({
       kg?: string;
       disziplinen?: string[];
       ausschreibungUrl?: string;
+      unterVorbehalt?: boolean;
     }>
   >([]);
   const [kiForm, setKiForm] = useState<{
+    typ: 'Training' | 'Turnier';
     datum: string;
     uhrzeit: string;
     ende: string;
@@ -132,6 +135,7 @@ export function AdminPwaView({
     ort: string;
     trainer: string;
     wertigkeit: number;
+    unterVorbehalt: boolean;
   } | null>(null);
   const [meldeConfig, setMeldeConfig] = useState(() => getMeldeConfig());
 
@@ -1520,6 +1524,7 @@ export function AdminPwaView({
                   type="button"
                   onClick={() =>
                     setKiForm({
+                      typ: 'Training',
                       datum: todayIso,
                       uhrzeit: '18:00',
                       ende: '',
@@ -1528,6 +1533,7 @@ export function AdminPwaView({
                       ort: 'Vereinsgelände',
                       trainer: 'Verein',
                       wertigkeit: 0,
+                      unterVorbehalt: false,
                     })
                   }
                   className="inline-flex items-center gap-1.5 rounded-xl bg-slate-900 px-3.5 py-2 text-xs font-bold text-white hover:bg-slate-800"
@@ -1535,6 +1541,61 @@ export function AdminPwaView({
                   <Plus className="h-3.5 w-3.5" />
                   Neuer Termin (manuell)
                 </button>
+                <label className="inline-flex cursor-pointer items-center gap-1.5 rounded-xl border border-amber-300 bg-amber-50 px-3.5 py-2 text-xs font-bold text-amber-900 hover:bg-amber-100">
+                  📊 BLV-CSV hochladen
+                  <input
+                    type="file"
+                    accept=".csv,text/csv"
+                    className="hidden"
+                    onChange={async (e) => {
+                      const file = e.target.files?.[0];
+                      e.target.value = '';
+                      if (!file) return;
+                      try {
+                        const raw = await file.text();
+                        const lines = raw.split(/\r?\n/).map((l) => l.trim()).filter(Boolean);
+                        if (lines.length < 2) {
+                          setError('CSV-Datei enthält keine Datenzeilen.');
+                          return;
+                        }
+                        const sep = lines[0].includes(';') ? ';' : ',';
+                        const headers = lines[0].split(sep).map((h) => h.replace(/^"|"$/g, '').trim().toLowerCase());
+                        const idxOf = (...keys: string[]) =>
+                          headers.findIndex((h) => keys.some((k) => h.includes(k)));
+                        const iDatum = idxOf('datum', 'termin', 'von');
+                        const iBis = idxOf('bis');
+                        const iVerein = idxOf('verein', 'ausrichter', 'ort');
+                        const iTitel = idxOf('turnier', 'veranstaltung', 'titel', 'name', 'bezeichnung');
+                        const iSport = idxOf('sport', 'sparte', 'art');
+                        const iKg = idxOf('kg', 'kreisgruppe');
+                        const iRichter = idxOf('richter', 'leistungsrichter');
+                        const iMelde = idxOf('meldeschluss');
+                        const parsed = lines.slice(1).map((line) => {
+                          const cols = line.split(sep).map((c) => c.replace(/^"|"$/g, '').trim());
+                          const rawSport = (iSport >= 0 ? cols[iSport] : '').toUpperCase();
+                          const sportart = rawSport.includes('RO') || rawSport.includes('RALLY') ? 'RO' : 'THS';
+                          return {
+                            typ: 'Turnier',
+                            datum: iDatum >= 0 ? cols[iDatum] : cols[0] || '',
+                            datumBis: iBis >= 0 ? cols[iBis] : '',
+                            ort: iVerein >= 0 ? cols[iVerein] : cols[1] || '',
+                            titel: iTitel >= 0 ? cols[iTitel] : (iVerein >= 0 ? cols[iVerein] : 'Turnier'),
+                            sportart,
+                            kg: iKg >= 0 ? cols[iKg] : '',
+                            person: iRichter >= 0 ? cols[iRichter] : '',
+                            meldeschluss: iMelde >= 0 ? cols[iMelde] : '',
+                            unterVorbehalt: true,
+                          };
+                        }).filter((x) => x.datum);
+                        setImportUnterVorbehalt(true);
+                        setPdfItems(parsed);
+                        showToast(`📊 ${parsed.length} Termin(e) aus BLV-CSV geladen – bereit zum Abgleich.`);
+                      } catch (err) {
+                        setError(err instanceof Error ? err.message : 'CSV konnte nicht gelesen werden.');
+                      }
+                    }}
+                  />
+                </label>
                 <label className="inline-flex cursor-pointer items-center gap-1.5 rounded-xl border border-teal-300 bg-teal-50 px-3.5 py-2 text-xs font-bold text-teal-800 hover:bg-teal-100">
                   <FileText className="h-3.5 w-3.5" />
                   {pdfBusy ? '⏳ PDF wird ausgelesen…' : '📄 PDF / Bild hochladen'}
@@ -1585,9 +1646,20 @@ export function AdminPwaView({
             {pdfItems.length > 0 && (
               <div className="space-y-2 rounded-xl border border-amber-200 bg-amber-50/50 p-3.5">
                 <div className="flex flex-wrap items-center justify-between gap-2">
-                  <span className="text-xs font-bold text-amber-900">
-                    📄 {pdfItems.length} erkannte(r) Termin(e) aus PDF-Upload
-                  </span>
+                  <div>
+                    <span className="text-xs font-bold text-amber-900">
+                      📄 {pdfItems.length} erkannte(r) Termin(e) – Abgleich &amp; Import
+                    </span>
+                    <label className="mt-1 flex items-center gap-1.5 text-[11px] font-medium text-amber-900">
+                      <input
+                        type="checkbox"
+                        checked={importUnterVorbehalt}
+                        onChange={(e) => setImportUnterVorbehalt(e.target.checked)}
+                        className="h-3.5 w-3.5 rounded border-amber-400 text-amber-700"
+                      />
+                      ⏳ Neue Turniere als „unter Vorbehalt“ markieren (vorhandene werden automatisch abgeglichen)
+                    </label>
+                  </div>
                   <div className="flex gap-2">
                     <button
                       type="button"
@@ -1603,21 +1675,26 @@ export function AdminPwaView({
                         setKiSaving(true);
                         setError(null);
                         try {
+                          const itemsToSend = pdfItems.map((it) => ({
+                            ...it,
+                            unterVorbehalt: it.ausschreibungUrl ? false : importUnterVorbehalt,
+                          }));
                           const res = await callAdminApi<{
                             createdTrainings?: number;
                             createdTurniere?: number;
+                            updatedTurniere?: number;
                             skipped?: number;
                           }>(
                             'importTermine',
-                            { items: pdfItems },
+                            { items: itemsToSend },
                             getGoogleIdToken(),
                             getQrLoginToken()
                           );
                           await onRefreshAppData();
                           setPdfItems([]);
                           showToast(
-                            `✅ Importiert: ${res.createdTurniere || 0} Turnier(e), ${res.createdTrainings || 0} Training(s)` +
-                              (res.skipped ? ` (${res.skipped} übersprungen)` : '')
+                            `✅ Abgeglichen: ${res.createdTurniere || 0} neu, ${res.updatedTurniere || 0} aktualisiert, ${res.createdTrainings || 0} Training(s)` +
+                              (res.skipped ? ` (${res.skipped} unverändert)` : '')
                           );
                         } catch (err) {
                           setError(err instanceof Error ? err.message : 'Import fehlgeschlagen.');
@@ -1627,7 +1704,7 @@ export function AdminPwaView({
                       }}
                       className="rounded-lg bg-emerald-700 px-3 py-1 text-xs font-bold text-white hover:bg-emerald-800 disabled:opacity-50"
                     >
-                      {kiSaving ? 'Importiert…' : '✅ Alle importieren'}
+                      {kiSaving ? 'Importiert…' : '✅ Abgleichen & importieren'}
                     </button>
                   </div>
                 </div>
@@ -1672,6 +1749,7 @@ export function AdminPwaView({
                   try {
                     const res = await callAdminApi<{
                       items?: Array<{
+                        typ?: string;
                         datum?: string;
                         uhrzeit?: string;
                         ende?: string;
@@ -1699,6 +1777,7 @@ export function AdminPwaView({
                         ? rawSport
                         : 'Sonstiges';
                     setKiForm({
+                      typ: String(first?.typ || '').toLowerCase() === 'turnier' ? 'Turnier' : 'Training',
                       datum: first?.datum || todayIso,
                       uhrzeit: first?.uhrzeit || '14:00',
                       ende: first?.ende || '',
@@ -1713,6 +1792,7 @@ export function AdminPwaView({
                       ort: ortCombined,
                       trainer: first?.person || 'Verein',
                       wertigkeit: 0,
+                      unterVorbehalt: false,
                     });
                     showToast('✨ Termin aus Text ausgelesen – bitte kurz prüfen und speichern.');
                   } catch (err) {
@@ -1743,22 +1823,43 @@ export function AdminPwaView({
                   setKiSaving(true);
                   setError(null);
                   try {
-                    await callAdminApi(
-                      'saveTraining',
-                      {
-                        datum: kiForm.datum,
-                        uhrzeit: kiForm.uhrzeit,
-                        ende: kiForm.ende,
-                        sportart: kiForm.sportart,
-                        thema: kiForm.thema,
-                        ort: kiForm.ort,
-                        trainer: kiForm.trainer,
-                        wertigkeit: kiForm.wertigkeit,
-                        status: 'Geplant',
-                      },
-                      getGoogleIdToken(),
-                      getQrLoginToken()
-                    );
+                    if (kiForm.typ === 'Turnier') {
+                      await callAdminApi(
+                        'importTermine',
+                        {
+                          items: [
+                            {
+                              typ: 'Turnier',
+                              datum: kiForm.datum,
+                              sportart: kiForm.sportart === 'RO' ? 'RO' : 'THS',
+                              titel: kiForm.thema,
+                              ort: kiForm.ort,
+                              person: kiForm.trainer,
+                              unterVorbehalt: kiForm.unterVorbehalt,
+                            },
+                          ],
+                        },
+                        getGoogleIdToken(),
+                        getQrLoginToken()
+                      );
+                    } else {
+                      await callAdminApi(
+                        'saveTraining',
+                        {
+                          datum: kiForm.datum,
+                          uhrzeit: kiForm.uhrzeit,
+                          ende: kiForm.ende,
+                          sportart: kiForm.sportart,
+                          thema: kiForm.thema,
+                          ort: kiForm.ort,
+                          trainer: kiForm.trainer,
+                          wertigkeit: kiForm.wertigkeit,
+                          status: 'Geplant',
+                        },
+                        getGoogleIdToken(),
+                        getQrLoginToken()
+                      );
+                    }
                     await onRefreshAppData();
                     setKiForm(null);
                     setKiText('');
@@ -1771,6 +1872,35 @@ export function AdminPwaView({
                 }}
                 className="mt-2 space-y-3 rounded-xl border border-teal-200 bg-teal-50/40 p-4"
               >
+                <div className="flex flex-wrap items-center gap-3">
+                  <div className="inline-flex rounded-xl border border-slate-200 bg-white p-0.5 text-xs font-bold">
+                    <button
+                      type="button"
+                      onClick={() => setKiForm({ ...kiForm, typ: 'Training' })}
+                      className={`rounded-lg px-3 py-1 ${kiForm.typ === 'Training' ? 'bg-teal-700 text-white' : 'text-slate-600'}`}
+                    >
+                      Training / Event
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setKiForm({ ...kiForm, typ: 'Turnier' })}
+                      className={`rounded-lg px-3 py-1 ${kiForm.typ === 'Turnier' ? 'bg-teal-700 text-white' : 'text-slate-600'}`}
+                    >
+                      Turnier
+                    </button>
+                  </div>
+                  {kiForm.typ === 'Turnier' && (
+                    <label className="inline-flex items-center gap-1.5 text-xs font-semibold text-amber-800">
+                      <input
+                        type="checkbox"
+                        checked={kiForm.unterVorbehalt}
+                        onChange={(e) => setKiForm({ ...kiForm, unterVorbehalt: e.target.checked })}
+                        className="h-3.5 w-3.5 rounded border-amber-400 text-amber-700"
+                      />
+                      ⏳ Unter Vorbehalt
+                    </label>
+                  )}
+                </div>
                 <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
                   <div>
                     <label className="mb-1 block text-xs font-semibold text-slate-600">Datum *</label>
@@ -1883,6 +2013,11 @@ export function AdminPwaView({
                       {t.istHeimturnier && (
                         <span className="rounded-full bg-teal-100 px-2 py-0.5 text-[11px] font-semibold text-teal-800">
                           🏠 Heimturnier
+                        </span>
+                      )}
+                      {t.unterVorbehalt && (
+                        <span className="rounded-full bg-amber-100 px-2 py-0.5 text-[11px] font-semibold text-amber-800">
+                          ⏳ Unter Vorbehalt
                         </span>
                       )}
                     </div>

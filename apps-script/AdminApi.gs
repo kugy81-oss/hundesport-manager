@@ -878,13 +878,15 @@ function adminImportTermine(items) {
   trainings.forEach((t) => {
     trKeys[(t.datum + '|' + t.uhrzeit + '|' + t.thema).toLowerCase()] = true;
   });
-  const tuKeys = {};
+  const tuByKey = {};
   turniere.forEach((t) => {
-    tuKeys[(t.sportart + '|' + t.datum + '|' + t.verein).toLowerCase()] = true;
+    const k = (t.sportart + '|' + t.datum + '|' + t.verein).toLowerCase();
+    tuByKey[k] = t;
   });
 
   const newTrainingRows = [];
   let createdTurniere = 0;
+  let updatedTurniere = 0;
   let skipped = 0;
   const errors = [];
 
@@ -896,14 +898,45 @@ function adminImportTermine(items) {
     }
     if (String(it.typ).toLowerCase() === 'turnier') {
       const sportart = normSportart_(it.sportart);
-      const verein = it.ort || it.titel || '';
+      const verein = String(it.ort || it.titel || '').trim();
       const key = (sportart + '|' + datum + '|' + verein).toLowerCase();
-      if (tuKeys[key]) {
-        skipped++;
+      const existing = tuByKey[key];
+      if (existing && existing.sheetName && existing.row) {
+        // Intelligenter Abgleich: fehlende/neuere Felder (z. B. aus Ausschreibung oder neuer BLV-CSV) ergänzen
+        const sheet = getSheetOrThrow_(existing.sheetName);
+        const row = Number(existing.row);
+        let changed = false;
+        const setIfNew = (header, val) => {
+          if (!val) return;
+          const col = ensureColumn_(sheet, header);
+          const cur = String(sheet.getRange(row, col).getDisplayValue() || '').trim();
+          if (cur !== String(val).trim()) {
+            sheet.getRange(row, col).setValue(val);
+            changed = true;
+          }
+        };
+        if (it.titel && !existing.name) setIfNew('Turniername', it.titel);
+        if (it.person) setIfNew('Leistungsrichter', it.person);
+        if (it.meldeschluss) setIfNew('Meldeschluss', normDate_(it.meldeschluss));
+        if (it.ausschreibungUrl) setIfNew('AusschreibungUrl', it.ausschreibungUrl);
+        if (it.disziplinen && it.disziplinen.length) {
+          const diszStr = Array.isArray(it.disziplinen) ? it.disziplinen.join(', ') : String(it.disziplinen);
+          setIfNew('Disziplinen', diszStr);
+        }
+        // Sobald eine Ausschreibung vorliegt oder explizit unterVorbehalt === false, Status auf bestätigt setzen
+        if (it.ausschreibungUrl || it.unterVorbehalt === false) {
+          setIfNew('UnterVorbehalt', 'Nein');
+        } else if (it.unterVorbehalt === true && !existing.ausschreibungUrl) {
+          setIfNew('UnterVorbehalt', 'Ja');
+        }
+        if (changed) {
+          updatedTurniere++;
+        } else {
+          skipped++;
+        }
         return;
       }
-      tuKeys[key] = true;
-      appendTurnier_({
+      const created = appendTurnier_({
         sportart: sportart,
         datum: datum,
         datumBis: it.datumBis || datum,
@@ -915,6 +948,15 @@ function adminImportTermine(items) {
         disziplinen: Array.isArray(it.disziplinen) ? it.disziplinen : it.disziplinen ? String(it.disziplinen).split(',').map((s) => s.trim()).filter(Boolean) : undefined,
         ausschreibungUrl: it.ausschreibungUrl || undefined,
       });
+      if (it.unterVorbehalt === true) {
+        try {
+          const sheetName = sportart === 'RO' ? SHEETS.TURNIERE_RO : SHEETS.TURNIERE_THS;
+          const sheet = getSheetOrThrow_(sheetName);
+          const col = ensureColumn_(sheet, 'UnterVorbehalt');
+          sheet.getRange(sheet.getLastRow(), col).setValue('Ja');
+        } catch (e) {}
+      }
+      tuByKey[key] = created || { sportart: sportart, datum: datum, verein: verein };
       createdTurniere++;
     } else {
       const thema = it.titel || 'Training';
@@ -946,6 +988,7 @@ function adminImportTermine(items) {
   return {
     createdTrainings: newTrainingRows.length,
     createdTurniere: createdTurniere,
+    updatedTurniere: updatedTurniere,
     skipped: skipped,
     errors: errors,
     overview: adminGetOverview(),
@@ -2112,6 +2155,64 @@ function handleAdminApi_(body) {
       return adminExtractTermineFromPdf(p.base64Data, p.mimeType, p.fileName);
     case 'importTermine':
       return adminImportTermine(p.items || []);
+    case 'convertTerminType': {
+      assertAdmin_();
+      const fromType = String(p.fromType || '').toLowerCase();
+      if (fromType === 'training') {
+        // Training -> Turnier
+        const sportart = p.sportart === 'RO' ? 'RO' : 'THS';
+        appendTurnier_({
+          sportart: sportart,
+          datum: normDate_(p.datum),
+          datumBis: normDate_(p.datumBis || p.datum),
+          verein: p.ort || p.thema || 'HSV Lichtenfels',
+          name: p.thema || 'Turnier',
+          richter: p.trainer || '',
+        });
+        if (p.unterVorbehalt) {
+          try {
+            const sh = getSheetOrThrow_(sportart === 'RO' ? SHEETS.TURNIERE_RO : SHEETS.TURNIERE_THS);
+            sh.getRange(sh.getLastRow(), ensureColumn_(sh, 'UnterVorbehalt')).setValue('Ja');
+          } catch (e) {}
+        }
+        // Altes Training löschen
+        const trSheet = getTrainingsSheet_();
+        const last = trSheet.getLastRow();
+        if (last > 1) {
+          const ids = trSheet.getRange(2, 1, last - 1, 1).getDisplayValues();
+          for (let i = ids.length - 1; i >= 0; i--) {
+            if (String(ids[i][0]).trim() === String(p.id || '').trim()) {
+              trSheet.deleteRow(i + 2);
+              break;
+            }
+          }
+        }
+        return adminGetOverview();
+      } else if (fromType === 'turnier') {
+        // Turnier -> Training
+        adminSaveTraining({
+          datum: normDate_(p.datum),
+          uhrzeit: p.uhrzeit || '09:00',
+          sportart: p.sportart || 'Alle',
+          thema: p.thema || p.name || 'Training',
+          ort: p.ort || p.verein || 'Vereinsgelände',
+          trainer: p.trainer || p.richter || 'Verein',
+          wertigkeit: 0,
+          status: 'Geplant',
+        });
+        // Altes Turnier löschen
+        const sheetName = p.sportart === 'RO' ? SHEETS.TURNIERE_RO : SHEETS.TURNIERE_THS;
+        const sh = getSheetOrThrow_(sheetName);
+        const rows = readSheetObjects(sheetName);
+        const match = rows.find(
+          (r) => normDate_(r['Datum von'] || r.Datum) === normDate_(p.datum) &&
+                 String(r['Verein-NR'] || r.Verein || '').trim() === String(p.verein || p.ort || '').trim()
+        );
+        if (match && match._row) sh.deleteRow(Number(match._row));
+        return adminGetOverview();
+      }
+      throw new Error('Ungültiger fromType: ' + fromType);
+    }
     case 'saveTraining':
       return adminSaveTraining(p);
     case 'setMeldeConfig': {
