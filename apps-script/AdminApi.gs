@@ -178,6 +178,7 @@ function readTurniere_() {
         name: r['Name der Prüfung/Turnier'] || '',
         richter: r.Richter || '',
         abgesagt: String(r.abgesagt || '').toLowerCase() === 'ja',
+        unterVorbehalt: String(r.UnterVorbehalt || r.unterVorbehalt || '').trim().toLowerCase() === 'ja',
         ausschreibungUrl: r.Ausschreibung_URL || '',
         meldeschluss: normDate_(r.Meldeschluss),
         disziplinen: r.Disziplinen
@@ -2142,6 +2143,10 @@ function handleAdminApi_(body) {
       setIfCol('Name', p.name);
       setIfCol('Datum', p.datum);
       setIfCol('Datum bis:', p.datumBis);
+      if (p.unterVorbehalt !== undefined) {
+        const uvCol = ensureColumn_(sheet, 'UnterVorbehalt');
+        sheet.getRange(rowNum, uvCol).setValue(p.unterVorbehalt ? 'Ja' : 'Nein');
+      }
       setIfCol('Meldeschluss', p.meldeschluss);
       setIfCol('Verein-NR', p.verein);
       setIfCol('Richter', p.richter);
