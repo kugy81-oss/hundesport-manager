@@ -820,8 +820,13 @@ export async function saveAbwesenheit(
 export async function assignTrainingskarte(input: {
   memberName: string;
   cardType: '5er-Karte' | '10er-Karte';
+  initialUnits?: number;
 }): Promise<AppData> {
-  const initialUnits = input.cardType === '5er-Karte' ? 5 : 10;
+  const maxUnits = input.cardType === '5er-Karte' ? 5 : 10;
+  const initialUnits =
+    input.initialUnits !== undefined && !Number.isNaN(input.initialUnits) && input.initialUnits >= 0
+      ? input.initialUnits
+      : maxUnits;
   return syncOrQueue('assignTrainingskarte', { ...input, initialUnits }, () => {
     const data = loadLocalData();
     const now = new Date().toLocaleDateString('de-DE');

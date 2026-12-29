@@ -40,7 +40,11 @@ interface AdminPwaViewProps {
   currentUserEmail?: string;
   onBackToApp: () => void;
   onRefreshAppData: () => Promise<void>;
-  onAssignCard: (input: { memberName: string; cardType: '5er-Karte' | '10er-Karte' }) => Promise<void>;
+  onAssignCard: (input: {
+    memberName: string;
+    cardType: '5er-Karte' | '10er-Karte';
+    initialUnits?: number;
+  }) => Promise<void>;
   onDeductCard: (input: {
     cardId: string;
     memberName: string;
@@ -1739,6 +1743,13 @@ export function AdminPwaView({
             karten={data.trainingskarten || []}
             katalog={data.kursKatalog || []}
             log={data.kartenLog || []}
+            memberNames={Array.from(
+              new Set(
+                benutzer
+                  .filter((u) => !u.gesperrt && !u.abgelaufen && u.name.trim())
+                  .map((u) => u.name.trim())
+              )
+            ).sort((a, b) => a.localeCompare(b, 'de'))}
             isAdmin={true}
             currentUserName="Admin"
             onAssignCard={onAssignCard}

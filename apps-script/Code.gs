@@ -1566,32 +1566,47 @@ function syncVereineFromData() {
   }
 
   const collected = {};
-  const addClub = function (rawName, quelle, ortHint) {
+  const addClub = function (rawName, quelle, ortHint, kgHint) {
     const name = String(rawName || '').trim();
     if (!name || name.length < 2) return;
     const key = name.toLowerCase();
     if (!collected[key]) {
-      collected[key] = { name: name, quellen: {}, ort: String(ortHint || '').trim() };
+      collected[key] = {
+        name: name,
+        quellen: {},
+        ort: String(ortHint || '').trim(),
+        kg: String(kgHint || '').trim(),
+      };
     }
     collected[key].quellen[quelle] = true;
     if (!collected[key].ort && ortHint) collected[key].ort = String(ortHint).trim();
+    if (!collected[key].kg && kgHint) collected[key].kg = String(kgHint).trim();
   };
 
   try {
     readSheetObjects(SHEETS.TURNIERE_THS).forEach((r) => {
-      addClub(r.Verein || r.Veranstalter || r.Ausrichter, 'THS', r.Ort || r.Verein || '');
+      const v = r['Verein-NR'] || r.Verein || r.Veranstalter || r.Ausrichter;
+      addClub(v, 'THS', r.Ort || v || '', r.KG ? 'BLV KG ' + String(r.KG).trim() : '');
     });
   } catch (e) {}
 
   try {
     readSheetObjects(SHEETS.TURNIERE_RO).forEach((r) => {
-      addClub(r.Verein || r.Veranstalter || r.Ausrichter, 'RO', r.Ort || r.Verein || '');
+      const v = r['Verein-NR'] || r.Verein || r.Veranstalter || r.Ausrichter;
+      addClub(v, 'RO', r.Ort || v || '', r.KG ? 'BLV KG ' + String(r.KG).trim() : '');
+    });
+  } catch (e) {}
+
+  try {
+    readSheetObjects(SHEETS.DATENBANK).forEach((r) => {
+      const v = r['Verein-NR'] || r.Verein || r.Ausrichter;
+      if (v) addClub(v, 'Datenbank', v, '');
     });
   } catch (e) {}
 
   try {
     readSheetObjects('Gast_Meldungen').forEach((r) => {
-      addClub(r.club_name || r.Verein, 'Gast', '');
+      addClub(r.club_name || r.Verein, 'Gast', '', '');
     });
   } catch (e) {}
 
@@ -1601,6 +1616,7 @@ function syncVereineFromData() {
       name: 'HSV Lichtenfels e.V.',
       quellen: { Heimverein: true },
       ort: 'Hangleite, 96215 Schönsreuth / Lichtenfels',
+      kg: 'BLV KG 4',
     };
   }
 
@@ -1612,7 +1628,7 @@ function syncVereineFromData() {
       const c = collected[key];
       const isHome = key.indexOf('lichtenfels') !== -1;
       const homepage = isHome ? 'https://hsv-lichtenfels.de' : '';
-      const verband = isHome ? 'BLV KG 4' : '';
+      const verband = isHome ? 'BLV KG 4' : c.kg || '';
       const ort = isHome ? 'Hangleite, 96215 Schönsreuth / Lichtenfels' : c.ort;
       const mapsLink = ort
         ? 'https://www.google.com/maps/search/?api=1&query=' + encodeURIComponent(ort)

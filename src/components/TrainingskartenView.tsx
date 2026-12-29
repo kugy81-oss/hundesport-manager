@@ -1,15 +1,19 @@
 import { useMemo, useState } from 'react';
 import { AlertTriangle, CreditCard, History, MinusCircle, Plus, Ticket } from 'lucide-react';
-import { HUNDEFUEHRER_VORSCHLAEGE } from '../data/mockData';
 import type { KartenLogEntry, KursKatalogItem, Trainingskarte } from '../types';
 
 interface TrainingskartenViewProps {
   karten: Trainingskarte[];
   katalog: KursKatalogItem[];
   log: KartenLogEntry[];
+  memberNames?: string[];
   currentUserName: string;
   isAdmin: boolean;
-  onAssignCard: (input: { memberName: string; cardType: '5er-Karte' | '10er-Karte' }) => Promise<void>;
+  onAssignCard: (input: {
+    memberName: string;
+    cardType: '5er-Karte' | '10er-Karte';
+    initialUnits?: number;
+  }) => Promise<void>;
   onDeductCard: (input: {
     cardId: string;
     memberName: string;
@@ -22,6 +26,7 @@ export function TrainingskartenView({
   karten,
   katalog,
   log,
+  memberNames = [],
   currentUserName,
   isAdmin,
   onAssignCard,
@@ -30,6 +35,7 @@ export function TrainingskartenView({
   const [showAssign, setShowAssign] = useState(false);
   const [newMember, setNewMember] = useState('');
   const [newType, setNewType] = useState<'5er-Karte' | '10er-Karte'>('10er-Karte');
+  const [newInitialUnits, setNewInitialUnits] = useState('');
   const [selectedCourseId, setSelectedCourseId] = useState(katalog[0]?.courseId || 'K-1');
   const [busy, setBusy] = useState(false);
 
@@ -63,8 +69,19 @@ export function TrainingskartenView({
     if (!newMember.trim()) return;
     setBusy(true);
     try {
-      await onAssignCard({ memberName: newMember.trim(), cardType: newType });
+      const parsedUnits = newInitialUnits.trim()
+        ? Number(newInitialUnits.replace(',', '.'))
+        : undefined;
+      await onAssignCard({
+        memberName: newMember.trim(),
+        cardType: newType,
+        initialUnits:
+          parsedUnits !== undefined && !Number.isNaN(parsedUnits) && parsedUnits >= 0
+            ? parsedUnits
+            : undefined,
+      });
       setNewMember('');
+      setNewInitialUnits('');
       setShowAssign(false);
     } finally {
       setBusy(false);
@@ -124,20 +141,19 @@ export function TrainingskartenView({
           <div className="grid grid-cols-2 gap-2.5">
             <label className="block text-xs font-medium text-slate-600">
               Mitglied
-              <input
-                type="text"
+              <select
                 required
-                list="tk-members"
-                placeholder="Name..."
                 value={newMember}
                 onChange={(e) => setNewMember(e.target.value)}
                 className="mt-1 w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text-sm text-slate-900"
-              />
-              <datalist id="tk-members">
-                {HUNDEFUEHRER_VORSCHLAEGE.map((n) => (
-                  <option key={n} value={n} />
+              >
+                <option value="">Mitglied wählen…</option>
+                {memberNames.map((n) => (
+                  <option key={n} value={n}>
+                    {n}
+                  </option>
                 ))}
-              </datalist>
+              </select>
             </label>
             <label className="block text-xs font-medium text-slate-600">
               Kartentyp
@@ -151,6 +167,17 @@ export function TrainingskartenView({
               </select>
             </label>
           </div>
+          <label className="block text-xs font-medium text-slate-600">
+            Start-Restguthaben (optional – für bereits angebrochene Karten, z. B. 3,5)
+            <input
+              type="text"
+              inputMode="decimal"
+              placeholder={newType === '5er-Karte' ? 'Standard: 5' : 'Standard: 10'}
+              value={newInitialUnits}
+              onChange={(e) => setNewInitialUnits(e.target.value)}
+              className="mt-1 w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text-sm text-slate-900"
+            />
+          </label>
           {hasActiveCardWarning && (
             <div className="flex items-center gap-1.5 rounded-xl bg-amber-50 px-3 py-2 text-xs font-medium text-amber-800 ring-1 ring-amber-200">
               <AlertTriangle className="h-4 w-4 shrink-0 text-amber-600" />

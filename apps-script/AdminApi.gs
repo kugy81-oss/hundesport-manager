@@ -58,6 +58,7 @@ function isoToDate_(iso) {
 
 function normSportart_(v) {
   const s = String(v || '').trim().toLowerCase();
+  if (s === 'sonstiges' || s.indexOf('allgemein') !== -1 || s.indexOf('wanderung') !== -1 || s.indexOf('event') !== -1) return 'Sonstiges';
   if (s === 'ro' || s.indexOf('rally') !== -1) return 'RO';
   if (s === 'alle' || s.indexOf('gemischt') !== -1) return 'Alle';
   return 'THS';

@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'react';
 import { CheckCircle2, Coffee, Plus, Trash2, UtensilsCrossed, Wallet } from 'lucide-react';
-import { DEMO_DATA, HUNDEFUEHRER_VORSCHLAEGE } from '../data/mockData';
+import { DEMO_DATA } from '../data/mockData';
 import type { KasseArtikel, KasseBuchung } from '../types';
 
 interface KasseViewProps {
@@ -43,11 +43,36 @@ export function KasseView({
   const monatLabel = now.toLocaleDateString('de-DE', { month: 'long', year: 'numeric' });
 
   const allMembers = useMemo(() => {
-    const set = new Set<string>([currentUserName, ...HUNDEFUEHRER_VORSCHLAEGE, ...memberNames]);
+    const set = new Set<string>([currentUserName, ...memberNames]);
     return Array.from(set)
       .filter(Boolean)
       .sort((a, b) => a.localeCompare(b, 'de'));
   }, [currentUserName, memberNames]);
+
+  const [customArtikel, setCustomArtikel] = useState('Essen');
+  const [customPreis, setCustomPreis] = useState('');
+  const [customBusy, setCustomBusy] = useState(false);
+
+  async function handleCustomBook(e: React.FormEvent) {
+    e.preventDefault();
+    const preisNum = Number(customPreis.replace(',', '.'));
+    if (!customArtikel.trim() || Number.isNaN(preisNum) || preisNum <= 0) return;
+    setCustomBusy(true);
+    try {
+      await onBook({
+        mitglied: targetMember,
+        artikel: customArtikel.trim(),
+        menge: 1,
+        einzelpreis: Math.round(preisNum * 100) / 100,
+        gebuchtVon: currentUserName,
+      });
+      setFlashMsg(`+1 ${customArtikel.trim()} (${fmtEuro(preisNum)}) für ${targetMember} gebucht`);
+      setCustomPreis('');
+      setTimeout(() => setFlashMsg(null), 2600);
+    } finally {
+      setCustomBusy(false);
+    }
+  }
 
   const targetMember = canBookForOthers ? selectedMember : currentUserName;
 
@@ -224,6 +249,60 @@ export function KasseView({
             </div>
           </div>
         )}
+
+        {/* Flexibles Essen / Sonderbetrag */}
+        <form
+          onSubmit={handleCustomBook}
+          className="mt-3.5 rounded-2xl bg-amber-50/70 p-3 ring-1 ring-amber-200/80"
+        >
+          <div className="mb-2 flex items-center justify-between gap-2">
+            <span className="text-[11px] font-bold uppercase tracking-wide text-amber-800">
+              🍽️ Flexibles Essen / Sonderbetrag
+            </span>
+            <div className="flex gap-1">
+              {[4, 5, 6, 8].map((p) => (
+                <button
+                  key={p}
+                  type="button"
+                  onClick={() => setCustomPreis(String(p))}
+                  className={`rounded-lg px-2 py-0.5 text-[11px] font-bold ring-1 transition ${
+                    Number(customPreis.replace(',', '.')) === p
+                      ? 'bg-amber-600 text-white ring-amber-600'
+                      : 'bg-white text-amber-800 ring-amber-200 hover:bg-amber-100'
+                  }`}
+                >
+                  {p} €
+                </button>
+              ))}
+            </div>
+          </div>
+          <div className="flex gap-2">
+            <input
+              type="text"
+              required
+              placeholder="z. B. Essen / Gulasch"
+              value={customArtikel}
+              onChange={(e) => setCustomArtikel(e.target.value)}
+              className="min-w-0 flex-1 rounded-xl border border-amber-200 bg-white px-3 py-1.5 text-xs text-slate-900"
+            />
+            <input
+              type="text"
+              inputMode="decimal"
+              required
+              placeholder="€"
+              value={customPreis}
+              onChange={(e) => setCustomPreis(e.target.value)}
+              className="w-20 rounded-xl border border-amber-200 bg-white px-2.5 py-1.5 text-xs font-bold text-slate-900"
+            />
+            <button
+              type="submit"
+              disabled={customBusy}
+              className="shrink-0 rounded-xl bg-amber-600 px-3.5 py-1.5 text-xs font-bold text-white hover:bg-amber-700 disabled:opacity-50"
+            >
+              {customBusy ? '…' : 'Buchen'}
+            </button>
+          </div>
+        </form>
       </section>
 
       {/* Letzte Buchungen */}
