@@ -348,8 +348,14 @@ function adminUpdateBenutzer(u) {
     assertSuperAdmin_();
   }
   const gueltigBis = normDate_(u.gueltigBis || '');
-  const eventRef = String(u.eventRef || '').trim();
+  let eventRef = String(u.eventRef || '').trim();
   const gesperrt = u.gesperrt ? 'Ja' : 'Nein';
+  if (gesperrt === 'Nein') {
+    const existingRef = String(sheet.getRange(row, 13).getDisplayValue() || '').trim();
+    if (/wartet auf admin/i.test(eventRef) || (!eventRef && /wartet auf admin/i.test(existingRef))) {
+      eventRef = '';
+    }
+  }
 
   if (email) sheet.getRange(row, 1).setValue(email);
   sheet.getRange(row, 2, 1, 4).setValues([[name, role, hunde, firstHund]]);

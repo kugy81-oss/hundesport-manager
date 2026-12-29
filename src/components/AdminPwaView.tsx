@@ -72,6 +72,9 @@ export function AdminPwaView({
   const [loading, setLoading] = useState(true);
   const [toast, setToast] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [savingUser, setSavingUser] = useState(false);
+  const [busyUserRow, setBusyUserRow] = useState<number | null>(null);
+  const [busyAction, setBusyAction] = useState<string | null>(null);
 
   // Benutzer Filter & Edit/Create State
   const [userFilter, setUserFilter] = useState<'all' | 'member' | 'temp' | 'blocked'>('all');
@@ -294,10 +297,14 @@ export function AdminPwaView({
 
   const handleSaveUser = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!uName.trim()) return;
+    if (!uName.trim() || savingUser) return;
     setError(null);
+    setSavingUser(true);
+    setBusyAction(editingUser ? 'Speichere Änderungen…' : 'Lege Benutzer an…');
     try {
       const method = editingUser ? 'updateBenutzer' : 'saveBenutzer';
+      const cleanEventRef =
+        !uGesperrt && /wartet auf admin/i.test(uEventRef) ? '' : uEventRef.trim();
       const res = await callAdminApi<{ overview?: { benutzer?: AdminUserRecord[] } }>(
         method,
         {
@@ -307,7 +314,7 @@ export function AdminPwaView({
           role: uRole,
           hunde: uHunde.trim() || 'Mein Hund',
           gueltigBis: uGueltigBis.trim(),
-          eventRef: uEventRef.trim(),
+          eventRef: cleanEventRef,
           gesperrt: uGesperrt,
           titel: uTitel.join(', '),
         },
@@ -315,16 +322,23 @@ export function AdminPwaView({
         getQrLoginToken()
       );
       if (res.overview?.benutzer) setBenutzer(res.overview.benutzer);
-      showToast(editingUser ? 'Benutzer aktualisiert.' : 'Neuer Benutzer angelegt.');
+      showToast(editingUser ? `✅ „${uName.trim()}“ gespeichert.` : `✅ „${uName.trim()}“ angelegt.`);
       resetUserForm();
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Fehler beim Speichern.');
+    } finally {
+      setSavingUser(false);
+      setBusyAction(null);
     }
   };
 
   const handleToggleLock = async (u: AdminUserRecord) => {
     const nextLocked = !u.gesperrt;
+    setBusyUserRow(u.row);
+    setBusyAction(nextLocked ? `Sperre ${u.name}…` : `Gebe ${u.name} frei…`);
     try {
+      const cleanEventRef =
+        !nextLocked && /wartet auf admin/i.test(u.eventRef || '') ? '' : u.eventRef || '';
       const res = await callAdminApi<{ overview?: { benutzer?: AdminUserRecord[] } }>(
         'updateBenutzer',
         {
@@ -334,21 +348,26 @@ export function AdminPwaView({
           role: u.role,
           hunde: u.hunde,
           gueltigBis: u.gueltigBis || '',
-          eventRef: u.eventRef || '',
+          eventRef: cleanEventRef,
           gesperrt: nextLocked,
         },
         getGoogleIdToken(),
         getQrLoginToken()
       );
       if (res.overview?.benutzer) setBenutzer(res.overview.benutzer);
-      showToast(nextLocked ? `${u.name} wurde gesperrt.` : `${u.name} wurde entsperrt.`);
+      showToast(nextLocked ? `🔒 ${u.name} wurde gesperrt.` : `✅ ${u.name} wurde freigegeben.`);
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Status konnte nicht geändert werden.');
+    } finally {
+      setBusyUserRow(null);
+      setBusyAction(null);
     }
   };
 
   const handleDeleteUser = async (u: AdminUserRecord) => {
     if (!window.confirm(`Benutzer „${u.name}“ wirklich löschen?`)) return;
+    setBusyUserRow(u.row);
+    setBusyAction(`Lösche ${u.name}…`);
     try {
       const res = await callAdminApi<{ overview?: { benutzer?: AdminUserRecord[] } }>(
         'deleteBenutzer',
@@ -357,9 +376,12 @@ export function AdminPwaView({
         getQrLoginToken()
       );
       if (res.overview?.benutzer) setBenutzer(res.overview.benutzer);
-      showToast(`${u.name} gelöscht.`);
+      showToast(`🗑️ ${u.name} gelöscht.`);
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Fehler beim Löschen.');
+    } finally {
+      setBusyUserRow(null);
+      setBusyAction(null);
     }
   };
 
@@ -506,14 +528,28 @@ export function AdminPwaView({
       </header>
 
       <main className="mx-auto max-w-6xl space-y-5 px-4 py-5">
-        {toast && (
-          <div className="rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-2.5 text-sm font-medium text-emerald-800">
-            {toast}
-          </div>
-        )}
-        {error && (
-          <div className="rounded-xl border border-rose-200 bg-rose-50 px-4 py-2.5 text-sm font-medium text-rose-800">
-            {error}
+        {(busyAction || toast || error) && (
+          <div className="fixed bottom-5 right-5 z-50 flex max-w-sm flex-col gap-2">
+            {busyAction && (
+              <div className="flex items-center gap-2 rounded-2xl border border-slate-300 bg-slate-900 px-4 py-2.5 text-xs font-bold text-white shadow-xl">
+                <RefreshCw className="h-3.5 w-3.5 animate-spin" />
+                {busyAction}
+              </div>
+            )}
+            {toast && (
+              <div className="flex items-center gap-2 rounded-2xl border border-emerald-300 bg-emerald-600 px-4 py-2.5 text-xs font-bold text-white shadow-xl">
+                <Check className="h-4 w-4 shrink-0" />
+                {toast}
+              </div>
+            )}
+            {error && (
+              <div className="flex items-start gap-2 rounded-2xl border border-rose-300 bg-rose-600 px-4 py-2.5 text-xs font-bold text-white shadow-xl">
+                <span className="flex-1">{error}</span>
+                <button type="button" onClick={() => setError(null)} className="opacity-80 hover:opacity-100">
+                  <X className="h-3.5 w-3.5" />
+                </button>
+              </div>
+            )}
           </div>
         )}
 
@@ -684,8 +720,11 @@ export function AdminPwaView({
                         </div>
                         <button
                           type="button"
+                          disabled={busyUserRow === u.row}
                           onClick={async () => {
                             setError(null);
+                            setBusyUserRow(u.row);
+                            setBusyAction(`Gebe ${u.name || u.email} frei…`);
                             try {
                               await callAdminApi(
                                 'updateBenutzer',
@@ -696,22 +735,32 @@ export function AdminPwaView({
                                   role: u.role,
                                   hunde: u.hunde,
                                   gueltigBis: u.gueltigBis || '',
-                                  eventRef: u.eventRef || '',
+                                  eventRef: /wartet auf admin/i.test(u.eventRef || '') ? '' : u.eventRef || '',
                                   gesperrt: false,
-                                  titel: u.titel || [],
+                                  titel: (u.titel || []).join(', '),
                                 },
                                 getGoogleIdToken(),
                                 getQrLoginToken()
                               );
                               await loadAdminOverview();
-                              showToast(`${u.name || u.email} wurde freigegeben.`);
+                              showToast(`✅ ${u.name || u.email} wurde freigegeben.`);
                             } catch (err) {
                               setError(err instanceof Error ? err.message : 'Freigabe fehlgeschlagen.');
+                            } finally {
+                              setBusyUserRow(null);
+                              setBusyAction(null);
                             }
                           }}
-                          className="rounded-lg bg-emerald-600 px-3 py-1.5 text-xs font-bold text-white hover:bg-emerald-700"
+                          className="inline-flex items-center gap-1.5 rounded-lg bg-emerald-600 px-3 py-1.5 text-xs font-bold text-white hover:bg-emerald-700 disabled:opacity-60"
                         >
-                          ✓ Freigeben
+                          {busyUserRow === u.row ? (
+                            <>
+                              <RefreshCw className="h-3.5 w-3.5 animate-spin" />
+                              Gebe frei…
+                            </>
+                          ) : (
+                            '✓ Freigeben'
+                          )}
                         </button>
                       </div>
                     ))}
@@ -921,10 +970,19 @@ export function AdminPwaView({
                     </button>
                     <button
                       type="submit"
-                      className="inline-flex items-center gap-1.5 rounded-xl bg-teal-700 px-4 py-2 text-xs font-semibold text-white hover:bg-teal-800"
+                      disabled={savingUser}
+                      className="inline-flex items-center gap-1.5 rounded-xl bg-teal-700 px-4 py-2 text-xs font-semibold text-white hover:bg-teal-800 disabled:opacity-60"
                     >
-                      <Check className="h-3.5 w-3.5" />
-                      {editingUser ? 'Änderungen speichern' : 'Benutzer anlegen'}
+                      {savingUser ? (
+                        <RefreshCw className="h-3.5 w-3.5 animate-spin" />
+                      ) : (
+                        <Check className="h-3.5 w-3.5" />
+                      )}
+                      {savingUser
+                        ? 'Speichere…'
+                        : editingUser
+                          ? 'Änderungen speichern'
+                          : 'Benutzer anlegen'}
                     </button>
                   </div>
                 </div>
