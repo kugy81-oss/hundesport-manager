@@ -315,6 +315,10 @@ function getPublicBootstrapData_() {
     kasseArtikel: [],
     kasseBuchungen: [],
     kasseZahlungInfo: '',
+    meldeConfig: {
+      thsAktiv: PropertiesService.getScriptProperties().getProperty('MELDE_THS_AKTIV') !== 'false',
+      roAktiv: PropertiesService.getScriptProperties().getProperty('MELDE_RO_AKTIV') !== 'false',
+    },
   };
   try { cache.put('public_bootstrap_v1', JSON.stringify(data), 20); } catch (e) {}
   return data;

@@ -175,9 +175,21 @@ export function AdminPwaView({
     const next = { ...meldeConfig, [key]: !meldeConfig[key] };
     setMeldeConfig(next);
     saveMeldeConfig(next);
-    showToast(
-      `${key === 'thsAktiv' ? 'THS' : 'RO'}-Turnieranmeldung ${next[key] ? 'aktiviert' : 'deaktiviert'}.`
-    );
+    if (mode === 'api') {
+      void callAdminApi('setMeldeConfig', next, getGoogleIdToken(), getQrLoginToken())
+        .then(() => {
+          showToast(
+            `${key === 'thsAktiv' ? 'THS' : 'RO'}-Turnieranmeldung live ${next[key] ? 'aktiviert' : 'deaktiviert'}.`
+          );
+        })
+        .catch((err) => {
+          setError(err instanceof Error ? err.message : 'Schalter konnte nicht gespeichert werden.');
+        });
+    } else {
+      showToast(
+        `${key === 'thsAktiv' ? 'THS' : 'RO'}-Turnieranmeldung ${next[key] ? 'aktiviert' : 'deaktiviert'}.`
+      );
+    }
   };
 
   // Termine bearbeiten (Turnier & Training)

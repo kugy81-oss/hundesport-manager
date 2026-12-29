@@ -2083,6 +2083,17 @@ function handleAdminApi_(body) {
       return adminRunTerminReminders(p.testEmail);
     case 'toggleTerminReminderTrigger':
       return adminToggleTerminReminderTrigger(Boolean(p.enable));
+    case 'setMeldeConfig': {
+      assertAdmin_();
+      const props = PropertiesService.getScriptProperties();
+      props.setProperty('MELDE_THS_AKTIV', p.thsAktiv === false ? 'false' : 'true');
+      props.setProperty('MELDE_RO_AKTIV', p.roAktiv === false ? 'false' : 'true');
+      try { CacheService.getScriptCache().remove('public_bootstrap_v1'); } catch (e) {}
+      return {
+        thsAktiv: props.getProperty('MELDE_THS_AKTIV') !== 'false',
+        roAktiv: props.getProperty('MELDE_RO_AKTIV') !== 'false',
+      };
+    }
     default:
       throw new Error('Unbekannte Admin-API-Methode: ' + method);
   }
