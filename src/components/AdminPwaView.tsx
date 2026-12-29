@@ -1818,8 +1818,14 @@ export function AdminPwaView({
                     >
                       <div>
                         <span className="font-bold text-slate-900">{it.titel || it.ort || 'Termin'}</span>
+                        {it.ort && (
+                          <span className="ml-2 rounded-md bg-teal-50 px-1.5 py-0.5 font-semibold text-teal-800">
+                            Verein: {it.ort}
+                          </span>
+                        )}
                         <span className="ml-2 text-slate-500">
-                          {it.typ || 'Turnier'} · {it.datum} {it.uhrzeit || ''} · {it.sportart || 'THS'} · {it.ort || ''}
+                          {it.typ || 'Turnier'} · {it.datum} {it.uhrzeit || ''} · {it.sportart || 'THS'}
+                          {it.kg ? ` · KG ${it.kg}` : ''}
                         </span>
                       </div>
                       <button
