@@ -46,7 +46,12 @@ function doGet(e) {
       } catch (e) {
         gmailAuthorized = false;
       }
-      return jsonResponse({ ok: true, timestamp: new Date().toISOString(), gmailAuthorized: gmailAuthorized });
+      return jsonResponse({
+        ok: true,
+        timestamp: new Date().toISOString(),
+        gmailAuthorized: gmailAuthorized,
+        infoAliasActive: Boolean(getInfoSenderAlias_()),
+      });
     }
     return jsonResponse({ ok: false, error: 'Unbekannte GET-Aktion: ' + action });
   } catch (err) {
@@ -1018,6 +1023,19 @@ function sanitizeHeaderField_(val, maxLen) {
     .slice(0, maxLen);
 }
 
+var CACHED_INFO_ALIAS_ = undefined;
+function getInfoSenderAlias_() {
+  if (CACHED_INFO_ALIAS_ !== undefined) return CACHED_INFO_ALIAS_;
+  try {
+    const aliases = GmailApp.getAliases() || [];
+    const match = aliases.find((a) => String(a || '').trim().toLowerCase() === 'info@hsv-lichtenfels.de');
+    CACHED_INFO_ALIAS_ = match ? String(match).trim() : '';
+  } catch (e) {
+    CACHED_INFO_ALIAS_ = '';
+  }
+  return CACHED_INFO_ALIAS_;
+}
+
 /**
  * Zentraler E-Mail-Versand über GmailApp (nutzt den in appsscript.json hinterlegten Scope https://mail.google.com/).
  */
@@ -1025,6 +1043,11 @@ function sendClubEmail_(to, subject, body, options) {
   const recipient = String(to || '').trim();
   if (!recipient) throw new Error('Kein E-Mail-Empfänger angegeben.');
   const opts = Object.assign({ name: 'HSV Lichtenfels e.V.' }, options || {});
+  if (!opts.replyTo) opts.replyTo = 'info@hsv-lichtenfels.de';
+  if (!opts.from) {
+    const infoAlias = getInfoSenderAlias_();
+    if (infoAlias) opts.from = infoAlias;
+  }
   GmailApp.sendEmail(recipient, String(subject || ''), String(body || ''), opts);
 }
 
