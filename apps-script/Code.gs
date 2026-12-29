@@ -69,8 +69,10 @@ function doPost(e) {
     const payload = body.payload || {};
 
     // Schreib-Operationen per ScriptLock gegen Race-Conditions absichern
-    const readOnlyActions = ['authBootstrap', 'getGastByToken', 'googleLogin', 'tokenLogin'];
-    if (readOnlyActions.indexOf(action) === -1) {
+    const readOnlyAdminMethods = ['getOverview', 'getPwaOverview', 'extractTermineFromText', 'extractTermineFromPdf'];
+    const isReadOnlyAdmin = action === 'adminApi' && readOnlyAdminMethods.indexOf(String(body.method || '')) !== -1;
+    const readOnlyActions = ['authBootstrap', 'getGastByToken', 'googleLogin', 'tokenLogin', 'listDokumente'];
+    if (readOnlyActions.indexOf(action) === -1 && !isReadOnlyAdmin) {
       lock.waitLock(10000);
       hasLock = true;
     }
@@ -86,6 +88,7 @@ function doPost(e) {
       case 'uploadGastCsvBackup':
         return jsonResponse({ ok: true, data: uploadGastCsvBackup_(payload) });
       case 'listDokumente':
+        requireAuth_(body);
         return jsonResponse({ ok: true, data: listDokumente_() });
       case 'uploadDokument':
         return jsonResponse({ ok: true, data: uploadDokument_(body.idToken, body.loginToken, payload) });
@@ -334,8 +337,11 @@ function getPublicBootstrapData_() {
     readSheetObjects(SHEETS.MELDELISTEN).forEach((m) => {
       const st = String(m.Status || '').toLowerCase();
       if (st === 'abgesagt' || st === 'storniert') return;
-      const key = String(m.TurnierID || m.Turnier_ID || m.Turnier || '').trim().toLowerCase();
-      if (key) turnierCountMap[key] = (turnierCountMap[key] || 0) + 1;
+      const tName = String(m.Turniername || m.Turnier || '').trim().toLowerCase();
+      const tOrt = String(m.Ort || '').trim().toLowerCase();
+      const datumKey = normDate_(m.Datum || '');
+      if (tName) turnierCountMap[datumKey + '|' + tName] = (turnierCountMap[datumKey + '|' + tName] || 0) + 1;
+      if (tOrt && tOrt !== tName) turnierCountMap[datumKey + '|' + tOrt] = (turnierCountMap[datumKey + '|' + tOrt] || 0) + 1;
     });
   } catch (e) {}
 
@@ -350,7 +356,9 @@ function getPublicBootstrapData_() {
       if (evType === 'seminar') {
         seminarCountMap[evTitle] = (seminarCountMap[evTitle] || 0) + 1;
       } else {
+        const dKey = normDate_(g.event_date || '');
         turnierCountMap[evTitle] = (turnierCountMap[evTitle] || 0) + 1;
+        if (dKey) turnierCountMap[dKey + '|' + evTitle] = (turnierCountMap[dKey + '|' + evTitle] || 0) + 1;
       }
     });
   } catch (e) {}
@@ -371,10 +379,12 @@ function getPublicBootstrapData_() {
     }));
 
   const attachTurnierCount = (r) => {
-    const idKey = String(r.ID || '').trim().toLowerCase();
-    const nameKey = String(r.Name || r.Turniername || r.Verein || '').trim().toLowerCase();
-    const count = (idKey && turnierCountMap[idKey] ? turnierCountMap[idKey] : 0) +
-      (nameKey && nameKey !== idKey && turnierCountMap[nameKey] ? turnierCountMap[nameKey] : 0);
+    const dKey = normDate_(r.Datum || '');
+    const nameKey = String(r['Name der Prüfung/Turnier'] || r.Name || r.Turniername || '').trim().toLowerCase();
+    const vereinKey = String(r['Verein-NR'] || r.Verein || '').trim().toLowerCase();
+    let count = 0;
+    if (nameKey) count += (turnierCountMap[dKey + '|' + nameKey] || 0) + (turnierCountMap[nameKey] || 0);
+    else if (vereinKey) count += (turnierCountMap[dKey + '|' + vereinKey] || 0) + (turnierCountMap[vereinKey] || 0);
     return Object.assign({}, r, { Anmeldungen: count });
   };
 
@@ -488,6 +498,11 @@ function getBootstrapDataForUser_(actor) {
     kasseZahlungInfo: isTemp
       ? ''
       : PropertiesService.getScriptProperties().getProperty('KASSE_ZAHLUNG_INFO') || '',
+    memberNames: isPrivileged
+      ? readBenutzer_()
+          .filter((u) => !u.gesperrt && !u.abgelaufen && u.name)
+          .map((u) => u.name)
+      : [],
   };
   try {
     const serialized = JSON.stringify(result);

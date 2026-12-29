@@ -303,6 +303,9 @@ export async function fetchAppData(): Promise<{ data: AppData; mode: 'api' | 'de
     kg: r.KG || '',
     abgesagt: String(r.abgesagt || '').toLowerCase() === 'ja',
     unterVorbehalt: String(r.UnterVorbehalt || r.unterVorbehalt || '').trim().toLowerCase() === 'ja',
+    istHeimturnier:
+      String(r.Heimturnier || r.Eigenes || '').trim().toLowerCase() === 'ja' ||
+      String(r['Verein-NR'] || r.Verein || '').toLowerCase().includes('lichtenfels'),
     ausschreibungUrl: r.Ausschreibung_URL || undefined,
     disziplinen: parseDisz(r.Disziplinen),
     meldeschluss: normalizeDate(r.Meldeschluss) || undefined,
@@ -319,6 +322,9 @@ export async function fetchAppData(): Promise<{ data: AppData; mode: 'api' | 'de
     kg: r.KG || '',
     abgesagt: String(r.abgesagt || '').toLowerCase() === 'ja',
     unterVorbehalt: String(r.UnterVorbehalt || r.unterVorbehalt || '').trim().toLowerCase() === 'ja',
+    istHeimturnier:
+      String(r.Heimturnier || r.Eigenes || '').trim().toLowerCase() === 'ja' ||
+      String(r['Verein-NR'] || r.Verein || '').toLowerCase().includes('lichtenfels'),
     ausschreibungUrl: r.Ausschreibung_URL || undefined,
     disziplinen: parseDisz(r.Disziplinen),
     meldeschluss: normalizeDate(r.Meldeschluss) || undefined,
@@ -499,6 +505,7 @@ function parseNum(val: string | undefined): number | undefined {
         bezahlt: String(r.Bezahlt || 'Nein').toLowerCase() === 'ja',
       })).reverse(),
       kasseZahlungInfo: d.kasseZahlungInfo || '',
+      memberNames: Array.isArray(d.memberNames) ? d.memberNames : [],
     },
     mode: 'api',
   };

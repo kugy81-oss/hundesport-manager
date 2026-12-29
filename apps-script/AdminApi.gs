@@ -126,6 +126,25 @@ function assertAdmin_() {
   throw new Error('Keine Admin-Berechtigung' + (email ? ' für ' + email : '') + '.');
 }
 
+function assertAdminOrTrainer_() {
+  const raw = PropertiesService.getScriptProperties().getProperty('ADMIN_EMAILS') || '';
+  const allowed = raw
+    .split(',')
+    .map((s) => s.trim().toLowerCase())
+    .filter(String)
+    .concat(SUPER_ADMIN_EMAILS);
+  const email = String(_CURRENT_API_ACTOR_EMAIL || Session.getActiveUser().getEmail() || '').trim().toLowerCase();
+  if (email && allowed.indexOf(email) !== -1) return;
+  if (email) {
+    const benutzer = readBenutzer_();
+    const ok = benutzer.some(
+      (u) => !u.gesperrt && !u.abgelaufen && (u.role === 'admin' || u.role === 'trainer') && u.email.toLowerCase() === email
+    );
+    if (ok) return;
+  }
+  throw new Error('Keine Trainer-/Admin-Berechtigung' + (email ? ' für ' + email : '') + '.');
+}
+
 // ---------- Lesen ----------
 
 function readTrainings_() {
@@ -438,7 +457,7 @@ function appendTrainingRows_(rows) {
 
 /** Neues Training anlegen oder bestehendes (t.row) bearbeiten. */
 function adminSaveTraining(t) {
-  assertAdmin_();
+  assertAdminOrTrainer_();
   if (!normDate_(t.datum).match(/^\d{4}-\d{2}-\d{2}$/)) throw new Error('Ungültiges Datum.');
   const sheet = getTrainingsSheet_();
 
@@ -490,7 +509,7 @@ function adminSetTrainingStatus(row, id, status) {
 }
 
 function adminDeleteTraining(row, id) {
-  assertAdmin_();
+  assertAdminOrTrainer_();
   const sheet = getTrainingsSheet_();
   if (sheet.getRange(row, 1).getDisplayValue() !== id) throw new Error('Training nicht gefunden. Bitte neu laden.');
   sheet.deleteRow(row);
@@ -896,7 +915,7 @@ function adminExtractTermineFromPdf(base64Data, mimeType, fileName) {
  * Doppelte Termine (gleicher Typ, Datum und Titel/Verein) werden übersprungen.
  */
 function adminImportTermine(items) {
-  assertAdmin_();
+  assertAdminOrTrainer_();
   const trainings = readTrainings_();
   const turniere = readTurniere_();
   const trKeys = {};
@@ -2039,7 +2058,7 @@ function handleAdminApi_(body) {
             if (p.aktiv !== undefined) sheet.getRange(row, 5).setValue(p.aktiv ? 'Ja' : 'Nein');
             if (p.aufHomepage !== undefined) sheet.getRange(row, hpCol).setValue(p.aufHomepage ? 'Ja' : 'Nein');
             try { CacheService.getScriptCache().remove('public_bootstrap_v1'); } catch (e) {}
-            return adminGetOverview();
+            return { aushaenge: readAushaenge_() };
           }
         }
       }
@@ -2054,7 +2073,7 @@ function handleAdminApi_(body) {
         for (let i = 0; i < ids.length; i++) {
           if (String(ids[i][0]).trim() === String(p.id || '').trim()) {
             sheet.getRange(i + 2, 5).setValue(p.aktiv ? 'Ja' : 'Nein');
-            return adminGetOverview();
+            return { aushaenge: readAushaenge_() };
           }
         }
       }
@@ -2069,7 +2088,7 @@ function handleAdminApi_(body) {
         for (let i = ids.length - 1; i >= 0; i--) {
           if (String(ids[i][0]).trim() === String(p.id || '').trim()) {
             sheet.deleteRow(i + 2);
-            return adminGetOverview();
+            return { aushaenge: readAushaenge_() };
           }
         }
       }
@@ -2078,7 +2097,7 @@ function handleAdminApi_(body) {
     case 'deleteTraining':
       return adminDeleteTraining(p.row, p.id);
     case 'deleteTrainingById': {
-      assertAdmin_();
+      assertAdminOrTrainer_();
       const sheet = getTrainingsSheet_();
       const last = sheet.getLastRow();
       if (last > 1) {
@@ -2092,7 +2111,7 @@ function handleAdminApi_(body) {
       throw new Error('Training nicht gefunden.');
     }
     case 'updateTrainingById': {
-      assertAdmin_();
+      assertAdminOrTrainer_();
       const sheet = getTrainingsSheet_();
       if (sheet.getLastColumn() < TRAINING_HEADERS.length) {
         sheet.getRange(1, TRAINING_HEADERS.length).setValue('Wertigkeit').setFontWeight('bold');
@@ -2127,7 +2146,7 @@ function handleAdminApi_(body) {
       throw new Error('Training nicht gefunden.');
     }
     case 'updateTurnierById': {
-      assertAdmin_();
+      assertAdminOrTrainer_();
       const targetSheetName = String(p.sportart || '').toUpperCase() === 'RO' ? SHEETS.TURNIERE_RO : SHEETS.TURNIERE_THS;
       const sheet = getSheetOrThrow_(targetSheetName);
       const rows = readSheetObjects(targetSheetName);
@@ -2137,7 +2156,7 @@ function handleAdminApi_(body) {
         (r) =>
           normDate_(r.Datum) === targetDate &&
           (String(r['Verein-NR'] || r.Verein || '').trim().toLowerCase() === targetVerein ||
-            (p.name && String(r.Name || r.Turniername || '').trim().toLowerCase() === String(p.name).trim().toLowerCase()))
+            (p.name && String(r['Name der Prüfung/Turnier'] || r.Name || r.Turniername || '').trim().toLowerCase() === String(p.name).trim().toLowerCase()))
       );
       if (!match) {
         throw new Error('Turnier nicht gefunden. Bitte neu laden.');
@@ -2170,7 +2189,7 @@ function handleAdminApi_(body) {
     case 'deleteTurnier':
       return adminDeleteTurnier(p.sheetName, p.row, p.verein);
     case 'deleteTurnierById': {
-      assertAdmin_();
+      assertAdminOrTrainer_();
       const targetSheetName = String(p.sportart || '').toUpperCase() === 'RO' ? SHEETS.TURNIERE_RO : SHEETS.TURNIERE_THS;
       const sheet = getSheetOrThrow_(targetSheetName);
       const rows = readSheetObjects(targetSheetName);
@@ -2181,7 +2200,7 @@ function handleAdminApi_(body) {
         (r) =>
           normDate_(r.Datum) === targetDate &&
           (String(r['Verein-NR'] || r.Verein || '').trim().toLowerCase() === targetVerein ||
-            (targetName && String(r.Name || r.Turniername || '').trim().toLowerCase() === targetName))
+            (targetName && String(r['Name der Prüfung/Turnier'] || r.Name || r.Turniername || '').trim().toLowerCase() === targetName))
       );
       if (!match) {
         throw new Error('Turnier nicht gefunden. Bitte neu laden.');

@@ -43,7 +43,11 @@ export function DokumenteModal({ open, canUpload, onClose }: DokumenteModalProps
       const res = await fetch(apiUrl, {
         method: 'POST',
         headers: { 'Content-Type': 'text/plain;charset=utf-8' },
-        body: JSON.stringify({ action: 'listDokumente' }),
+        body: JSON.stringify({
+          action: 'listDokumente',
+          idToken: getGoogleIdToken() || undefined,
+          loginToken: getQrLoginToken() || undefined,
+        }),
       });
       const json = await res.json();
       if (!json.ok) throw new Error(json.error || 'Dokumente konnten nicht geladen werden.');

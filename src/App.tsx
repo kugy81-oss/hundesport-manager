@@ -203,8 +203,17 @@ export default function App() {
     return unique;
   }, [userOwnTeams, customTeams]);
 
-  const loadData = useCallback(async () => {
-    setLoading(true);
+  const liveMemberNames = useMemo(
+    () =>
+      Array.from(new Set([...(data.memberNames || []), ...users.map((u) => u.name)]))
+        .map((n) => n.trim())
+        .filter(Boolean)
+        .sort((a, b) => a.localeCompare(b, 'de')),
+    [data.memberNames, users]
+  );
+
+  const loadData = useCallback(async (silent = false) => {
+    if (!silent) setLoading(true);
     setError(null);
     try {
       await flushOfflineQueue();
@@ -215,18 +224,22 @@ export default function App() {
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Fehler beim Laden');
     } finally {
-      setLoading(false);
+      if (!silent) setLoading(false);
     }
   }, []);
 
   useEffect(() => {
-    void loadData();
+    if (getActiveUserId() || isDirectGuestUrl || isDirectVereinUrl || isDirectAdminUrl) {
+      void loadData(Boolean(getCachedLiveData()));
+    }
     const onOnline = () => {
-      void loadData();
+      if (getActiveUserId() || isDirectGuestUrl || isDirectVereinUrl || isDirectAdminUrl) {
+        void loadData(true);
+      }
     };
     window.addEventListener('online', onOnline);
     return () => window.removeEventListener('online', onOnline);
-  }, [loadData]);
+  }, [loadData, isDirectGuestUrl, isDirectVereinUrl, isDirectAdminUrl]);
 
   function handleLogin(user: UserAccount) {
     const nextUrl = getSavedLiveApiUrl();
@@ -755,7 +768,7 @@ export default function App() {
             zahlungInfo={data.kasseZahlungInfo}
             currentUserName={activeUser.name}
             canBookForOthers={canManageTermine(activeUser.role)}
-            memberNames={users.map((u) => u.name)}
+            memberNames={liveMemberNames}
             onBook={async (input) => {
               const next = await saveKasseBuchung(input);
               setData(next);
@@ -819,6 +832,7 @@ export default function App() {
                 karten={data.trainingskarten || []}
                 katalog={data.kursKatalog || []}
                 log={data.kartenLog || []}
+                memberNames={liveMemberNames}
                 currentUserName={profile.hundefuehrer}
                 isAdmin={canManageTermine(activeUser.role)}
                 onAssignCard={async (input) => {

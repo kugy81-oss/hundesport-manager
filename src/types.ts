@@ -301,4 +301,5 @@ export interface AppData {
   seminare?: SeminarEvent[];
   gastMeldungen?: GastMeldung[];
   kontaktAnfragen?: KontaktAnfrage[];
+  memberNames?: string[];
 }
