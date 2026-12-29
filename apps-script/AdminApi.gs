@@ -2145,9 +2145,14 @@ function handleAdminApi_(body) {
       const rowNum = Number(match._row);
       const setIfCol = (header, val) => {
         if (val === undefined) return;
-        const idx = colIndex_(sheet, header);
-        if (idx > 0) sheet.getRange(rowNum, idx).setValue(val);
+        try {
+          const idx = colIndex_(sheet, header);
+          if (idx > 0) sheet.getRange(rowNum, idx).setValue(val);
+        } catch (e) {
+          // optionale Spalte in diesem Sheet nicht vorhanden
+        }
       };
+      setIfCol('Name der Prüfung/Turnier', p.name);
       setIfCol('Turniername', p.name);
       setIfCol('Name', p.name);
       setIfCol('Datum', p.datum);
