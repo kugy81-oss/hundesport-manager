@@ -650,9 +650,12 @@ function verifyGoogleToken_(idToken) {
     throw new Error('Google Token Client-ID stimmt nicht überein.');
   }
   if (!info.email) throw new Error('Keine E-Mail im Google Token enthalten.');
+  const rawEmail = String(info.email).trim().toLowerCase();
+  const canonicalEmail =
+    rawEmail === 'kugy81@gmail.com' ? 'marco.spuhler@hsv-lichtenfels.de' : rawEmail;
   return {
-    email: String(info.email).toLowerCase(),
-    name: info.given_name || info.name || String(info.email).split('@')[0],
+    email: canonicalEmail,
+    name: info.given_name || info.name || canonicalEmail.split('@')[0],
     picture: info.picture || '',
   };
 }
