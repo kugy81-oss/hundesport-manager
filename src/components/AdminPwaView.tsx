@@ -1670,14 +1670,32 @@ export function AdminPwaView({
                       e.target.value = '';
                       if (!file) return;
                       try {
-                        const raw = await file.text();
+                        const buf = await file.arrayBuffer();
+                        let raw = new TextDecoder('utf-8').decode(buf);
+                        if (raw.includes('\uFFFD')) {
+                          raw = new TextDecoder('windows-1252').decode(buf);
+                        }
+                        const cleanText = (s: string) =>
+                          s
+                            .replace(/^\uFEFF/, '')
+                            .replace(/^"|"$/g, '')
+                            .replace(/Ã¤/g, 'ä')
+                            .replace(/Ã¶/g, 'ö')
+                            .replace(/Ã¼/g, 'ü')
+                            .replace(/Ã„/g, 'Ä')
+                            .replace(/Ã–/g, 'Ö')
+                            .replace(/Ãœ/g, 'Ü')
+                            .replace(/ÃŸ/g, 'ß')
+                            .replace(/Â\s?/g, ' ')
+                            .replace(/\s+/g, ' ')
+                            .trim();
                         const lines = raw.split(/\r?\n/).map((l) => l.trim()).filter(Boolean);
                         if (lines.length < 2) {
                           setError('CSV-Datei enthält keine Datenzeilen.');
                           return;
                         }
                         const sep = lines[0].includes(';') ? ';' : ',';
-                        const headers = lines[0].split(sep).map((h) => h.replace(/^"|"$/g, '').trim().toLowerCase());
+                        const headers = lines[0].split(sep).map((h) => cleanText(h).toLowerCase());
                         const idxOf = (...keys: string[]) =>
                           headers.findIndex((h) => keys.some((k) => h.includes(k)));
                         const iDatum = idxOf('datum', 'termin', 'von');
@@ -1689,7 +1707,7 @@ export function AdminPwaView({
                         const iRichter = idxOf('richter', 'leistungsrichter');
                         const iMelde = idxOf('meldeschluss');
                         const parsed = lines.slice(1).map((line) => {
-                          const cols = line.split(sep).map((c) => c.replace(/^"|"$/g, '').trim());
+                          const cols = line.split(sep).map((c) => cleanText(c));
                           const rawSport = (iSport >= 0 ? cols[iSport] : '').toUpperCase();
                           const sportart = rawSport.includes('RO') || rawSport.includes('RALLY') ? 'RO' : 'THS';
                           return {
