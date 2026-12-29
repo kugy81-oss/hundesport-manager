@@ -439,7 +439,39 @@ function getBootstrapDataForUser_(actor) {
   return result;
 }
 
-/** Einzelne Gast-Meldung per geheimem edit_token abrufen (für /gast/?edit=TOKEN, mit Rate-Limit). */
+/** Prüft, ob ein Gast-Bearbeitungs-Token abgelaufen ist (max. 7 Tage nach Veranstaltung). */
+function getGastTokenExpiry_(eventDateStr) {
+  const iso = normDate_(eventDateStr);
+  if (!iso) return { expired: false, expiresAtDe: '' };
+  const parts = iso.split('-');
+  const d = new Date(Number(parts[0]), Number(parts[1]) - 1, Number(parts[2]), 23, 59, 59, 999);
+  if (isNaN(d.getTime())) return { expired: false, expiresAtDe: '' };
+  d.setDate(d.getDate() + 7);
+  const expiresAtDe = Utilities.formatDate(d, Session.getScriptTimeZone(), 'dd.MM.yyyy');
+  return { expired: Date.now() > d.getTime(), expiresAtDe: expiresAtDe };
+}
+
+/** Löscht abgelaufene Gast-Zugangstokens (> 7 Tage nach Veranstaltung) DSGVO-konform aus Gast_Meldungen. */
+function cleanupExpiredGastTokens_() {
+  const cache = CacheService.getScriptCache();
+  if (cache.get('gast_tok_cleanup_done')) return 0;
+  const sheet = getOrCreateSheet('Gast_Meldungen', GAST_HEADERS);
+  const values = sheet.getDataRange().getDisplayValues();
+  let cleared = 0;
+  for (let i = 1; i < values.length; i++) {
+    const token = String(values[i][11] || '').trim();
+    if (!token) continue;
+    const exp = getGastTokenExpiry_(values[i][3]);
+    if (exp.expired) {
+      sheet.getRange(i + 1, 12).setValue('');
+      cleared++;
+    }
+  }
+  cache.put('gast_tok_cleanup_done', '1', 86400);
+  return cleared;
+}
+
+/** Einzelne Gast-Meldung per geheimem edit_token abrufen (für /gast/?edit=TOKEN, mit Rate-Limit & Ablaufprüfung). */
 function getGastMeldungByToken_(editToken) {
   const token = String(editToken || '').trim();
   if (!token) throw new Error('Kein Bearbeitungs-Token angegeben.');
@@ -452,7 +484,11 @@ function getGastMeldungByToken_(editToken) {
   const match = rows.find((r) => String(r.edit_token || '').trim() === token);
   if (!match) {
     cache.put('gast_tok_fail', String(failCount + 1), 300);
-    throw new Error('Meldung nicht gefunden oder Link ungültig.');
+    throw new Error('Meldung nicht gefunden oder Link ungültig / bereits abgelaufen.');
+  }
+  const exp = getGastTokenExpiry_(match.event_date);
+  if (exp.expired) {
+    throw new Error('Dieser Gastzugang ist abgelaufen (gültig bis ' + exp.expiresAtDe + ', max. 1 Woche nach der Veranstaltung).');
   }
   return match;
 }
@@ -1317,6 +1353,10 @@ function submitGastMeldung_(p) {
   if (p.email) {
     try {
       const editUrl = 'https://app.hsv-lichtenfels.de/gast/?edit=' + encodeURIComponent(editToken);
+      const expInfo = getGastTokenExpiry_(p.eventDate || '');
+      const expiryNote = expInfo.expiresAtDe
+        ? 'gültig bis ' + expInfo.expiresAtDe + ' (max. 1 Woche nach der Veranstaltung, danach wird der Zugang automatisch gelöscht)'
+        : 'gültig bis max. 1 Woche nach der Veranstaltung, danach wird der Zugang automatisch gelöscht';
       const escHtml = function (s) {
         return String(s || '')
           .replace(/&/g, '&amp;')
@@ -1333,7 +1373,7 @@ function submitGastMeldung_(p) {
         'Hund: ' + (p.dogName || '') + ' (Chip: ' + (p.chipNumber || '') + ')\n' +
         'Disziplinen / Klasse: ' + (p.disziplinen || '') + '\n' +
         'Anmelde-ID: ' + regId + '\n\n' +
-        'Temporärer Zugang zum Gastportal (Änderungen & Nachmeldungen):\n' +
+        'Temporärer Zugang zum Gastportal (Änderungen & Nachmeldungen, ' + expiryNote + '):\n' +
         editUrl + '\n\n' +
         'Den QR-Code für deinen direkten Zugang findest du in dieser E-Mail.\n\n' +
         'Sportliche Grüße\nHSV Lichtenfels e.V.';
@@ -1372,7 +1412,7 @@ function submitGastMeldung_(p) {
         '<tr><td style="padding:6px 8px;border:1px solid #e2e8f0;background:#f8fafc;font-weight:bold">Hund</td><td style="padding:6px 8px;border:1px solid #e2e8f0">' + escHtml(p.dogName || '') + (p.chipNumber ? ' (Chip: ' + escHtml(p.chipNumber) + ')' : '') + '</td></tr>' +
         '<tr><td style="padding:6px 8px;border:1px solid #e2e8f0;background:#f8fafc;font-weight:bold">Disziplinen / Klasse</td><td style="padding:6px 8px;border:1px solid #e2e8f0">' + escHtml(p.disziplinen || '') + '</td></tr>' +
         '</table>' +
-        '<p style="font-size:13px">Über deinen <strong>temporären Portal-Zugang</strong> kannst du deine Meldung jederzeit einsehen, korrigieren oder Disziplinen nachmelden (solange noch nicht eingecheckt):</p>' +
+        '<p style="font-size:13px">Über deinen <strong>temporären Portal-Zugang</strong> kannst du deine Meldung jederzeit einsehen, korrigieren oder Disziplinen nachmelden (solange noch nicht eingecheckt; ' + escHtml(expiryNote) + '):</p>' +
         '<p style="margin:14px 0"><a href="' + escHtml(editUrl) + '" style="display:inline-block;background:#0f766e;color:#ffffff;text-decoration:none;font-weight:bold;padding:10px 18px;border-radius:10px">Meldung öffnen / bearbeiten</a></p>' +
         '<p style="font-size:11px;color:#64748b;word-break:break-all">Direktlink: ' + escHtml(editUrl) + '</p>' +
         qrBlock +
@@ -1398,6 +1438,7 @@ function submitGastMeldung_(p) {
       console.error('Gast-Bestätigungs-Mail Versandfehler:', e);
     }
   }
+  try { cleanupExpiredGastTokens_(); } catch (cleanErr) { console.warn('Token-Cleanup übersprungen:', cleanErr); }
   return { registrationId: regId, editToken: editToken };
 }
 
@@ -1408,6 +1449,11 @@ function updateGastMeldungByToken_(p) {
   const values = sheet.getDataRange().getDisplayValues();
   for (let i = 1; i < values.length; i++) {
     if (String(values[i][11] || '').trim() === token) {
+      const exp = getGastTokenExpiry_(values[i][3]);
+      if (exp.expired) {
+        sheet.getRange(i + 1, 12).setValue('');
+        throw new Error('Dieser Gastzugang ist abgelaufen (gültig bis ' + exp.expiresAtDe + ', max. 1 Woche nach der Veranstaltung).');
+      }
       if (values[i][10] === 'eingecheckt') {
         throw new Error('Diese Meldung ist bereits eingecheckt und kann nicht mehr geändert werden.');
       }

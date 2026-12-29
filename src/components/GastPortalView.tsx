@@ -520,7 +520,8 @@ export function GastPortalView({
           <p className="mt-1 text-sm text-slate-600">
             Status: <strong>wartend auf Freigabe</strong>. Eine Bestätigung mit{' '}
             <strong>temporärem Portal-Zugang &amp; QR-Code</strong> für Änderungen und Nachmeldungen
-            wird an <strong>{email || 'die angegebene E-Mail'}</strong> gesendet.
+            wird an <strong>{email || 'die angegebene E-Mail'}</strong> gesendet (gültig bis max.{' '}
+            <strong>1 Woche nach der Veranstaltung</strong>, danach automatisch gelöscht).
           </p>
           <div className="mt-3 inline-block rounded-xl bg-slate-100 px-3 py-1.5 font-mono text-xs font-bold text-slate-700">
             Anmelde-ID: {confirmed.registrationId}
@@ -855,7 +856,8 @@ export function GastPortalView({
                 <p className="mt-1.5 text-[10px] text-teal-800">
                   Jede Meldung erhält eine Bestätigungs-Mail mit einem{' '}
                   <strong>temporären Zugang zum Gastportal</strong> und einem{' '}
-                  <strong>QR-Code</strong> für spätere Änderungen oder Nachmeldungen.
+                  <strong>QR-Code</strong> für spätere Änderungen oder Nachmeldungen (gültig bis
+                  max. <strong>1 Woche nach der Veranstaltung</strong>, danach automatisch gelöscht).
                 </p>
               </div>
 
@@ -1011,7 +1013,8 @@ export function GastPortalView({
                 <div className="rounded-xl bg-teal-50/80 px-2.5 py-2 text-[11px] leading-snug text-teal-900 ring-1 ring-teal-200/80">
                   Du bekommst nach dem Absenden eine E-Mail mit einem{' '}
                   <strong>temporären Zugang zum Gastportal</strong> und einem{' '}
-                  <strong>QR-Code</strong> für spätere Änderungen oder Nachmeldungen.
+                  <strong>QR-Code</strong> für spätere Änderungen oder Nachmeldungen (gültig bis
+                  max. <strong>1 Woche nach der Veranstaltung</strong>).
                 </div>
               </div>
 
@@ -1471,7 +1474,8 @@ export function GastPortalView({
               <div className="rounded-xl bg-teal-50/80 px-3 py-2 text-[11px] leading-snug text-teal-900 ring-1 ring-teal-200/80">
                 Du bekommst nach dem Absenden eine E-Mail mit einem{' '}
                 <strong>temporären Zugang zum Gastportal</strong> und einem{' '}
-                <strong>QR-Code</strong> für spätere Änderungen oder Nachmeldungen.
+                <strong>QR-Code</strong> für spätere Änderungen oder Nachmeldungen (gültig bis max.{' '}
+                <strong>1 Woche nach der Veranstaltung</strong>).
               </div>
 
               <div className="grid grid-cols-2 gap-3">
