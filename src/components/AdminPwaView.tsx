@@ -255,8 +255,10 @@ export function AdminPwaView({
     const aktiveKarten = (data.trainingskarten || []).filter((k) => k.remainingUnits > 0).length;
     const aktiveAushaenge = aushaenge.filter((a) => a.aktiv).length;
     const heimturniere = (data.turniere || []).filter((t) => t.istHeimturnier && !t.abgesagt).length;
+    const wartendeFreigaben = benutzer.filter((u) => u.gesperrt).length;
     return {
       wartendeGaeste,
+      wartendeFreigaben,
       tempUsers,
       aktiveKarten,
       aktiveAushaenge,
@@ -522,7 +524,7 @@ export function AdminPwaView({
 
   const navItems: Array<{ id: AdminTab; label: string; icon: typeof LayoutDashboard; badge?: number }> = [
     { id: 'dashboard', label: 'Übersicht', icon: LayoutDashboard },
-    { id: 'benutzer', label: 'Mitglieder', icon: Users, badge: kpis.tempUsers || undefined },
+    { id: 'benutzer', label: 'Mitglieder', icon: Users, badge: (kpis.wartendeFreigaben || kpis.tempUsers) || undefined },
     { id: 'infos', label: 'Rundmail', icon: Megaphone, badge: kpis.aktiveAushaenge || undefined },
     { id: 'anmeldungen', label: 'Meldungen', icon: FileText, badge: kpis.wartendeGaeste || undefined },
     { id: 'karten', label: 'Karten', icon: Ticket, badge: kpis.aktiveKarten || undefined },
@@ -638,6 +640,48 @@ export function AdminPwaView({
               <button
                 type="button"
                 onClick={() => {
+                  setUserFilter('blocked');
+                  setActiveTab('benutzer');
+                }}
+                className={`group rounded-2xl border bg-white p-4 text-left shadow-sm transition ${
+                  kpis.wartendeFreigaben > 0
+                    ? 'border-rose-300 ring-1 ring-rose-200 hover:border-rose-500'
+                    : 'border-slate-200 hover:border-slate-400'
+                }`}
+              >
+                <div className="flex items-center justify-between">
+                  <div
+                    className={`flex h-10 w-10 items-center justify-center rounded-xl ${
+                      kpis.wartendeFreigaben > 0
+                        ? 'bg-rose-100 text-rose-700'
+                        : 'bg-slate-100 text-slate-600'
+                    }`}
+                  >
+                    <Shield className="h-5 w-5" />
+                  </div>
+                  <div
+                    className={`text-3xl font-extrabold ${
+                      kpis.wartendeFreigaben > 0 ? 'text-rose-700' : 'text-slate-900'
+                    }`}
+                  >
+                    {kpis.wartendeFreigaben}
+                  </div>
+                </div>
+                <div
+                  className={`mt-2.5 text-xs font-bold ${
+                    kpis.wartendeFreigaben > 0 ? 'text-rose-800' : 'text-slate-800'
+                  }`}
+                >
+                  ⏳ Wartende Freigaben
+                </div>
+                <div className="mt-0.5 text-[11px] text-slate-500">
+                  Neue Benutzer &amp; gesperrte Konten →
+                </div>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => {
                   setUserFilter('temp');
                   setActiveTab('benutzer');
                 }}
@@ -717,6 +761,74 @@ export function AdminPwaView({
         {/* TAB 2: BENUTZER & TEMPORÄRE ZUGÄNGE */}
         {activeTab === 'benutzer' && (
           <div className="space-y-4">
+            {(() => {
+              const wartende = benutzer.filter((u) => u.gesperrt);
+              if (wartende.length === 0) return null;
+              return (
+                <section className="rounded-2xl border border-rose-200 bg-rose-50/70 p-4 shadow-sm">
+                  <div className="mb-2.5 flex items-center justify-between gap-2">
+                    <h2 className="text-sm font-bold text-rose-900">
+                      ⏳ Wartende Benutzer-Freigaben ({wartende.length})
+                    </h2>
+                  </div>
+                  <div className="space-y-2">
+                    {wartende.map((u) => (
+                      <div
+                        key={u.row}
+                        className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-rose-200/80 bg-white px-3.5 py-2.5 text-xs"
+                      >
+                        <div>
+                          <div className="font-bold text-slate-900">{u.name || 'Ohne Namen'}</div>
+                          <div className="text-[11px] text-slate-500">
+                            {u.email || 'Ohne E-Mail'} · Rolle: {getRoleLabel(u.role)}
+                          </div>
+                        </div>
+                        <button
+                          type="button"
+                          onClick={async () => {
+                            setError(null);
+                            try {
+                              if (mode === 'api') {
+                                await callAdminApi(
+                                  'updateBenutzer',
+                                  {
+                                    row: u.row,
+                                    name: u.name,
+                                    email: u.email,
+                                    role: u.role,
+                                    hunde: u.hunde,
+                                    gueltigBis: u.gueltigBis || '',
+                                    eventRef: u.eventRef || '',
+                                    gesperrt: false,
+                                    titel: u.titel || [],
+                                  },
+                                  getGoogleIdToken(),
+                                  getQrLoginToken()
+                                );
+                                await loadAdminOverview();
+                              } else {
+                                const nextList = benutzer.map((item) =>
+                                  item.row === u.row ? { ...item, gesperrt: false } : item
+                                );
+                                setBenutzer(nextList);
+                                localStorage.setItem(DEMO_ADMIN_USERS_KEY, JSON.stringify(nextList));
+                              }
+                              showToast(`${u.name || u.email} wurde freigegeben.`);
+                            } catch (err) {
+                              setError(err instanceof Error ? err.message : 'Freigabe fehlgeschlagen.');
+                            }
+                          }}
+                          className="rounded-lg bg-emerald-600 px-3 py-1.5 text-xs font-bold text-white hover:bg-emerald-700"
+                        >
+                          ✓ Freigeben
+                        </button>
+                      </div>
+                    ))}
+                  </div>
+                </section>
+              );
+            })()}
+
             <div className="flex flex-wrap items-center justify-between gap-2">
               <div className="flex flex-wrap gap-1.5">
                 {(['all', 'member', 'temp', 'blocked'] as const).map((f) => (
@@ -1869,6 +1981,71 @@ export function AdminPwaView({
                   )}
                 </div>
               ))
+                    )}
+                  </div>
+                </>
+              );
+            })()}
+          </div>
+
+          <div className="space-y-3 rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
+            {(() => {
+              const dienste = [...(data.dienste || [])].sort((a, b) => a.datum.localeCompare(b.datum));
+              return (
+                <>
+                  <h2 className="text-base font-bold text-slate-900">
+                    Hütten- &amp; Platzdienste ({dienste.length})
+                  </h2>
+                  <div className="space-y-2">
+                    {dienste.length === 0 ? (
+                      <p className="text-sm text-slate-500">Aktuell keine Hütten- oder Platzdienste eingetragen.</p>
+                    ) : (
+                      dienste.map((d) => (
+                        <div
+                          key={d.id}
+                          className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-slate-200 p-3 text-sm"
+                        >
+                          <div>
+                            <div className="flex flex-wrap items-center gap-2 font-bold text-slate-900">
+                              <span>{d.typ}</span>
+                              <span className="rounded-full bg-amber-50 px-2 py-0.5 text-[11px] font-semibold text-amber-800">
+                                {d.datum}
+                                {d.uhrzeit ? ` · ${d.uhrzeit}` : ''}
+                              </span>
+                            </div>
+                            {d.beschreibung && (
+                              <div className="mt-0.5 text-xs text-slate-600">{d.beschreibung}</div>
+                            )}
+                            <div className="mt-0.5 text-[11px] text-slate-500">
+                              Helfer: {d.helfer && d.helfer.length > 0 ? d.helfer.join(', ') : 'noch offen'}
+                            </div>
+                          </div>
+                          <button
+                            type="button"
+                            onClick={async () => {
+                              if (!window.confirm(`Dienst „${d.typ}“ (${d.datum}) wirklich endgültig löschen?`)) return;
+                              try {
+                                if (mode === 'api') {
+                                  await callAdminApi(
+                                    'deleteDienstById',
+                                    { id: d.id },
+                                    getGoogleIdToken(),
+                                    getQrLoginToken()
+                                  );
+                                }
+                                await onRefreshAppData();
+                                showToast('Dienst gelöscht.');
+                              } catch (err) {
+                                setError(err instanceof Error ? err.message : 'Dienst konnte nicht gelöscht werden.');
+                              }
+                            }}
+                            className="inline-flex items-center gap-1 rounded-xl border border-rose-200 bg-rose-50 px-3 py-1.5 text-xs font-semibold text-rose-700 hover:bg-rose-100"
+                          >
+                            <Trash2 className="h-3.5 w-3.5" />
+                            Löschen
+                          </button>
+                        </div>
+                      ))
                     )}
                   </div>
                 </>

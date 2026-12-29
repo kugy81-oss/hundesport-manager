@@ -2082,6 +2082,21 @@ function handleAdminApi_(body) {
       return adminSaveDienst(p);
     case 'deleteDienst':
       return adminDeleteDienst(p.row);
+    case 'deleteDienstById': {
+      assertAdmin_();
+      const sheet = getOrCreateSheet(SHEET_DIENSTE, DIENSTE_HEADERS);
+      const last = sheet.getLastRow();
+      if (last > 1) {
+        const ids = sheet.getRange(2, 1, last - 1, 1).getDisplayValues();
+        for (let i = ids.length - 1; i >= 0; i--) {
+          if (String(ids[i][0]).trim() === String(p.id || '').trim()) {
+            sheet.deleteRow(i + 2);
+            return adminGetOverview();
+          }
+        }
+      }
+      throw new Error('Dienst nicht gefunden.');
+    }
     case 'runTerminReminders':
       return adminRunTerminReminders(p.testEmail);
     case 'toggleTerminReminderTrigger':
