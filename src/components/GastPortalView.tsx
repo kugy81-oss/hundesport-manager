@@ -192,6 +192,7 @@ export function GastPortalView({
   const [hfMitglNr, setHfMitglNr] = useState('');
   const [hfGeb, setHfGeb] = useState('');
   const [showEigentuemer, setShowEigentuemer] = useState(false);
+  const [showThsExtras, setShowThsExtras] = useState(false);
   const [eigName, setEigName] = useState('');
   const [eigVerband, setEigVerband] = useState('');
   const [eigMitglNr, setEigMitglNr] = useState('');
@@ -483,7 +484,8 @@ export function GastPortalView({
                 : 'Meldung eingegangen!'}
           </h2>
           <p className="mt-1 text-sm text-slate-600">
-            Status: <strong>wartend auf Freigabe</strong>. Eine Bestätigung inkl. Bearbeitungs-Link
+            Status: <strong>wartend auf Freigabe</strong>. Eine Bestätigung mit{' '}
+            <strong>temporärem Portal-Zugang &amp; QR-Code</strong> für Änderungen und Nachmeldungen
             wird an <strong>{email || 'die angegebene E-Mail'}</strong> gesendet.
           </p>
           <div className="mt-3 inline-block rounded-xl bg-slate-100 px-3 py-1.5 font-mono text-xs font-bold text-slate-700">
@@ -805,6 +807,24 @@ export function GastPortalView({
                 </div>
               )}
 
+              <div className="rounded-xl bg-teal-50/70 p-3 text-[11px] leading-relaxed text-teal-900 ring-1 ring-teal-200">
+                <label className="block font-bold">
+                  Fallback-E-Mail (falls in einer CSV-Zeile keine E-Mail steht)
+                  <input
+                    type="email"
+                    placeholder="meldung@verein.de"
+                    value={email}
+                    onChange={(e) => setEmail(e.target.value)}
+                    className="mt-1 w-full rounded-lg border border-teal-200 bg-white px-2.5 py-1.5 text-xs font-normal text-slate-900"
+                  />
+                </label>
+                <p className="mt-1.5 text-[10px] text-teal-800">
+                  Jede Meldung erhält eine Bestätigungs-Mail mit einem{' '}
+                  <strong>temporären Zugang zum Gastportal</strong> und einem{' '}
+                  <strong>QR-Code</strong> für spätere Änderungen oder Nachmeldungen.
+                </p>
+              </div>
+
               <div className="grid grid-cols-2 gap-2">
                 <button
                   type="button"
@@ -861,7 +881,7 @@ export function GastPortalView({
             <div className="space-y-4">
               <div className="flex items-center justify-between gap-2 rounded-2xl bg-teal-50/70 px-3.5 py-2.5 text-xs ring-1 ring-teal-200">
                 <div>
-                  <div className="font-extrabold text-teal-900">MELDEFORMULAR TURNIERHUNDSPORT (2025)</div>
+                  <div className="font-extrabold text-teal-900">THS-Meldung (vereinfacht · Basis 2025)</div>
                   <div className="text-[11px] text-teal-700">
                     Prüfung am {fmtDatum(selectedEvent.date)} · {selectedEvent.meta}
                   </div>
@@ -876,207 +896,46 @@ export function GastPortalView({
                 </button>
               </div>
 
-              <label className="block text-xs font-semibold text-slate-600">
-                Terminschutz-Nr. (TS, optional)
-                <input
-                  type="text"
-                  placeholder="falls bekannt"
-                  value={tsNummer}
-                  onChange={(e) => setTsNummer(e.target.value)}
-                  className="mt-1 w-full rounded-xl border border-slate-200 px-3 py-1.5 text-xs text-slate-900"
-                />
-              </label>
-
-              {/* Angaben zum Hund */}
+              {/* 1. Schnelle Pflichtangaben (leicht einzugeben & auszulesen) */}
               <div className="space-y-2.5 rounded-2xl bg-slate-50 p-3.5 ring-1 ring-slate-200/80">
                 <div className="text-xs font-extrabold uppercase tracking-wide text-slate-700">
-                  Angaben zum Hund
+                  1. Hundeführer &amp; Kontakt
                 </div>
-                <label className="block text-xs font-semibold text-slate-600">
-                  Name laut Leistungsurkunde (LU)
-                  <input
-                    type="text"
-                    placeholder="Offizieller Name"
-                    value={hundNameLu}
-                    onChange={(e) => setHundNameLu(e.target.value)}
-                    className="mt-1 w-full rounded-xl border border-slate-200 bg-white px-3 py-1.5 text-xs text-slate-900"
-                  />
-                </label>
-                <div className="grid grid-cols-2 gap-2.5">
+                <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
                   <label className="block text-xs font-semibold text-slate-600">
-                    Rufname *
+                    Hundeführer (Vor- &amp; Nachname) *
                     <input
                       type="text"
                       required
-                      placeholder="z. B. Nala"
-                      value={dogName}
-                      onChange={(e) => setDogName(e.target.value)}
+                      placeholder="z. B. Max Mustermann"
+                      value={handlerName}
+                      onChange={(e) => setHandlerName(e.target.value)}
                       className="mt-1 w-full rounded-xl border border-slate-200 bg-white px-3 py-1.5 text-xs text-slate-900"
                     />
                   </label>
                   <label className="block text-xs font-semibold text-slate-600">
-                    Rasse
-                    <input
-                      type="text"
-                      placeholder="z. B. Malinois"
-                      value={hundRasse}
-                      onChange={(e) => setHundRasse(e.target.value)}
-                      className="mt-1 w-full rounded-xl border border-slate-200 bg-white px-3 py-1.5 text-xs text-slate-900"
-                    />
-                  </label>
-                </div>
-                <div className="grid grid-cols-2 gap-2.5">
-                  <label className="block text-xs font-semibold text-slate-600">
-                    Wurftag {hundWurftag && calcAgeYears(hundWurftag, selectedEvent.date) ? `(${calcAgeYears(hundWurftag, selectedEvent.date)} J.)` : ''}
-                    <input
-                      type="date"
-                      value={hundWurftag}
-                      onChange={(e) => setHundWurftag(e.target.value)}
-                      className="mt-1 w-full rounded-xl border border-slate-200 bg-white px-3 py-1.5 text-xs text-slate-900"
-                    />
-                  </label>
-                  <div className="text-xs font-semibold text-slate-600">
-                    Geschlecht
-                    <div className="mt-1 grid grid-cols-2 gap-1.5">
-                      {(['Rüde', 'Hündin'] as const).map((g) => (
-                        <button
-                          key={g}
-                          type="button"
-                          onClick={() => setHundGeschlecht(hundGeschlecht === g ? '' : g)}
-                          className={`rounded-xl py-1.5 text-xs font-semibold ${
-                            hundGeschlecht === g ? 'bg-teal-700 text-white' : 'bg-white text-slate-700 ring-1 ring-slate-200'
-                          }`}
-                        >
-                          {g}
-                        </button>
-                      ))}
-                    </div>
-                  </div>
-                </div>
-                <div className="grid grid-cols-2 gap-2.5">
-                  <label className="block text-xs font-semibold text-slate-600">
-                    ZB/Reg. Nr.
-                    <input
-                      type="text"
-                      value={hundZbRegNr}
-                      onChange={(e) => setHundZbRegNr(e.target.value)}
-                      className="mt-1 w-full rounded-xl border border-slate-200 bg-white px-3 py-1.5 text-xs text-slate-900"
-                    />
-                  </label>
-                  <label className="block text-xs font-semibold text-slate-600">
-                    LU-Kennung
-                    <input
-                      type="text"
-                      value={hundLuKennung}
-                      onChange={(e) => setHundLuKennung(e.target.value)}
-                      className="mt-1 w-full rounded-xl border border-slate-200 bg-white px-3 py-1.5 text-xs text-slate-900"
-                    />
-                  </label>
-                </div>
-                <label className="block text-xs font-semibold text-slate-600">
-                  Chip / Täto *
-                  <input
-                    type="text"
-                    required
-                    placeholder="15-stellige Chipnummer"
-                    value={chipNumber}
-                    onChange={(e) => setChipNumber(e.target.value)}
-                    className="mt-1 w-full rounded-xl border border-slate-200 bg-white px-3 py-1.5 text-xs text-slate-900"
-                  />
-                </label>
-              </div>
-
-              {/* Angaben zur Teilnehmerin / zum Teilnehmer */}
-              <div className="space-y-2.5 rounded-2xl bg-slate-50 p-3.5 ring-1 ring-slate-200/80">
-                <div className="text-xs font-extrabold uppercase tracking-wide text-slate-700">
-                  Angaben zur Teilnehmerin / zum Teilnehmer
-                </div>
-                <label className="block text-xs font-semibold text-slate-600">
-                  Name (Vor- &amp; Nachname) *
-                  <input
-                    type="text"
-                    required
-                    value={handlerName}
-                    onChange={(e) => setHandlerName(e.target.value)}
-                    className="mt-1 w-full rounded-xl border border-slate-200 bg-white px-3 py-1.5 text-xs text-slate-900"
-                  />
-                </label>
-                <div className="grid grid-cols-2 gap-2.5">
-                  <label className="block text-xs font-semibold text-slate-600">
-                    Postadresse
-                    <input
-                      type="text"
-                      placeholder="Straße, PLZ Ort"
-                      value={hfAdresse}
-                      onChange={(e) => setHfAdresse(e.target.value)}
-                      className="mt-1 w-full rounded-xl border border-slate-200 bg-white px-3 py-1.5 text-xs text-slate-900"
-                    />
-                  </label>
-                  <div className="text-xs font-semibold text-slate-600">
-                    Geschlecht
-                    <div className="mt-1 grid grid-cols-2 gap-1.5">
-                      {(['Weiblich', 'Männlich'] as const).map((g) => (
-                        <button
-                          key={g}
-                          type="button"
-                          onClick={() => setHfGeschlecht(hfGeschlecht === g ? '' : g)}
-                          className={`rounded-xl py-1.5 text-xs font-semibold ${
-                            hfGeschlecht === g ? 'bg-teal-700 text-white' : 'bg-white text-slate-700 ring-1 ring-slate-200'
-                          }`}
-                        >
-                          {g === 'Weiblich' ? 'W' : 'M'}
-                        </button>
-                      ))}
-                    </div>
-                  </div>
-                </div>
-                <div className="grid grid-cols-2 gap-2.5">
-                  <label className="block text-xs font-semibold text-slate-600">
-                    Telefon
-                    <input
-                      type="tel"
-                      value={hfTelefon}
-                      onChange={(e) => setHfTelefon(e.target.value)}
-                      className="mt-1 w-full rounded-xl border border-slate-200 bg-white px-3 py-1.5 text-xs text-slate-900"
-                    />
-                  </label>
-                  <label className="block text-xs font-semibold text-slate-600">
-                    E-Mail *
-                    <input
-                      type="email"
-                      required
-                      value={email}
-                      onChange={(e) => setEmail(e.target.value)}
-                      className="mt-1 w-full rounded-xl border border-slate-200 bg-white px-3 py-1.5 text-xs text-slate-900"
-                    />
-                  </label>
-                </div>
-                <div className="grid grid-cols-3 gap-2">
-                  <label className="block text-xs font-semibold text-slate-600">
-                    Verband
-                    <input
-                      type="text"
-                      value={hfVerband}
-                      onChange={(e) => setHfVerband(e.target.value)}
-                      className="mt-1 w-full rounded-xl border border-slate-200 bg-white px-2.5 py-1.5 text-xs text-slate-900"
-                    />
-                  </label>
-                  <label className="block text-xs font-semibold text-slate-600">
-                    Mitgl.nr.
-                    <input
-                      type="text"
-                      value={hfMitglNr}
-                      onChange={(e) => setHfMitglNr(e.target.value)}
-                      className="mt-1 w-full rounded-xl border border-slate-200 bg-white px-2.5 py-1.5 text-xs text-slate-900"
-                    />
-                  </label>
-                  <label className="block text-xs font-semibold text-slate-600">
-                    Geb. {hfGeb && calcAgeYears(hfGeb, selectedEvent.date) ? `(${calcAgeYears(hfGeb, selectedEvent.date)} J.)` : ''}
+                    Geburtsdatum (für AK) {hfGeb && calcAgeYears(hfGeb, selectedEvent.date) ? `· ${calcAgeYears(hfGeb, selectedEvent.date)} J.` : ''}
                     <input
                       type="date"
                       value={hfGeb}
-                      onChange={(e) => setHfGeb(e.target.value)}
-                      className="mt-1 w-full rounded-xl border border-slate-200 bg-white px-2 py-1.5 text-xs text-slate-900"
+                      onChange={(e) => {
+                        const val = e.target.value;
+                        setHfGeb(val);
+                        const ageNum = Number(calcAgeYears(val, selectedEvent.date));
+                        if (!Number.isNaN(ageNum) && ageNum > 0) {
+                          const autoAk =
+                            ageNum >= 70 ? 'AK 70'
+                            : ageNum >= 61 ? 'AK 61'
+                            : ageNum >= 50 ? 'AK 50'
+                            : ageNum >= 35 ? 'AK 35'
+                            : ageNum >= 19 ? 'AK 19'
+                            : ageNum >= 15 ? 'AK 15'
+                            : ageNum >= 11 ? 'AK 11'
+                            : 'AK 10';
+                          setAltersklasse(autoAk);
+                        }
+                      }}
+                      className="mt-1 w-full rounded-xl border border-slate-200 bg-white px-2.5 py-1.5 text-xs text-slate-900"
                     />
                   </label>
                 </div>
@@ -1091,42 +950,244 @@ export function GastPortalView({
                     className="mt-1 w-full rounded-xl border border-slate-200 bg-white px-3 py-1.5 text-xs text-slate-900"
                   />
                 </label>
+                <label className="block text-xs font-semibold text-slate-600">
+                  E-Mail-Adresse *
+                  <input
+                    type="email"
+                    required
+                    placeholder="name@beispiel.de"
+                    value={email}
+                    onChange={(e) => setEmail(e.target.value)}
+                    className="mt-1 w-full rounded-xl border border-slate-200 bg-white px-3 py-1.5 text-xs text-slate-900"
+                  />
+                </label>
+                <div className="rounded-xl bg-teal-50/80 px-2.5 py-2 text-[11px] leading-snug text-teal-900 ring-1 ring-teal-200/80">
+                  Du bekommst nach dem Absenden eine E-Mail mit einem{' '}
+                  <strong>temporären Zugang zum Gastportal</strong> und einem{' '}
+                  <strong>QR-Code</strong> für spätere Änderungen oder Nachmeldungen.
+                </div>
               </div>
 
-              {/* Abweichender Eigentümer (optional) */}
+              {/* 2. Hund */}
+              <div className="space-y-2.5 rounded-2xl bg-slate-50 p-3.5 ring-1 ring-slate-200/80">
+                <div className="text-xs font-extrabold uppercase tracking-wide text-slate-700">
+                  2. Hund
+                </div>
+                <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
+                  <label className="block text-xs font-semibold text-slate-600">
+                    Rufname des Hundes *
+                    <input
+                      type="text"
+                      required
+                      placeholder="z. B. Nala"
+                      value={dogName}
+                      onChange={(e) => setDogName(e.target.value)}
+                      className="mt-1 w-full rounded-xl border border-slate-200 bg-white px-3 py-1.5 text-xs text-slate-900"
+                    />
+                  </label>
+                  <label className="block text-xs font-semibold text-slate-600">
+                    Chipnummer *{' '}
+                    {chipNumber.trim() && (
+                      <span className={/^\d{15}$/.test(chipNumber.replace(/\s+/g, '')) ? 'text-emerald-700' : 'text-rose-600'}>
+                        {/^\d{15}$/.test(chipNumber.replace(/\s+/g, '')) ? '(15-stellig ✓)' : '(sollte 15-stellig sein)'}
+                      </span>
+                    )}
+                    <input
+                      type="text"
+                      required
+                      placeholder="15-stellige Chipnummer"
+                      value={chipNumber}
+                      onChange={(e) => setChipNumber(e.target.value)}
+                      className="mt-1 w-full rounded-xl border border-slate-200 bg-white px-3 py-1.5 text-xs text-slate-900"
+                    />
+                  </label>
+                </div>
+              </div>
+
+              {/* 3. Optionale Zusatzangaben (Meldeformular THS 2025) */}
               <div className="rounded-2xl bg-slate-50 p-3 ring-1 ring-slate-200/80">
                 <button
                   type="button"
-                  onClick={() => setShowEigentuemer((v) => !v)}
+                  onClick={() => setShowThsExtras((v) => !v)}
                   className="flex w-full items-center justify-between text-xs font-bold text-slate-700"
                 >
-                  <span>Abweichende/r Hundeeigentümer/in (optional)</span>
-                  <span>{showEigentuemer ? '−' : '+'}</span>
+                  <span>Weitere Angaben für Meldeformular 2025 (optional: LU, Rasse, Adresse …)</span>
+                  <span className="ml-2 text-base leading-none">{showThsExtras ? '−' : '+'}</span>
                 </button>
-                {showEigentuemer && (
-                  <div className="mt-2.5 space-y-2">
-                    <input
-                      type="text"
-                      placeholder="Name"
-                      value={eigName}
-                      onChange={(e) => setEigName(e.target.value)}
-                      className="w-full rounded-xl border border-slate-200 bg-white px-3 py-1.5 text-xs"
-                    />
-                    <div className="grid grid-cols-2 gap-2">
+                {showThsExtras && (
+                  <div className="mt-3 space-y-2.5 border-t border-slate-200 pt-3">
+                    <label className="block text-xs font-semibold text-slate-600">
+                      Terminschutz-Nr. (TS)
                       <input
                         type="text"
-                        placeholder="Verband"
-                        value={eigVerband}
-                        onChange={(e) => setEigVerband(e.target.value)}
-                        className="w-full rounded-xl border border-slate-200 bg-white px-3 py-1.5 text-xs"
+                        placeholder="falls bekannt"
+                        value={tsNummer}
+                        onChange={(e) => setTsNummer(e.target.value)}
+                        className="mt-1 w-full rounded-xl border border-slate-200 bg-white px-3 py-1.5 text-xs text-slate-900"
                       />
+                    </label>
+                    <label className="block text-xs font-semibold text-slate-600">
+                      Name laut Leistungsurkunde (LU)
                       <input
                         type="text"
-                        placeholder="Mitgl.nr."
-                        value={eigMitglNr}
-                        onChange={(e) => setEigMitglNr(e.target.value)}
-                        className="w-full rounded-xl border border-slate-200 bg-white px-3 py-1.5 text-xs"
+                        placeholder="Offizieller Name"
+                        value={hundNameLu}
+                        onChange={(e) => setHundNameLu(e.target.value)}
+                        className="mt-1 w-full rounded-xl border border-slate-200 bg-white px-3 py-1.5 text-xs text-slate-900"
                       />
+                    </label>
+                    <div className="grid grid-cols-2 gap-2.5">
+                      <label className="block text-xs font-semibold text-slate-600">
+                        Rasse
+                        <input
+                          type="text"
+                          placeholder="z. B. Malinois"
+                          value={hundRasse}
+                          onChange={(e) => setHundRasse(e.target.value)}
+                          className="mt-1 w-full rounded-xl border border-slate-200 bg-white px-3 py-1.5 text-xs text-slate-900"
+                        />
+                      </label>
+                      <div className="text-xs font-semibold text-slate-600">
+                        Geschlecht (Hund)
+                        <div className="mt-1 grid grid-cols-2 gap-1.5">
+                          {(['Rüde', 'Hündin'] as const).map((g) => (
+                            <button
+                              key={g}
+                              type="button"
+                              onClick={() => setHundGeschlecht(hundGeschlecht === g ? '' : g)}
+                              className={`rounded-xl py-1.5 text-xs font-semibold ${
+                                hundGeschlecht === g ? 'bg-teal-700 text-white' : 'bg-white text-slate-700 ring-1 ring-slate-200'
+                              }`}
+                            >
+                              {g}
+                            </button>
+                          ))}
+                        </div>
+                      </div>
+                    </div>
+                    <div className="grid grid-cols-3 gap-2">
+                      <label className="block text-xs font-semibold text-slate-600">
+                        Wurftag {hundWurftag && calcAgeYears(hundWurftag, selectedEvent.date) ? `(${calcAgeYears(hundWurftag, selectedEvent.date)} J.)` : ''}
+                        <input
+                          type="date"
+                          value={hundWurftag}
+                          onChange={(e) => setHundWurftag(e.target.value)}
+                          className="mt-1 w-full rounded-xl border border-slate-200 bg-white px-2 py-1.5 text-xs text-slate-900"
+                        />
+                      </label>
+                      <label className="block text-xs font-semibold text-slate-600">
+                        ZB/Reg. Nr.
+                        <input
+                          type="text"
+                          value={hundZbRegNr}
+                          onChange={(e) => setHundZbRegNr(e.target.value)}
+                          className="mt-1 w-full rounded-xl border border-slate-200 bg-white px-2 py-1.5 text-xs text-slate-900"
+                        />
+                      </label>
+                      <label className="block text-xs font-semibold text-slate-600">
+                        LU-Kennung
+                        <input
+                          type="text"
+                          value={hundLuKennung}
+                          onChange={(e) => setHundLuKennung(e.target.value)}
+                          className="mt-1 w-full rounded-xl border border-slate-200 bg-white px-2 py-1.5 text-xs text-slate-900"
+                        />
+                      </label>
+                    </div>
+                    <div className="grid grid-cols-2 gap-2.5">
+                      <label className="block text-xs font-semibold text-slate-600">
+                        Postadresse
+                        <input
+                          type="text"
+                          placeholder="Straße, PLZ Ort"
+                          value={hfAdresse}
+                          onChange={(e) => setHfAdresse(e.target.value)}
+                          className="mt-1 w-full rounded-xl border border-slate-200 bg-white px-3 py-1.5 text-xs text-slate-900"
+                        />
+                      </label>
+                      <div className="text-xs font-semibold text-slate-600">
+                        Geschlecht (HF)
+                        <div className="mt-1 grid grid-cols-2 gap-1.5">
+                          {(['Weiblich', 'Männlich'] as const).map((g) => (
+                            <button
+                              key={g}
+                              type="button"
+                              onClick={() => setHfGeschlecht(hfGeschlecht === g ? '' : g)}
+                              className={`rounded-xl py-1.5 text-xs font-semibold ${
+                                hfGeschlecht === g ? 'bg-teal-700 text-white' : 'bg-white text-slate-700 ring-1 ring-slate-200'
+                              }`}
+                            >
+                              {g === 'Weiblich' ? 'W' : 'M'}
+                            </button>
+                          ))}
+                        </div>
+                      </div>
+                    </div>
+                    <div className="grid grid-cols-3 gap-2">
+                      <label className="block text-xs font-semibold text-slate-600">
+                        Telefon
+                        <input
+                          type="tel"
+                          value={hfTelefon}
+                          onChange={(e) => setHfTelefon(e.target.value)}
+                          className="mt-1 w-full rounded-xl border border-slate-200 bg-white px-2 py-1.5 text-xs text-slate-900"
+                        />
+                      </label>
+                      <label className="block text-xs font-semibold text-slate-600">
+                        Verband
+                        <input
+                          type="text"
+                          value={hfVerband}
+                          onChange={(e) => setHfVerband(e.target.value)}
+                          className="mt-1 w-full rounded-xl border border-slate-200 bg-white px-2 py-1.5 text-xs text-slate-900"
+                        />
+                      </label>
+                      <label className="block text-xs font-semibold text-slate-600">
+                        Mitgl.nr.
+                        <input
+                          type="text"
+                          value={hfMitglNr}
+                          onChange={(e) => setHfMitglNr(e.target.value)}
+                          className="mt-1 w-full rounded-xl border border-slate-200 bg-white px-2 py-1.5 text-xs text-slate-900"
+                        />
+                      </label>
+                    </div>
+                    <div className="rounded-xl bg-white p-2.5 ring-1 ring-slate-200/80">
+                      <button
+                        type="button"
+                        onClick={() => setShowEigentuemer((v) => !v)}
+                        className="flex w-full items-center justify-between text-xs font-bold text-slate-700"
+                      >
+                        <span>Abweichende/r Hundeeigentümer/in</span>
+                        <span>{showEigentuemer ? '−' : '+'}</span>
+                      </button>
+                      {showEigentuemer && (
+                        <div className="mt-2 space-y-2">
+                          <input
+                            type="text"
+                            placeholder="Name"
+                            value={eigName}
+                            onChange={(e) => setEigName(e.target.value)}
+                            className="w-full rounded-lg border border-slate-200 px-2.5 py-1 text-xs"
+                          />
+                          <div className="grid grid-cols-2 gap-2">
+                            <input
+                              type="text"
+                              placeholder="Verband"
+                              value={eigVerband}
+                              onChange={(e) => setEigVerband(e.target.value)}
+                              className="w-full rounded-lg border border-slate-200 px-2.5 py-1 text-xs"
+                            />
+                            <input
+                              type="text"
+                              placeholder="Mitgl.nr."
+                              value={eigMitglNr}
+                              onChange={(e) => setEigMitglNr(e.target.value)}
+                              className="w-full rounded-lg border border-slate-200 px-2.5 py-1 text-xs"
+                            />
+                          </div>
+                        </div>
+                      )}
                     </div>
                   </div>
                 )}
@@ -1350,7 +1411,7 @@ export function GastPortalView({
               </div>
 
               <label className="block text-xs font-semibold text-slate-600">
-                E-Mail-Adresse * (für Bestätigung &amp; Nachmelde-Link)
+                E-Mail-Adresse *
                 <input
                   type="email"
                   required
@@ -1360,6 +1421,11 @@ export function GastPortalView({
                   className="mt-1 w-full rounded-xl border border-slate-200 px-3 py-2 text-sm text-slate-900"
                 />
               </label>
+              <div className="rounded-xl bg-teal-50/80 px-3 py-2 text-[11px] leading-snug text-teal-900 ring-1 ring-teal-200/80">
+                Du bekommst nach dem Absenden eine E-Mail mit einem{' '}
+                <strong>temporären Zugang zum Gastportal</strong> und einem{' '}
+                <strong>QR-Code</strong> für spätere Änderungen oder Nachmeldungen.
+              </div>
 
               <div className="grid grid-cols-2 gap-3">
                 <label className="block text-xs font-semibold text-slate-600">

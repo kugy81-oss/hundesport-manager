@@ -1267,20 +1267,82 @@ function submitGastMeldung_(p) {
   if (p.email) {
     try {
       const editUrl = 'https://app.hsv-lichtenfels.de/gast/?edit=' + encodeURIComponent(editToken);
-      sendClubEmail_(
-        p.email,
-        'Bestätigung Gast-Meldung: ' + (p.eventTitle || p.eventType) + ' (' + regId + ')',
+      const escHtml = function (s) {
+        return String(s || '')
+          .replace(/&/g, '&amp;')
+          .replace(/</g, '&lt;')
+          .replace(/>/g, '&gt;')
+          .replace(/"/g, '&quot;');
+      };
+
+      const plainBody =
         'Hallo ' + (p.handlerName || '') + ',\n\n' +
-        'vielen Dank für deine Meldung beim HSV Lichtenfels!\n' +
+        'vielen Dank für deine Meldung beim HSV Lichtenfels e.V.!\n' +
         'Veranstaltung: ' + (p.eventTitle || '') + ' am ' + (p.eventDate || '') + '\n' +
         'Verein: ' + (p.clubName || '') + '\n' +
         'Hund: ' + (p.dogName || '') + ' (Chip: ' + (p.chipNumber || '') + ')\n' +
         'Disziplinen / Klasse: ' + (p.disziplinen || '') + '\n' +
         'Anmelde-ID: ' + regId + '\n\n' +
-        'Falls du noch etwas nachbessern oder nachmelden möchtest, nutze einfach deinen persönlichen Link:\n' +
+        'Temporärer Zugang zum Gastportal (Änderungen & Nachmeldungen):\n' +
         editUrl + '\n\n' +
-        'Sportliche Grüße\nHSV Lichtenfels',
-        { replyTo: 'info@hsv-lichtenfels.de' }
+        'Den QR-Code für deinen direkten Zugang findest du in dieser E-Mail.\n\n' +
+        'Sportliche Grüße\nHSV Lichtenfels e.V.';
+
+      let qrBlob = null;
+      try {
+        const qrRes = UrlFetchApp.fetch(
+          'https://api.qrserver.com/v1/create-qr-code/?size=220x220&margin=8&data=' +
+            encodeURIComponent(editUrl),
+          { muteHttpExceptions: true }
+        );
+        if (qrRes.getResponseCode() === 200) {
+          qrBlob = qrRes.getBlob().setName('QR-Meldung-' + regId + '.png');
+        }
+      } catch (qrErr) {
+        console.warn('QR-Code Erstellung übersprungen:', qrErr);
+      }
+
+      const qrBlock = qrBlob
+        ? '<div style="margin:18px 0;padding:16px;background:#f0fdfa;border:1px solid #99f6e4;border-radius:12px;text-align:center">' +
+          '<div style="font-weight:bold;color:#115e59;margin-bottom:6px">Dein QR-Code für Änderungen &amp; Nachmeldungen</div>' +
+          '<img src="cid:qrCode" alt="QR-Code Portal-Zugang" width="180" height="180" style="display:block;margin:8px auto;border:1px solid #cbd5e1;border-radius:8px;background:#fff;padding:4px" />' +
+          '<div style="font-size:12px;color:#0f766e">Einfach mit dem Smartphone scannen, um deine Meldung im Gastportal zu öffnen.</div>' +
+          '</div>'
+        : '';
+
+      const htmlBody =
+        '<div style="font-family:Arial,Helvetica,sans-serif;max-width:560px;margin:0 auto;color:#0f172a;line-height:1.5">' +
+        '<h2 style="color:#0f766e;margin:0 0 8px">Bestätigung deiner Meldung</h2>' +
+        '<p>Hallo ' + escHtml(p.handlerName || '') + ',<br/>vielen Dank für deine Meldung beim <strong>HSV Lichtenfels e.V.</strong>!</p>' +
+        '<table style="width:100%;border-collapse:collapse;font-size:13px;margin:14px 0">' +
+        '<tr><td style="padding:6px 8px;border:1px solid #e2e8f0;background:#f8fafc;font-weight:bold;width:36%">Veranstaltung</td><td style="padding:6px 8px;border:1px solid #e2e8f0">' + escHtml(p.eventTitle || p.eventType) + '</td></tr>' +
+        '<tr><td style="padding:6px 8px;border:1px solid #e2e8f0;background:#f8fafc;font-weight:bold">Datum</td><td style="padding:6px 8px;border:1px solid #e2e8f0">' + escHtml(p.eventDate || '') + '</td></tr>' +
+        '<tr><td style="padding:6px 8px;border:1px solid #e2e8f0;background:#f8fafc;font-weight:bold">Anmelde-ID</td><td style="padding:6px 8px;border:1px solid #e2e8f0;font-family:monospace;font-weight:bold">' + escHtml(regId) + '</td></tr>' +
+        '<tr><td style="padding:6px 8px;border:1px solid #e2e8f0;background:#f8fafc;font-weight:bold">Verein</td><td style="padding:6px 8px;border:1px solid #e2e8f0">' + escHtml(p.clubName || '') + '</td></tr>' +
+        '<tr><td style="padding:6px 8px;border:1px solid #e2e8f0;background:#f8fafc;font-weight:bold">Hund</td><td style="padding:6px 8px;border:1px solid #e2e8f0">' + escHtml(p.dogName || '') + (p.chipNumber ? ' (Chip: ' + escHtml(p.chipNumber) + ')' : '') + '</td></tr>' +
+        '<tr><td style="padding:6px 8px;border:1px solid #e2e8f0;background:#f8fafc;font-weight:bold">Disziplinen / Klasse</td><td style="padding:6px 8px;border:1px solid #e2e8f0">' + escHtml(p.disziplinen || '') + '</td></tr>' +
+        '</table>' +
+        '<p style="font-size:13px">Über deinen <strong>temporären Portal-Zugang</strong> kannst du deine Meldung jederzeit einsehen, korrigieren oder Disziplinen nachmelden (solange noch nicht eingecheckt):</p>' +
+        '<p style="margin:14px 0"><a href="' + escHtml(editUrl) + '" style="display:inline-block;background:#0f766e;color:#ffffff;text-decoration:none;font-weight:bold;padding:10px 18px;border-radius:10px">Meldung öffnen / bearbeiten</a></p>' +
+        '<p style="font-size:11px;color:#64748b;word-break:break-all">Direktlink: ' + escHtml(editUrl) + '</p>' +
+        qrBlock +
+        '<p style="margin-top:20px;font-size:13px">Sportliche Grüße<br/><strong>HSV Lichtenfels e.V.</strong></p>' +
+        '</div>';
+
+      const mailOpts = {
+        replyTo: 'info@hsv-lichtenfels.de',
+        htmlBody: htmlBody,
+      };
+      if (qrBlob) {
+        mailOpts.inlineImages = { qrCode: qrBlob };
+        mailOpts.attachments = [qrBlob];
+      }
+
+      sendClubEmail_(
+        p.email,
+        'Bestätigung Gast-Meldung: ' + (p.eventTitle || p.eventType) + ' (' + regId + ')',
+        plainBody,
+        mailOpts
       );
     } catch (e) {
       console.error('Gast-Bestätigungs-Mail Versandfehler:', e);
