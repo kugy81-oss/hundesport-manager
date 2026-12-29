@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { Suspense, lazy, useCallback, useEffect, useMemo, useState } from 'react';
 import {
   BarChart3,
   CalendarDays,
@@ -76,19 +76,36 @@ import { TEAM_PRESETS } from './data/mockData';
 import { LoginScreen } from './components/LoginScreen';
 import { TermineView } from './components/TermineView';
 import { EingabeView } from './components/EingabeView';
-import { AuswertungView } from './components/AuswertungView';
 import { AushangBanner } from './components/AushangBanner';
 import { WetterWidget } from './components/WetterWidget';
 import { DiensteSection } from './components/DiensteSection';
-import { GastAdminView } from './components/GastAdminView';
-import { GastPortalView } from './components/GastPortalView';
-import { VereinHomepageView } from './components/VereinHomepageView';
-import { AdminPwaView } from './components/AdminPwaView';
-import { RoHubView } from './components/RoHubView';
-import { TrainingskartenView } from './components/TrainingskartenView';
-import { KasseView } from './components/KasseView';
 import { SettingsModal } from './components/SettingsModal';
 import { TeamLoginModal } from './components/TeamLoginModal';
+
+const AuswertungView = lazy(() =>
+  import('./components/AuswertungView').then((m) => ({ default: m.AuswertungView }))
+);
+const GastAdminView = lazy(() =>
+  import('./components/GastAdminView').then((m) => ({ default: m.GastAdminView }))
+);
+const GastPortalView = lazy(() =>
+  import('./components/GastPortalView').then((m) => ({ default: m.GastPortalView }))
+);
+const VereinHomepageView = lazy(() =>
+  import('./components/VereinHomepageView').then((m) => ({ default: m.VereinHomepageView }))
+);
+const AdminPwaView = lazy(() =>
+  import('./components/AdminPwaView').then((m) => ({ default: m.AdminPwaView }))
+);
+const RoHubView = lazy(() =>
+  import('./components/RoHubView').then((m) => ({ default: m.RoHubView }))
+);
+const TrainingskartenView = lazy(() =>
+  import('./components/TrainingskartenView').then((m) => ({ default: m.TrainingskartenView }))
+);
+const KasseView = lazy(() =>
+  import('./components/KasseView').then((m) => ({ default: m.KasseView }))
+);
 import { APP_VERSION } from './lib/version';
 import type { AppData, AppTab, UserAccount, UserProfile, ZusageStatus } from './types';
 
