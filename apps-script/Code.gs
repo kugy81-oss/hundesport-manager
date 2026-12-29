@@ -1721,7 +1721,17 @@ function uploadDokument_(idToken, loginToken, p) {
   const bytes = Utilities.base64Decode(base64Data);
   const blob = Utilities.newBlob(bytes, mimeType, fileName);
   const file = folder.createFile(blob);
-  file.setSharing(DriveApp.Access.ANYONE_WITH_LINK, DriveApp.Permission.VIEW);
+  let sharingMode = 'public';
+  try {
+    file.setSharing(DriveApp.Access.ANYONE_WITH_LINK, DriveApp.Permission.VIEW);
+  } catch (e1) {
+    try {
+      file.setSharing(DriveApp.Access.DOMAIN_WITH_LINK, DriveApp.Permission.VIEW);
+      sharingMode = 'domain';
+    } catch (e2) {
+      sharingMode = 'private';
+    }
+  }
 
   const url = 'https://drive.google.com/file/d/' + file.getId() + '/view';
   const id = 'DOK-' + Utilities.getUuid().slice(0, 6).toUpperCase();
