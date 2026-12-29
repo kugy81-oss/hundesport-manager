@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   ArrowLeft,
   CalendarDays,
@@ -26,7 +26,7 @@ import {
 import type { AdminUserRecord, AppData, Aushang, GastStatus, UserRole } from '../types';
 import { callAdminApi, getMeldeConfig, saveMeldeConfig } from '../lib/api';
 import { APP_VERSION } from '../lib/version';
-import { getGoogleIdToken, getQrLoginToken, getRoleLabel } from '../lib/auth';
+import { getGoogleClientId, getGoogleIdToken, getQrLoginToken, getRoleLabel, setGoogleIdToken } from '../lib/auth';
 import { GastAdminView } from './GastAdminView';
 import { TrainingskartenView } from './TrainingskartenView';
 
@@ -103,6 +103,35 @@ export function AdminPwaView({
   const [savingUser, setSavingUser] = useState(false);
   const [busyUserRow, setBusyUserRow] = useState<number | null>(null);
   const [busyAction, setBusyAction] = useState<string | null>(null);
+  const [showReAuth, setShowReAuth] = useState(false);
+  const reAuthBtnRef = useRef<HTMLDivElement | null>(null);
+
+  useEffect(() => {
+    if (!showReAuth || !reAuthBtnRef.current) return;
+    const clientId = getGoogleClientId();
+    const gsi = window.google?.accounts?.id;
+    if (!clientId || !gsi) return;
+    reAuthBtnRef.current.innerHTML = '';
+    gsi.initialize({
+      client_id: clientId,
+      callback: (resp: { credential?: string }) => {
+        if (!resp.credential) return;
+        setGoogleIdToken(resp.credential);
+        setShowReAuth(false);
+        setError(null);
+        showToast('✅ Google-Sitzung verlängert.');
+        void loadAdminOverview();
+        void onRefreshAppData();
+      },
+    });
+    gsi.renderButton(reAuthBtnRef.current, {
+      theme: 'outline',
+      size: 'large',
+      width: 260,
+      text: 'continue_with',
+      shape: 'pill',
+    });
+  }, [showReAuth]);
 
   // Benutzer Filter & Edit/Create State
   const [userFilter, setUserFilter] = useState<'all' | 'member' | 'temp' | 'blocked'>('all');
@@ -201,6 +230,13 @@ export function AdminPwaView({
     verein: '',
     richter: '',
     abgesagt: false,
+    kategorie: 'turnier_THS' as
+      | 'turnier_THS'
+      | 'turnier_RO'
+      | 'training_THS'
+      | 'training_RO'
+      | 'training_Alle'
+      | 'training_Sonstiges',
   });
   const [editingTrainingId, setEditingTrainingId] = useState<string | null>(null);
   const [trEdit, setTrEdit] = useState({
@@ -212,6 +248,13 @@ export function AdminPwaView({
     trainer: '',
     wertigkeit: 0,
     status: 'Geplant' as 'Geplant' | 'Abgesagt',
+    kategorie: 'training_THS' as
+      | 'training_THS'
+      | 'training_RO'
+      | 'training_Alle'
+      | 'training_Sonstiges'
+      | 'turnier_THS'
+      | 'turnier_RO',
   });
 
   const isSuperAdmin = isMarcoAdminEmail(currentUserEmail);
@@ -599,13 +642,53 @@ export function AdminPwaView({
               </div>
             )}
             {error && (
-              <div className="flex items-start gap-2 rounded-2xl border border-rose-300 bg-rose-600 px-4 py-2.5 text-xs font-bold text-white shadow-xl">
-                <span className="flex-1">{error}</span>
-                <button type="button" onClick={() => setError(null)} className="opacity-80 hover:opacity-100">
-                  <X className="h-3.5 w-3.5" />
-                </button>
+              <div className="flex flex-col gap-2 rounded-2xl border border-rose-300 bg-rose-600 px-4 py-2.5 text-xs font-bold text-white shadow-xl">
+                <div className="flex items-start gap-2">
+                  <span className="flex-1">{error}</span>
+                  <button type="button" onClick={() => setError(null)} className="opacity-80 hover:opacity-100">
+                    <X className="h-3.5 w-3.5" />
+                  </button>
+                </div>
+                {/token|abgelaufen|ungültig|berechtigung|sitzung/i.test(error) && (
+                  <button
+                    type="button"
+                    onClick={() => setShowReAuth(true)}
+                    className="inline-flex w-fit items-center gap-1.5 rounded-xl bg-white px-3 py-1 text-[11px] font-bold text-rose-700 hover:bg-rose-50"
+                  >
+                    <RefreshCw className="h-3 w-3" />
+                    Google-Sitzung verlängern
+                  </button>
+                )}
               </div>
             )}
+          </div>
+        )}
+
+        {showReAuth && (
+          <div
+            className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/50 p-4 backdrop-blur-sm"
+            onClick={() => setShowReAuth(false)}
+          >
+            <div
+              className="w-full max-w-sm space-y-4 rounded-3xl bg-white p-6 text-center shadow-2xl ring-1 ring-slate-200"
+              onClick={(e) => e.stopPropagation()}
+            >
+              <div className="flex items-center justify-between">
+                <h3 className="text-base font-extrabold text-slate-900">Google-Sitzung verlängern</h3>
+                <button
+                  type="button"
+                  onClick={() => setShowReAuth(false)}
+                  className="rounded-lg p-1 text-slate-400 hover:bg-slate-100 hover:text-slate-700"
+                >
+                  <X className="h-4 w-4" />
+                </button>
+              </div>
+              <p className="text-xs leading-relaxed text-slate-600">
+                Dein Google-Token läuft aus Sicherheitsgründen nach 1 Stunde ab. Ein Klick verlängert
+                deine Sitzung sofort — ohne Ausloggen.
+              </p>
+              <div ref={reAuthBtnRef} className="flex min-h-[44px] justify-center" />
+            </div>
           </div>
         )}
 
@@ -1928,6 +2011,27 @@ export function AdminPwaView({
             <div className="flex flex-wrap items-center gap-2">
               <button
                 type="button"
+                onClick={() =>
+                  setKiForm({
+                    typ: 'Training',
+                    datum: todayIso,
+                    uhrzeit: '18:00',
+                    ende: '',
+                    sportart: 'THS',
+                    thema: '',
+                    ort: 'Vereinsgelände Schönsreuth',
+                    trainer: 'Verein',
+                    wertigkeit: 0,
+                    unterVorbehalt: false,
+                  })
+                }
+                className="inline-flex items-center gap-1.5 rounded-xl bg-slate-900 px-4 py-2 text-xs font-bold text-white hover:bg-slate-800"
+              >
+                <Plus className="h-3.5 w-3.5" />
+                Klassisch anlegen
+              </button>
+              <button
+                type="button"
                 disabled={kiBusy || !kiText.trim()}
                 onClick={async () => {
                   setKiBusy(true);
@@ -2236,6 +2340,7 @@ export function AdminPwaView({
                             verein: t.verein || '',
                             richter: t.richter || '',
                             abgesagt: Boolean(t.abgesagt),
+                            kategorie: t.sportart === 'RO' ? 'turnier_RO' : 'turnier_THS',
                           });
                         }}
                         className="inline-flex items-center gap-1 rounded-xl border border-slate-200 px-3 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-50"
@@ -2313,6 +2418,21 @@ export function AdminPwaView({
                           onChange={(e) => setTuEdit((p) => ({ ...p, meldeschluss: e.target.value }))}
                           className="rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs"
                         />
+                        <select
+                          title="Kategorie wechseln"
+                          value={tuEdit.kategorie}
+                          onChange={(e) =>
+                            setTuEdit((p) => ({ ...p, kategorie: e.target.value as typeof tuEdit.kategorie }))
+                          }
+                          className="rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs font-semibold sm:col-span-2"
+                        >
+                          <option value="turnier_THS">Kategorie: THS-Turnier</option>
+                          <option value="turnier_RO">Kategorie: RO-Turnier</option>
+                          <option value="training_THS">→ Umwandeln in Training (THS)</option>
+                          <option value="training_RO">→ Umwandeln in Training (RO)</option>
+                          <option value="training_Alle">→ Umwandeln in Training (Alle)</option>
+                          <option value="training_Sonstiges">→ Umwandeln in Allg. Termin (Sonstiges)</option>
+                        </select>
                       </div>
                       <div className="flex flex-wrap items-center justify-between gap-2">
                         <label className="inline-flex items-center gap-1.5 text-xs font-semibold text-slate-700">
@@ -2334,25 +2454,88 @@ export function AdminPwaView({
                           <button
                             type="button"
                             onClick={async () => {
+                              setBusyAction('Speichere Turnier…');
                               try {
+                                const origKat = t.sportart === 'RO' ? 'turnier_RO' : 'turnier_THS';
                                 if (mode === 'api') {
-                                  await callAdminApi(
-                                    'updateTurnierById',
-                                    {
-                                      sportart: t.sportart,
-                                      origDatum: t.datum,
-                                      origVerein: t.verein,
-                                      ...tuEdit,
-                                    },
-                                    getGoogleIdToken(),
-                                    getQrLoginToken()
-                                  );
+                                  if (tuEdit.kategorie === origKat) {
+                                    await callAdminApi(
+                                      'updateTurnierById',
+                                      {
+                                        sportart: t.sportart,
+                                        origDatum: t.datum,
+                                        origVerein: t.verein,
+                                        ...tuEdit,
+                                      },
+                                      getGoogleIdToken(),
+                                      getQrLoginToken()
+                                    );
+                                  } else if (tuEdit.kategorie.startsWith('turnier_')) {
+                                    const newSport = tuEdit.kategorie === 'turnier_RO' ? 'RO' : 'THS';
+                                    await callAdminApi(
+                                      'importTermine',
+                                      {
+                                        items: [
+                                          {
+                                            typ: 'Turnier',
+                                            datum: tuEdit.datum,
+                                            sportart: newSport,
+                                            titel: tuEdit.name || t.name,
+                                            ort: tuEdit.verein || t.verein,
+                                            person: tuEdit.richter || '',
+                                          },
+                                        ],
+                                      },
+                                      getGoogleIdToken(),
+                                      getQrLoginToken()
+                                    );
+                                    await callAdminApi(
+                                      'deleteTurnierById',
+                                      { sportart: t.sportart, datum: t.datum, verein: t.verein, name: t.name },
+                                      getGoogleIdToken(),
+                                      getQrLoginToken()
+                                    );
+                                  } else {
+                                    const newSport = tuEdit.kategorie.replace('training_', '') as
+                                      | 'THS'
+                                      | 'RO'
+                                      | 'Alle'
+                                      | 'Sonstiges';
+                                    await callAdminApi(
+                                      'saveTraining',
+                                      {
+                                        datum: tuEdit.datum,
+                                        uhrzeit: '18:00',
+                                        ende: '',
+                                        sportart: newSport,
+                                        thema: tuEdit.name || t.name || 'Vereinstermin',
+                                        ort: tuEdit.verein || t.verein || 'Vereinsgelände Schönsreuth',
+                                        trainer: 'Verein',
+                                        wertigkeit: 0,
+                                        status: tuEdit.abgesagt ? 'Abgesagt' : 'Geplant',
+                                      },
+                                      getGoogleIdToken(),
+                                      getQrLoginToken()
+                                    );
+                                    await callAdminApi(
+                                      'deleteTurnierById',
+                                      { sportart: t.sportart, datum: t.datum, verein: t.verein, name: t.name },
+                                      getGoogleIdToken(),
+                                      getQrLoginToken()
+                                    );
+                                  }
                                 }
                                 await onRefreshAppData();
-                                showToast('Turnier aktualisiert.');
+                                showToast(
+                                  tuEdit.kategorie === origKat
+                                    ? '✅ Turnier aktualisiert.'
+                                    : '✅ Kategorie geändert & verschoben.'
+                                );
                                 setEditingTurnierId(null);
                               } catch (err) {
                                 setError(err instanceof Error ? err.message : 'Turnier konnte nicht gespeichert werden.');
+                              } finally {
+                                setBusyAction(null);
                               }
                             }}
                             className="rounded-lg bg-teal-700 px-3 py-1 text-xs font-bold text-white"
@@ -2421,6 +2604,7 @@ export function AdminPwaView({
                               trainer: tr.trainer || '',
                               wertigkeit: tr.wertigkeit ?? 0,
                               status: tr.status || 'Geplant',
+                              kategorie: (`training_${tr.sportart || 'Alle'}` as typeof trEdit.kategorie),
                             });
                           }}
                           className="inline-flex items-center gap-1 rounded-xl border border-slate-200 px-3 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-50"
@@ -2489,6 +2673,21 @@ export function AdminPwaView({
                           <option value={1.5}>1,5 Pkt.</option>
                           <option value={2}>2 Pkt.</option>
                         </select>
+                        <select
+                          title="Kategorie wechseln"
+                          value={trEdit.kategorie}
+                          onChange={(e) =>
+                            setTrEdit((p) => ({ ...p, kategorie: e.target.value as typeof trEdit.kategorie }))
+                          }
+                          className="rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs font-semibold sm:col-span-2"
+                        >
+                          <option value="training_THS">Kategorie: Training (THS)</option>
+                          <option value="training_RO">Kategorie: Training (RO)</option>
+                          <option value="training_Alle">Kategorie: Training (Alle)</option>
+                          <option value="training_Sonstiges">Kategorie: Allg. Termin (Sonstiges)</option>
+                          <option value="turnier_THS">→ Umwandeln in THS-Turnier</option>
+                          <option value="turnier_RO">→ Umwandeln in RO-Turnier</option>
+                        </select>
                       </div>
                       <div className="flex justify-end gap-2">
                         <button
@@ -2501,24 +2700,64 @@ export function AdminPwaView({
                         <button
                           type="button"
                           onClick={async () => {
+                            setBusyAction('Speichere Termin…');
                             try {
+                              const isTurnierTarget = trEdit.kategorie.startsWith('turnier_');
                               if (mode === 'api') {
-                                await callAdminApi(
-                                  'updateTrainingById',
-                                  {
-                                    id: tr.id,
-                                    sportart: tr.sportart,
-                                    ...trEdit,
-                                  },
-                                  getGoogleIdToken(),
-                                  getQrLoginToken()
-                                );
+                                if (isTurnierTarget) {
+                                  const newSport = trEdit.kategorie === 'turnier_RO' ? 'RO' : 'THS';
+                                  await callAdminApi(
+                                    'importTermine',
+                                    {
+                                      items: [
+                                        {
+                                          typ: 'Turnier',
+                                          datum: trEdit.datum,
+                                          sportart: newSport,
+                                          titel: trEdit.thema,
+                                          ort: trEdit.ort,
+                                          person: trEdit.trainer,
+                                        },
+                                      ],
+                                    },
+                                    getGoogleIdToken(),
+                                    getQrLoginToken()
+                                  );
+                                  await callAdminApi(
+                                    'deleteTrainingById',
+                                    { id: tr.id },
+                                    getGoogleIdToken(),
+                                    getQrLoginToken()
+                                  );
+                                } else {
+                                  const newSport = trEdit.kategorie.replace('training_', '') as
+                                    | 'THS'
+                                    | 'RO'
+                                    | 'Alle'
+                                    | 'Sonstiges';
+                                  await callAdminApi(
+                                    'updateTrainingById',
+                                    {
+                                      id: tr.id,
+                                      ...trEdit,
+                                      sportart: newSport,
+                                    },
+                                    getGoogleIdToken(),
+                                    getQrLoginToken()
+                                  );
+                                }
                               }
                               await onRefreshAppData();
-                              showToast('Training & Wertigkeit gespeichert.');
+                              showToast(
+                                isTurnierTarget
+                                  ? '✅ In Turnier umgewandelt!'
+                                  : '✅ Training & Wertigkeit gespeichert.'
+                              );
                               setEditingTrainingId(null);
                             } catch (err) {
                               setError(err instanceof Error ? err.message : 'Training konnte nicht gespeichert werden.');
+                            } finally {
+                              setBusyAction(null);
                             }
                           }}
                           className="rounded-lg bg-teal-700 px-3 py-1 text-xs font-bold text-white"

@@ -9,6 +9,7 @@ import {
   HelpCircle,
   MapPin,
   MessageSquare,
+  Pencil,
   Plus,
   Trash2,
   Trophy,
@@ -20,6 +21,8 @@ import {
 import { RO_KLASSEN, THS_DISZIPLINEN } from '../data/mockData';
 import { downloadIcsEvent } from '../lib/ics';
 import { getLocationLabel, getMapsUrl } from '../lib/maps';
+import { callAdminApi } from '../lib/api';
+import { getGoogleIdToken, getQrLoginToken } from '../lib/auth';
 import type {
   Abwesenheit,
   AppData,
@@ -47,6 +50,7 @@ interface TermineViewProps {
   onSaveAbwesenheit: (input: Omit<Abwesenheit, 'id' | 'erstelltAm'>) => Promise<void>;
   onDeleteAbwesenheit: (id: string) => Promise<void>;
   onStartLive: (turnier: Turnier) => void;
+  onRefreshData?: () => Promise<void>;
   onDeductCard?: (cardId: string, memberName: string, trainingThema: string, unitCost: number) => Promise<void>;
 }
 
@@ -78,6 +82,7 @@ export function TermineView({
   onSaveAbwesenheit,
   onDeleteAbwesenheit,
   onStartLive,
+  onRefreshData,
   onDeductCard,
 }: TermineViewProps) {
   const [typFilter, setTypFilter] = useState<TypFilter>('Alle');
@@ -87,6 +92,73 @@ export function TermineView({
   const [showCreateModal, setShowCreateModal] = useState<'training' | 'turnier' | 'abwesenheit' | null>(null);
   const [meldeTurnier, setMeldeTurnier] = useState<Turnier | null>(null);
   const [saving, setSaving] = useState(false);
+
+  // Inline Bearbeiten (Trainer & Admin)
+  const [editTarget, setEditTarget] = useState<
+    | { kind: 'training'; orig: Training }
+    | { kind: 'turnier'; orig: Turnier }
+    | null
+  >(null);
+  const [editForm, setEditForm] = useState({
+    title: '',
+    datum: '',
+    uhrzeit: '',
+    ende: '',
+    meldeschluss: '',
+    ort: '',
+    trainer: '',
+    wertigkeit: 0,
+    abgesagt: false,
+    kategorie: 'training_THS' as
+      | 'training_THS'
+      | 'training_RO'
+      | 'training_Alle'
+      | 'training_Sonstiges'
+      | 'turnier_THS'
+      | 'turnier_RO',
+  });
+  const [editBusy, setEditBusy] = useState(false);
+  const [editError, setEditError] = useState<string | null>(null);
+  const [editToast, setEditToast] = useState<string | null>(null);
+
+  const openEditTraining = (tr: Training) => {
+    setEditError(null);
+    setEditForm({
+      title: tr.thema || '',
+      datum: tr.datum || '',
+      uhrzeit: tr.uhrzeit || '',
+      ende: tr.ende || '',
+      meldeschluss: '',
+      ort: tr.ort || '',
+      trainer: tr.trainer || '',
+      wertigkeit: tr.wertigkeit ?? 0,
+      abgesagt: tr.status === 'Abgesagt',
+      kategorie: (`training_${tr.sportart || 'Alle'}` as typeof editForm.kategorie),
+    });
+    setEditTarget({ kind: 'training', orig: tr });
+  };
+
+  const openEditTurnier = (tu: Turnier) => {
+    setEditError(null);
+    setEditForm({
+      title: tu.name || '',
+      datum: tu.datum || '',
+      uhrzeit: '18:00',
+      ende: '',
+      meldeschluss: tu.meldeschluss || '',
+      ort: tu.verein || '',
+      trainer: tu.richter || '',
+      wertigkeit: 0,
+      abgesagt: Boolean(tu.abgesagt),
+      kategorie: tu.sportart === 'RO' ? 'turnier_RO' : 'turnier_THS',
+    });
+    setEditTarget({ kind: 'turnier', orig: tu });
+  };
+
+  const showEditToast = (msg: string) => {
+    setEditToast(msg);
+    window.setTimeout(() => setEditToast(null), 3500);
+  };
 
   // Zusage Kommentar State (pro Training aufklappbar)
   const [commentOpenFor, setCommentOpenFor] = useState<string | null>(null);
@@ -596,6 +668,16 @@ export function TermineView({
                           <CalendarPlus className="h-3.5 w-3.5" />
                           Kalender
                         </button>
+                        {isAdmin && (
+                          <button
+                            type="button"
+                            onClick={() => openEditTraining(tr)}
+                            className="inline-flex items-center gap-1 text-[11px] font-semibold text-teal-700 hover:text-teal-900"
+                          >
+                            <Pencil className="h-3.5 w-3.5" />
+                            Bearbeiten
+                          </button>
+                        )}
                       </div>
 
                       {commentOpenFor === tr.id && (
@@ -824,6 +906,16 @@ export function TermineView({
                       <Zap className="h-3.5 w-3.5 text-amber-600" />
                       Live
                     </button>
+                    {isAdmin && (
+                      <button
+                        type="button"
+                        onClick={() => openEditTurnier(tu)}
+                        className="inline-flex items-center gap-1 rounded-xl bg-teal-50 px-2.5 py-1.5 text-xs font-semibold text-teal-800 hover:bg-teal-100"
+                      >
+                        <Pencil className="h-3.5 w-3.5" />
+                        Bearbeiten
+                      </button>
+                    )}
                   </div>
                   <button
                     onClick={() => {
@@ -1393,6 +1485,333 @@ export function TermineView({
                 ? 'Speichere...'
                 : `${mDisziplinen.length} ${mDisziplinen.length === 1 ? 'Start' : 'Starts'} melden`}
             </button>
+          </form>
+        </div>
+      )}
+
+      {editToast && (
+        <div className="fixed bottom-20 right-4 z-50 rounded-2xl bg-emerald-600 px-4 py-2.5 text-xs font-bold text-white shadow-xl">
+          {editToast}
+        </div>
+      )}
+
+      {editTarget && (
+        <div
+          className="fixed inset-0 z-50 flex items-end justify-center bg-slate-900/40 p-3 backdrop-blur-xs sm:items-center"
+          onClick={() => !editBusy && setEditTarget(null)}
+        >
+          <form
+            onClick={(e) => e.stopPropagation()}
+            onSubmit={async (e) => {
+              e.preventDefault();
+              setEditBusy(true);
+              setEditError(null);
+              try {
+                const isTurnierTarget = editForm.kategorie.startsWith('turnier_');
+                const idToken = getGoogleIdToken();
+                const qrToken = getQrLoginToken();
+
+                if (editTarget.kind === 'training') {
+                  const tr = editTarget.orig;
+                  if (isTurnierTarget) {
+                    const newSport = editForm.kategorie === 'turnier_RO' ? 'RO' : 'THS';
+                    await callAdminApi(
+                      'importTermine',
+                      {
+                        items: [
+                          {
+                            typ: 'Turnier',
+                            datum: editForm.datum,
+                            sportart: newSport,
+                            titel: editForm.title.trim() || tr.thema,
+                            ort: editForm.ort.trim() || tr.ort,
+                            person: editForm.trainer.trim(),
+                          },
+                        ],
+                      },
+                      idToken,
+                      qrToken
+                    );
+                    await callAdminApi('deleteTrainingById', { id: tr.id }, idToken, qrToken);
+                  } else {
+                    const newSport = editForm.kategorie.replace('training_', '') as Sportart;
+                    await callAdminApi(
+                      'updateTrainingById',
+                      {
+                        id: tr.id,
+                        thema: editForm.title.trim(),
+                        datum: editForm.datum,
+                        uhrzeit: editForm.uhrzeit,
+                        ende: editForm.ende,
+                        ort: editForm.ort.trim(),
+                        trainer: editForm.trainer.trim(),
+                        wertigkeit: editForm.wertigkeit,
+                        status: editForm.abgesagt ? 'Abgesagt' : 'Geplant',
+                        sportart: newSport,
+                      },
+                      idToken,
+                      qrToken
+                    );
+                  }
+                } else {
+                  const tu = editTarget.orig;
+                  const origKat = tu.sportart === 'RO' ? 'turnier_RO' : 'turnier_THS';
+                  if (editForm.kategorie === origKat) {
+                    await callAdminApi(
+                      'updateTurnierById',
+                      {
+                        sportart: tu.sportart,
+                        origDatum: tu.datum,
+                        origVerein: tu.verein,
+                        name: editForm.title.trim(),
+                        datum: editForm.datum,
+                        meldeschluss: editForm.meldeschluss,
+                        verein: editForm.ort.trim(),
+                        richter: editForm.trainer.trim(),
+                        abgesagt: editForm.abgesagt,
+                      },
+                      idToken,
+                      qrToken
+                    );
+                  } else if (isTurnierTarget) {
+                    const newSport = editForm.kategorie === 'turnier_RO' ? 'RO' : 'THS';
+                    await callAdminApi(
+                      'importTermine',
+                      {
+                        items: [
+                          {
+                            typ: 'Turnier',
+                            datum: editForm.datum,
+                            sportart: newSport,
+                            titel: editForm.title.trim() || tu.name,
+                            ort: editForm.ort.trim() || tu.verein,
+                            person: editForm.trainer.trim(),
+                          },
+                        ],
+                      },
+                      idToken,
+                      qrToken
+                    );
+                    await callAdminApi(
+                      'deleteTurnierById',
+                      { sportart: tu.sportart, datum: tu.datum, verein: tu.verein, name: tu.name },
+                      idToken,
+                      qrToken
+                    );
+                  } else {
+                    const newSport = editForm.kategorie.replace('training_', '') as Sportart;
+                    await callAdminApi(
+                      'saveTraining',
+                      {
+                        datum: editForm.datum,
+                        uhrzeit: editForm.uhrzeit || '18:00',
+                        ende: editForm.ende,
+                        sportart: newSport,
+                        thema: editForm.title.trim() || tu.name,
+                        ort: editForm.ort.trim() || tu.verein,
+                        trainer: 'Verein',
+                        wertigkeit: editForm.wertigkeit,
+                        status: editForm.abgesagt ? 'Abgesagt' : 'Geplant',
+                      },
+                      idToken,
+                      qrToken
+                    );
+                    await callAdminApi(
+                      'deleteTurnierById',
+                      { sportart: tu.sportart, datum: tu.datum, verein: tu.verein, name: tu.name },
+                      idToken,
+                      qrToken
+                    );
+                  }
+                }
+
+                if (onRefreshData) await onRefreshData();
+                setEditTarget(null);
+                showEditToast('✅ Termin gespeichert!');
+              } catch (err) {
+                setEditError(err instanceof Error ? err.message : 'Speichern fehlgeschlagen.');
+              } finally {
+                setEditBusy(false);
+              }
+            }}
+            className="w-full max-w-md space-y-3 rounded-3xl bg-white p-5 shadow-2xl ring-1 ring-slate-200"
+          >
+            <div className="flex items-center justify-between">
+              <h3 className="text-base font-extrabold text-slate-900">
+                {editTarget.kind === 'turnier' ? 'Turnier bearbeiten' : 'Termin bearbeiten'}
+              </h3>
+              <button
+                type="button"
+                disabled={editBusy}
+                onClick={() => setEditTarget(null)}
+                className="rounded-lg p-1 text-slate-400 hover:bg-slate-100 hover:text-slate-700"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+
+            <div className="space-y-2.5 text-xs">
+              <label className="block font-semibold text-slate-600">
+                Kategorie
+                <select
+                  value={editForm.kategorie}
+                  onChange={(e) =>
+                    setEditForm((p) => ({ ...p, kategorie: e.target.value as typeof editForm.kategorie }))
+                  }
+                  className="mt-1 w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs font-semibold text-slate-900"
+                >
+                  <option value="training_THS">Training (THS)</option>
+                  <option value="training_RO">Training (RO)</option>
+                  <option value="training_Alle">Training (Alle)</option>
+                  <option value="training_Sonstiges">Allg. Termin (Sonstiges)</option>
+                  <option value="turnier_THS">THS-Turnier</option>
+                  <option value="turnier_RO">RO-Turnier</option>
+                </select>
+              </label>
+
+              <label className="block font-semibold text-slate-600">
+                Titel / Name *
+                <input
+                  required
+                  value={editForm.title}
+                  onChange={(e) => setEditForm((p) => ({ ...p, title: e.target.value }))}
+                  className="mt-1 w-full rounded-xl border border-slate-200 px-3 py-2 text-xs text-slate-900"
+                />
+              </label>
+
+              <div className="grid grid-cols-2 gap-2.5">
+                <label className="block font-semibold text-slate-600">
+                  Datum *
+                  <input
+                    required
+                    type="date"
+                    value={editForm.datum}
+                    onChange={(e) => setEditForm((p) => ({ ...p, datum: e.target.value }))}
+                    className="mt-1 w-full rounded-xl border border-slate-200 px-2.5 py-2 text-xs text-slate-900"
+                  />
+                </label>
+                {editForm.kategorie.startsWith('turnier_') ? (
+                  <label className="block font-semibold text-slate-600">
+                    Meldeschluss
+                    <input
+                      type="date"
+                      value={editForm.meldeschluss}
+                      onChange={(e) => setEditForm((p) => ({ ...p, meldeschluss: e.target.value }))}
+                      className="mt-1 w-full rounded-xl border border-slate-200 px-2.5 py-2 text-xs text-slate-900"
+                    />
+                  </label>
+                ) : (
+                  <label className="block font-semibold text-slate-600">
+                    Uhrzeit
+                    <input
+                      type="time"
+                      value={editForm.uhrzeit}
+                      onChange={(e) => setEditForm((p) => ({ ...p, uhrzeit: e.target.value }))}
+                      className="mt-1 w-full rounded-xl border border-slate-200 px-2.5 py-2 text-xs text-slate-900"
+                    />
+                  </label>
+                )}
+              </div>
+
+              <label className="block font-semibold text-slate-600">
+                {editForm.kategorie.startsWith('turnier_') ? 'Verein / Ort' : 'Ort / Maps-Link'}
+                <input
+                  value={editForm.ort}
+                  onChange={(e) => setEditForm((p) => ({ ...p, ort: e.target.value }))}
+                  className="mt-1 w-full rounded-xl border border-slate-200 px-3 py-2 text-xs text-slate-900"
+                />
+              </label>
+
+              {!editForm.kategorie.startsWith('turnier_') && (
+                <label className="block font-semibold text-slate-600">
+                  Karten-Wertigkeit
+                  <select
+                    value={editForm.wertigkeit}
+                    onChange={(e) => setEditForm((p) => ({ ...p, wertigkeit: Number(e.target.value) }))}
+                    className="mt-1 w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs text-slate-900"
+                  >
+                    <option value={0}>0 Pkt. (Standard)</option>
+                    <option value={0.5}>0,5 Pkt.</option>
+                    <option value={1}>1 Pkt.</option>
+                    <option value={1.5}>1,5 Pkt.</option>
+                    <option value={2}>2 Pkt.</option>
+                  </select>
+                </label>
+              )}
+
+              <label className="inline-flex items-center gap-2 font-semibold text-slate-700">
+                <input
+                  type="checkbox"
+                  checked={editForm.abgesagt}
+                  onChange={(e) => setEditForm((p) => ({ ...p, abgesagt: e.target.checked }))}
+                />
+                Abgesagt markieren
+              </label>
+            </div>
+
+            {editError && (
+              <div className="rounded-xl bg-rose-50 px-3 py-2 text-xs font-semibold text-rose-700">
+                {editError}
+              </div>
+            )}
+
+            <div className="flex items-center justify-between gap-2 pt-1">
+              <button
+                type="button"
+                disabled={editBusy}
+                onClick={async () => {
+                  const label = editTarget.kind === 'turnier' ? editTarget.orig.name : editTarget.orig.thema;
+                  if (!window.confirm(`„${label}“ wirklich endgültig löschen?`)) return;
+                  setEditBusy(true);
+                  setEditError(null);
+                  try {
+                    const idToken = getGoogleIdToken();
+                    const qrToken = getQrLoginToken();
+                    if (editTarget.kind === 'training') {
+                      await callAdminApi('deleteTrainingById', { id: editTarget.orig.id }, idToken, qrToken);
+                    } else {
+                      const tu = editTarget.orig;
+                      await callAdminApi(
+                        'deleteTurnierById',
+                        { sportart: tu.sportart, datum: tu.datum, verein: tu.verein, name: tu.name },
+                        idToken,
+                        qrToken
+                      );
+                    }
+                    if (onRefreshData) await onRefreshData();
+                    setEditTarget(null);
+                    showEditToast('🗑️ Termin gelöscht.');
+                  } catch (err) {
+                    setEditError(err instanceof Error ? err.message : 'Löschen fehlgeschlagen.');
+                  } finally {
+                    setEditBusy(false);
+                  }
+                }}
+                className="inline-flex items-center gap-1 rounded-xl border border-rose-200 bg-rose-50 px-3 py-2 text-xs font-bold text-rose-700 hover:bg-rose-100 disabled:opacity-50"
+              >
+                <Trash2 className="h-3.5 w-3.5" />
+                Löschen
+              </button>
+
+              <div className="flex gap-2">
+                <button
+                  type="button"
+                  disabled={editBusy}
+                  onClick={() => setEditTarget(null)}
+                  className="rounded-xl bg-slate-100 px-3 py-2 text-xs font-semibold text-slate-700"
+                >
+                  Abbrechen
+                </button>
+                <button
+                  type="submit"
+                  disabled={editBusy}
+                  className="inline-flex items-center gap-1 rounded-xl bg-teal-700 px-4 py-2 text-xs font-bold text-white hover:bg-teal-800 disabled:opacity-50"
+                >
+                  <Check className="h-3.5 w-3.5" />
+                  {editBusy ? 'Speichere…' : 'Speichern'}
+                </button>
+              </div>
+            </div>
           </form>
         </div>
       )}

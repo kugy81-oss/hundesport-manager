@@ -1287,6 +1287,7 @@ function readAushaenge_() {
 function adminSaveAushang(a) {
   assertAdmin_();
   const sheet = getOrCreateSheet(SHEET_AUSHANG, AUSHANG_HEADERS);
+  ensureColumn_(sheet, 'AufHomepage');
   const id = 'AUS-' + Utilities.getUuid().slice(0, 6).toUpperCase();
   sheet.appendRow([
     id,
@@ -1297,6 +1298,7 @@ function adminSaveAushang(a) {
     nowStr_(),
     a.aufHomepage ? 'Ja' : 'Nein',
   ]);
+  try { CacheService.getScriptCache().remove('public_bootstrap_v1'); } catch (e) {}
   return adminGetOverview();
 }
 
@@ -1304,6 +1306,7 @@ function adminToggleAushang(row, aktiv) {
   assertAdmin_();
   const sheet = getOrCreateSheet(SHEET_AUSHANG, AUSHANG_HEADERS);
   sheet.getRange(Number(row), 5).setValue(aktiv ? 'Ja' : 'Nein');
+  try { CacheService.getScriptCache().remove('public_bootstrap_v1'); } catch (e) {}
   return adminGetOverview();
 }
 
@@ -1311,6 +1314,7 @@ function adminDeleteAushang(row) {
   assertAdmin_();
   const sheet = getOrCreateSheet(SHEET_AUSHANG, AUSHANG_HEADERS);
   sheet.deleteRow(Number(row));
+  try { CacheService.getScriptCache().remove('public_bootstrap_v1'); } catch (e) {}
   return adminGetOverview();
 }
 
@@ -1942,7 +1946,7 @@ function adminSendEventInfo(p) {
 
 // ---------- Admin JSON API für die PWA (/admin/) ----------
 
-function assertApiAdmin_(idToken, loginToken) {
+function assertApiAdmin_(idToken, loginToken, allowTrainer) {
   let email = '';
   const token = String(loginToken || '').trim();
   if (idToken) {
@@ -1965,7 +1969,7 @@ function assertApiAdmin_(idToken, loginToken) {
     (u) =>
       !u.gesperrt &&
       !u.abgelaufen &&
-      u.role === 'admin' &&
+      (u.role === 'admin' || (allowTrainer && u.role === 'trainer')) &&
       ((email && u.email.toLowerCase() === email) || (token && u.loginToken === token))
   );
   if (match) {
@@ -1973,12 +1977,21 @@ function assertApiAdmin_(idToken, loginToken) {
     return;
   }
 
-  throw new Error('Keine Admin-Berechtigung für diese Aktion.');
+  throw new Error(allowTrainer ? 'Keine Trainer-/Admin-Berechtigung für diese Aktion.' : 'Keine Admin-Berechtigung für diese Aktion.');
 }
 
+var TRAINER_ALLOWED_ADMIN_METHODS = {
+  saveTraining: true,
+  updateTrainingById: true,
+  deleteTrainingById: true,
+  importTermine: true,
+  updateTurnierById: true,
+  deleteTurnierById: true,
+};
+
 function handleAdminApi_(body) {
-  assertApiAdmin_(body.idToken, body.loginToken);
   const method = String(body.method || '');
+  assertApiAdmin_(body.idToken, body.loginToken, Boolean(TRAINER_ALLOWED_ADMIN_METHODS[method]));
   const p = body.payload || {};
   switch (method) {
     case 'getOverview':

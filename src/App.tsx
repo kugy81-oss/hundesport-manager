@@ -602,6 +602,7 @@ export default function App() {
             profile={profile}
             teams={userOwnTeams}
             isAdmin={canManageTermine(activeUser.role)}
+            onRefreshData={loadData}
             onDeductCard={async (cardId, memberName, trainingThema, unitCost) => {
               const next = await deductTrainingskarte({
                 cardId,
