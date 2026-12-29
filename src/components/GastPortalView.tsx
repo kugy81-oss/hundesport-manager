@@ -15,7 +15,7 @@ import {
   Upload,
 } from 'lucide-react';
 import { RO_KLASSEN, THS_DISZIPLINEN } from '../data/mockData';
-import { fetchGastMeldungByToken } from '../lib/api';
+import { fetchGastMeldungByToken, uploadGastCsvBackup } from '../lib/api';
 import {
   calcAgeYears,
   printThsMeldeformular,
@@ -188,6 +188,8 @@ export function GastPortalView({
   const [chipNumber, setChipNumber] = useState('');
   const [disziplinen, setDisziplinen] = useState<string[]>([]);
   const [bulkRows, setBulkRows] = useState<CsvBulkRow[]>([]);
+  const [bulkCsvRaw, setBulkCsvRaw] = useState('');
+  const [bulkCsvFileName, setBulkCsvFileName] = useState('');
   const [skippedSamples, setSkippedSamples] = useState(0);
   const [showHowTo, setShowHowTo] = useState(false);
 
@@ -382,6 +384,21 @@ export function GastPortalView({
       }
       setSaving(true);
       try {
+        // Original-CSV als Sicherheitskopie in Google Drive ablegen (privat, nicht öffentlich)
+        if (bulkCsvRaw.trim()) {
+          try {
+            await uploadGastCsvBackup({
+              fileName: bulkCsvFileName || 'sammelanmeldung.csv',
+              csvContent: bulkCsvRaw,
+              eventType: selectedEvent.type,
+              eventTitle: selectedEvent.title,
+              eventDate: selectedEvent.date,
+              email: email.trim(),
+            });
+          } catch (backupErr) {
+            console.warn('CSV-Backup in Drive fehlgeschlagen:', backupErr);
+          }
+        }
         let lastRes = { registrationId: 'SAMMEL', editToken: '' };
         for (const r of bulkRows) {
           lastRes = await onSubmitGastMeldung({
@@ -410,6 +427,8 @@ export function GastPortalView({
           count: bulkRows.length,
         });
         setBulkRows([]);
+        setBulkCsvRaw('');
+        setBulkCsvFileName('');
         setSkippedSamples(0);
       } catch (err) {
         setError(err instanceof Error ? err.message : 'Sammelanmeldung fehlgeschlagen');
@@ -859,9 +878,12 @@ export function GastPortalView({
                     onChange={(e) => {
                       const f = e.target.files?.[0];
                       if (!f) return;
+                      setBulkCsvFileName(f.name);
                       const reader = new FileReader();
                       reader.onload = () => {
-                        const res = parseBulkCsv(String(reader.result || ''));
+                        const raw = String(reader.result || '');
+                        setBulkCsvRaw(raw);
+                        const res = parseBulkCsv(raw);
                         setBulkRows(res.rows);
                         setSkippedSamples(res.skippedSamples);
                       };

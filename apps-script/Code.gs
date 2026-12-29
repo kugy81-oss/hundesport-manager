@@ -83,6 +83,8 @@ function doPost(e) {
         return jsonResponse({ ok: true, data: handleTokenLogin_(body.loginToken) });
       case 'submitGastMeldung':
         return jsonResponse({ ok: true, data: submitGastMeldung_(payload) });
+      case 'uploadGastCsvBackup':
+        return jsonResponse({ ok: true, data: uploadGastCsvBackup_(payload) });
       case 'updateGastMeldungByToken':
         return jsonResponse({ ok: true, data: updateGastMeldungByToken_(payload) });
       case 'getGastByToken':
@@ -1225,6 +1227,54 @@ function submitKontaktAnfrage_(p) {
   }
 
   return { id: id, status: 'neu', erstelltAm: now, mailSent: clubMailSent, confirmSent: confirmMailSent };
+}
+
+function uploadGastCsvBackup_(p) {
+  if (p.website || p.hp) {
+    throw new Error('Ungültige Anfrage.');
+  }
+  const csvContent = String(p.csvContent || '');
+  if (!csvContent.trim()) {
+    throw new Error('Leere CSV-Datei.');
+  }
+  if (csvContent.length > 500000) {
+    throw new Error('CSV-Datei ist zu groß (max. 500 KB).');
+  }
+  const cache = CacheService.getScriptCache();
+  const globalCount = Number(cache.get('csv_rl_global') || '0');
+  if (globalCount >= 20) {
+    throw new Error('Zu viele CSV-Uploads in kurzer Zeit. Bitte später erneut versuchen.');
+  }
+  cache.put('csv_rl_global', String(globalCount + 1), 600);
+
+  const rootName = 'HSV_Gast_CSV_Backups';
+  const rootIt = DriveApp.getFoldersByName(rootName);
+  const rootFolder = rootIt.hasNext() ? rootIt.next() : DriveApp.createFolder(rootName);
+  const yearStr = String(p.eventDate || '').slice(0, 4).match(/^\d{4}$/)
+    ? String(p.eventDate).slice(0, 4)
+    : Utilities.formatDate(new Date(), Session.getScriptTimeZone(), 'yyyy');
+  const yearIt = rootFolder.getFoldersByName(yearStr);
+  const folder = yearIt.hasNext() ? yearIt.next() : rootFolder.createFolder(yearStr);
+
+  const clean = function (s, maxLen) {
+    return String(s || '')
+      .replace(/[^a-zA-Z0-9äöüÄÖÜß._-]+/g, '_')
+      .replace(/^_+|_+$/g, '')
+      .slice(0, maxLen || 40);
+  };
+  const ts = Utilities.formatDate(new Date(), Session.getScriptTimeZone(), 'yyyyMMdd_HHmmss');
+  const origName = clean(String(p.fileName || 'sammelanmeldung.csv').replace(/\.csv$/i, ''), 50) || 'sammelanmeldung';
+  const eventPart = clean(p.eventTitle || p.eventType || 'Turnier', 35);
+  const datePart = clean(p.eventDate || '', 12);
+  const fileName = [datePart, eventPart, origName, ts].filter(Boolean).join('_') + '.csv';
+
+  const blob = Utilities.newBlob('\uFEFF' + csvContent.replace(/^\uFEFF/, ''), 'text/csv; charset=utf-8', fileName);
+  const file = folder.createFile(blob);
+  return {
+    fileId: file.getId(),
+    fileName: file.getName(),
+    folderName: rootName + '/' + yearStr,
+  };
 }
 
 function submitGastMeldung_(p) {

@@ -879,6 +879,26 @@ export async function deductTrainingskarte(input: {
   });
 }
 
+export async function uploadGastCsvBackup(input: {
+  fileName: string;
+  csvContent: string;
+  eventType: string;
+  eventTitle: string;
+  eventDate: string;
+  email?: string;
+}): Promise<{ fileId: string; fileName: string; folderName: string } | null> {
+  const apiUrl = getApiUrl();
+  if (!apiUrl || !navigator.onLine) return null;
+  const res = await fetch(apiUrl, {
+    method: 'POST',
+    headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+    body: JSON.stringify({ action: 'uploadGastCsvBackup', payload: input }),
+  });
+  const json = await res.json();
+  if (!json.ok) throw new Error(json.error || 'CSV-Backup in Drive fehlgeschlagen');
+  return json.data || null;
+}
+
 export async function submitGastMeldung(
   input: Omit<GastMeldung, 'registrationId' | 'status' | 'createdAt' | 'editToken'>
 ): Promise<{ registrationId: string; editToken: string; data?: AppData }> {
