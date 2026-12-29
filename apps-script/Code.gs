@@ -1103,8 +1103,29 @@ function submitKontaktAnfrage_(p) {
     };
     if (bccList.length > 0) mailOpts.bcc = bccList.join(',');
     MailApp.sendEmail(mailOpts);
+    console.log('Kontakt-Mail gesendet an info@hsv-lichtenfels.de + BCC-Anzahl:', bccList.length);
   } catch (mailErr) {
     console.error('Kontakt-Mail Versandfehler:', mailErr);
+  }
+
+  // Eingangsbestätigung an den Absender
+  try {
+    MailApp.sendEmail({
+      to: email,
+      replyTo: 'info@hsv-lichtenfels.de',
+      subject: 'Eingangsbestätigung deiner Anfrage – HSV Lichtenfels e.V.',
+      body:
+        'Hallo ' + name + ',\n\n' +
+        'vielen Dank für deine Nachricht über unsere Homepage! Wir haben deine Anfrage erhalten und melden uns so schnell wie möglich bei dir.\n\n' +
+        'Zusammenfassung:\n' +
+        'Referenz: ' + id + '\n' +
+        'Thema: ' + thema + '\n' +
+        'Deine Nachricht:\n' + nachricht + '\n\n' +
+        'Sportliche Grüße\n' +
+        'HSV Lichtenfels e.V.',
+    });
+  } catch (confirmErr) {
+    console.error('Bestätigungs-Mail Versandfehler:', confirmErr);
   }
 
   return { id: id, status: 'neu', erstelltAm: now };
