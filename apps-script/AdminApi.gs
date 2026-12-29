@@ -247,6 +247,17 @@ function readBenutzer_() {
 }
 
 /** Komplette Übersicht für die Admin-Oberfläche. */
+/** Schnelle Übersicht speziell für die Admin-PWA (nur 2 Sheets, keine Trigger-Scans). */
+function adminGetPwaOverview() {
+  assertAdmin_();
+  return {
+    today: Utilities.formatDate(new Date(), tz_(), 'yyyy-MM-dd'),
+    user: Session.getActiveUser().getEmail() || '',
+    benutzer: readBenutzer_(),
+    aushaenge: readAushaenge_(),
+  };
+}
+
 function adminGetOverview() {
   assertAdmin_();
   return {
@@ -360,16 +371,22 @@ function adminUpdateBenutzer(u) {
   if (email) sheet.getRange(row, 1).setValue(email);
   sheet.getRange(row, 2, 1, 4).setValues([[name, role, hunde, firstHund]]);
   sheet.getRange(row, 12, 1, 4).setValues([[gueltigBis, eventRef, gesperrt, String(u.titel || '').trim()]]);
+  if (u.fast) {
+    return { updated: true, benutzer: readBenutzer_() };
+  }
   return { updated: true, overview: adminGetOverview() };
 }
 
-function adminDeleteBenutzer(row) {
+function adminDeleteBenutzer(row, fast) {
   assertAdmin_();
   assertSuperAdmin_();
   const r = Number(row);
   if (!r || r < 2) throw new Error('Ungültige Benutzer-Zeile.');
   const sheet = getOrCreateSheet(SHEETS.BENUTZER, BENUTZER_HEADERS);
   sheet.deleteRow(r);
+  if (fast) {
+    return { deleted: true, benutzer: readBenutzer_() };
+  }
   return { deleted: true, overview: adminGetOverview() };
 }
 
@@ -1966,12 +1983,14 @@ function handleAdminApi_(body) {
   switch (method) {
     case 'getOverview':
       return adminGetOverview();
+    case 'getPwaOverview':
+      return adminGetPwaOverview();
     case 'saveBenutzer':
       return adminSaveBenutzer(p);
     case 'updateBenutzer':
       return adminUpdateBenutzer(p);
     case 'deleteBenutzer':
-      return adminDeleteBenutzer(p.row);
+      return adminDeleteBenutzer(p.row, Boolean(p.fast));
     case 'regenerateToken':
       return adminRegenerateToken(p.row);
     case 'saveAushang':

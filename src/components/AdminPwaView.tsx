@@ -67,9 +67,37 @@ export function AdminPwaView({
   onUpdateGastStatus,
 }: AdminPwaViewProps) {
   const [activeTab, setActiveTab] = useState<AdminTab>('dashboard');
-  const [benutzer, setBenutzer] = useState<AdminUserRecord[]>([]);
-  const [aushaenge, setAushaenge] = useState<Aushang[]>(() => data.aushaenge || []);
-  const [loading, setLoading] = useState(true);
+  const [benutzer, setBenutzer] = useState<AdminUserRecord[]>(() => {
+    try {
+      const raw = localStorage.getItem('hm_admin_pwa_cache_v1');
+      if (raw) {
+        const parsed = JSON.parse(raw) as { benutzer?: AdminUserRecord[] };
+        if (Array.isArray(parsed.benutzer)) return parsed.benutzer;
+      }
+    } catch {
+      // ignore
+    }
+    return [];
+  });
+  const [aushaenge, setAushaenge] = useState<Aushang[]>(() => {
+    try {
+      const raw = localStorage.getItem('hm_admin_pwa_cache_v1');
+      if (raw) {
+        const parsed = JSON.parse(raw) as { aushaenge?: Aushang[] };
+        if (Array.isArray(parsed.aushaenge)) return parsed.aushaenge;
+      }
+    } catch {
+      // ignore
+    }
+    return data.aushaenge || [];
+  });
+  const [loading, setLoading] = useState(() => {
+    try {
+      return !localStorage.getItem('hm_admin_pwa_cache_v1');
+    } catch {
+      return true;
+    }
+  });
   const [toast, setToast] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [savingUser, setSavingUser] = useState(false);
@@ -193,6 +221,17 @@ export function AdminPwaView({
     setTimeout(() => setToast(null), 4000);
   };
 
+  const saveAdminCache = useCallback((nextBenutzer: AdminUserRecord[], nextAushaenge: Aushang[]) => {
+    try {
+      localStorage.setItem(
+        'hm_admin_pwa_cache_v1',
+        JSON.stringify({ benutzer: nextBenutzer, aushaenge: nextAushaenge })
+      );
+    } catch {
+      // ignore
+    }
+  }, []);
+
   const loadAdminOverview = useCallback(async () => {
     try {
       localStorage.removeItem('hm_demo_admin_users_v2');
@@ -200,21 +239,23 @@ export function AdminPwaView({
     } catch {
       // ignore
     }
-    setLoading(true);
     setError(null);
     try {
       const ov = await callAdminApi<{
         benutzer?: AdminUserRecord[];
         aushaenge?: Aushang[];
-      }>('getOverview', {}, getGoogleIdToken(), getQrLoginToken());
-      if (Array.isArray(ov.benutzer)) setBenutzer(ov.benutzer);
-      if (Array.isArray(ov.aushaenge)) setAushaenge(ov.aushaenge);
+      }>('getPwaOverview', {}, getGoogleIdToken(), getQrLoginToken());
+      const nextB = Array.isArray(ov.benutzer) ? ov.benutzer : [];
+      const nextA = Array.isArray(ov.aushaenge) ? ov.aushaenge : [];
+      setBenutzer(nextB);
+      setAushaenge(nextA);
+      saveAdminCache(nextB, nextA);
     } catch (e) {
       setError(e instanceof Error ? e.message : 'Admin-Daten konnten nicht geladen werden.');
     } finally {
       setLoading(false);
     }
-  }, []);
+  }, [saveAdminCache]);
 
   useEffect(() => {
     void loadAdminOverview();
@@ -305,7 +346,10 @@ export function AdminPwaView({
       const method = editingUser ? 'updateBenutzer' : 'saveBenutzer';
       const cleanEventRef =
         !uGesperrt && /wartet auf admin/i.test(uEventRef) ? '' : uEventRef.trim();
-      const res = await callAdminApi<{ overview?: { benutzer?: AdminUserRecord[] } }>(
+      const res = await callAdminApi<{
+        benutzer?: AdminUserRecord[];
+        overview?: { benutzer?: AdminUserRecord[] };
+      }>(
         method,
         {
           row: editingUser?.row,
@@ -317,11 +361,16 @@ export function AdminPwaView({
           eventRef: cleanEventRef,
           gesperrt: uGesperrt,
           titel: uTitel.join(', '),
+          fast: Boolean(editingUser),
         },
         getGoogleIdToken(),
         getQrLoginToken()
       );
-      if (res.overview?.benutzer) setBenutzer(res.overview.benutzer);
+      const nextB = res.benutzer || res.overview?.benutzer;
+      if (nextB) {
+        setBenutzer(nextB);
+        saveAdminCache(nextB, aushaenge);
+      }
       showToast(editingUser ? `✅ „${uName.trim()}“ gespeichert.` : `✅ „${uName.trim()}“ angelegt.`);
       resetUserForm();
     } catch (err) {
@@ -339,7 +388,7 @@ export function AdminPwaView({
     try {
       const cleanEventRef =
         !nextLocked && /wartet auf admin/i.test(u.eventRef || '') ? '' : u.eventRef || '';
-      const res = await callAdminApi<{ overview?: { benutzer?: AdminUserRecord[] } }>(
+      const res = await callAdminApi<{ benutzer?: AdminUserRecord[] }>(
         'updateBenutzer',
         {
           row: u.row,
@@ -350,11 +399,15 @@ export function AdminPwaView({
           gueltigBis: u.gueltigBis || '',
           eventRef: cleanEventRef,
           gesperrt: nextLocked,
+          fast: true,
         },
         getGoogleIdToken(),
         getQrLoginToken()
       );
-      if (res.overview?.benutzer) setBenutzer(res.overview.benutzer);
+      if (res.benutzer) {
+        setBenutzer(res.benutzer);
+        saveAdminCache(res.benutzer, aushaenge);
+      }
       showToast(nextLocked ? `🔒 ${u.name} wurde gesperrt.` : `✅ ${u.name} wurde freigegeben.`);
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Status konnte nicht geändert werden.');
@@ -369,13 +422,16 @@ export function AdminPwaView({
     setBusyUserRow(u.row);
     setBusyAction(`Lösche ${u.name}…`);
     try {
-      const res = await callAdminApi<{ overview?: { benutzer?: AdminUserRecord[] } }>(
+      const res = await callAdminApi<{ benutzer?: AdminUserRecord[] }>(
         'deleteBenutzer',
-        { row: u.row },
+        { row: u.row, fast: true },
         getGoogleIdToken(),
         getQrLoginToken()
       );
-      if (res.overview?.benutzer) setBenutzer(res.overview.benutzer);
+      if (res.benutzer) {
+        setBenutzer(res.benutzer);
+        saveAdminCache(res.benutzer, aushaenge);
+      }
       showToast(`🗑️ ${u.name} gelöscht.`);
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Fehler beim Löschen.');
@@ -726,7 +782,7 @@ export function AdminPwaView({
                             setBusyUserRow(u.row);
                             setBusyAction(`Gebe ${u.name || u.email} frei…`);
                             try {
-                              await callAdminApi(
+                              const res = await callAdminApi<{ benutzer?: AdminUserRecord[] }>(
                                 'updateBenutzer',
                                 {
                                   row: u.row,
@@ -738,11 +794,15 @@ export function AdminPwaView({
                                   eventRef: /wartet auf admin/i.test(u.eventRef || '') ? '' : u.eventRef || '',
                                   gesperrt: false,
                                   titel: (u.titel || []).join(', '),
+                                  fast: true,
                                 },
                                 getGoogleIdToken(),
                                 getQrLoginToken()
                               );
-                              await loadAdminOverview();
+                              if (res.benutzer) {
+                                setBenutzer(res.benutzer);
+                                saveAdminCache(res.benutzer, aushaenge);
+                              }
                               showToast(`✅ ${u.name || u.email} wurde freigegeben.`);
                             } catch (err) {
                               setError(err instanceof Error ? err.message : 'Freigabe fehlgeschlagen.');
