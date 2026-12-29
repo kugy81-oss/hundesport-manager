@@ -160,6 +160,14 @@ export function AdminPwaView({
   const [infoAufHomepage, setInfoAufHomepage] = useState(false);
   const [infoSendMail, setInfoSendMail] = useState(true);
   const [sendingInfo, setSendingInfo] = useState(false);
+  const [editingAushangId, setEditingAushangId] = useState<string | null>(null);
+  const [auEdit, setAuEdit] = useState<{
+    titel: string;
+    text: string;
+    typ: 'info' | 'warnung' | 'platz';
+    aktiv: boolean;
+    aufHomepage: boolean;
+  }>({ titel: '', text: '', typ: 'info', aktiv: true, aufHomepage: false });
 
   // KI Text-Import, manueller Termin & PDF-Upload
   const [kiText, setKiText] = useState('');
@@ -1444,8 +1452,112 @@ export function AdminPwaView({
                         </div>
                         <span className="text-[11px] text-slate-500">{a.erstelltAm}</span>
                       </div>
-                      <p className="mt-1 whitespace-pre-line text-xs text-slate-700">{a.text}</p>
+                      {editingAushangId === a.id ? (
+                        <div className="mt-2 space-y-2 rounded-xl border border-teal-200 bg-white p-3">
+                          <input
+                            value={auEdit.titel}
+                            onChange={(e) => setAuEdit({ ...auEdit, titel: e.target.value })}
+                            placeholder="Titel"
+                            className="w-full rounded-lg border border-slate-200 px-2.5 py-1.5 text-xs font-semibold"
+                          />
+                          <textarea
+                            rows={3}
+                            value={auEdit.text}
+                            onChange={(e) => setAuEdit({ ...auEdit, text: e.target.value })}
+                            placeholder="Nachricht"
+                            className="w-full rounded-lg border border-slate-200 px-2.5 py-1.5 text-xs"
+                          />
+                          <div className="flex flex-wrap items-center gap-3">
+                            <select
+                              value={auEdit.typ}
+                              onChange={(e) =>
+                                setAuEdit({ ...auEdit, typ: e.target.value as 'info' | 'warnung' | 'platz' })
+                              }
+                              className="rounded-lg border border-slate-200 bg-white px-2 py-1 text-xs"
+                            >
+                              <option value="info">Info</option>
+                              <option value="warnung">Wichtig / Warnung</option>
+                              <option value="platz">Platz-Status</option>
+                            </select>
+                            <label className="inline-flex items-center gap-1.5 text-xs font-semibold text-slate-700">
+                              <input
+                                type="checkbox"
+                                checked={auEdit.aktiv}
+                                onChange={(e) => setAuEdit({ ...auEdit, aktiv: e.target.checked })}
+                                className="h-3.5 w-3.5 rounded border-slate-300 text-teal-700"
+                              />
+                              Aktiv
+                            </label>
+                            <label className="inline-flex items-center gap-1.5 text-xs font-semibold text-blue-800">
+                              <input
+                                type="checkbox"
+                                checked={auEdit.aufHomepage}
+                                onChange={(e) => setAuEdit({ ...auEdit, aufHomepage: e.target.checked })}
+                                className="h-3.5 w-3.5 rounded border-blue-300 text-blue-700"
+                              />
+                              Auch auf Homepage
+                            </label>
+                          </div>
+                          <div className="flex justify-end gap-2">
+                            <button
+                              type="button"
+                              onClick={() => setEditingAushangId(null)}
+                              className="rounded-lg border border-slate-200 px-2.5 py-1 text-xs font-semibold text-slate-600"
+                            >
+                              Abbrechen
+                            </button>
+                            <button
+                              type="button"
+                              onClick={async () => {
+                                setBusyAction('Speichere Aushang…');
+                                try {
+                                  const res = await callAdminApi<{ aushaenge?: Aushang[] }>(
+                                    'updateAushangById',
+                                    { id: a.id, ...auEdit },
+                                    getGoogleIdToken(),
+                                    getQrLoginToken()
+                                  );
+                                  if (res?.aushaenge) setAushaenge(res.aushaenge);
+                                  await onRefreshAppData();
+                                  setEditingAushangId(null);
+                                  showToast('✅ Aushang aktualisiert.');
+                                } catch (err) {
+                                  setError(err instanceof Error ? err.message : 'Speichern fehlgeschlagen.');
+                                } finally {
+                                  setBusyAction(null);
+                                }
+                              }}
+                              className="rounded-lg bg-teal-700 px-3 py-1 text-xs font-bold text-white hover:bg-teal-800"
+                            >
+                              Speichern
+                            </button>
+                          </div>
+                        </div>
+                      ) : (
+                        <p className="mt-1 whitespace-pre-line text-xs text-slate-700">{a.text}</p>
+                      )}
                       <div className="mt-2.5 flex flex-wrap justify-end gap-2">
+                        <button
+                          type="button"
+                          onClick={() => {
+                            if (editingAushangId === a.id) {
+                              setEditingAushangId(null);
+                            } else {
+                              setEditingAushangId(a.id);
+                              setAuEdit({
+                                titel: a.titel || '',
+                                text: a.text || '',
+                                typ: a.typ || 'info',
+                                aktiv: Boolean(a.aktiv),
+                                aufHomepage: Boolean(a.aufHomepage),
+                              });
+                            }
+                          }}
+                          className="inline-flex items-center gap-1 rounded-lg border border-slate-200 bg-white px-2.5 py-1 text-[11px] font-semibold text-slate-700 hover:bg-slate-50"
+                        >
+                          <Pencil className="h-3 w-3" />
+                          Bearbeiten
+                        </button>
                         <button
                           type="button"
                           onClick={async () => {

@@ -2012,6 +2012,28 @@ function handleAdminApi_(body) {
       return adminToggleAushang(p.row, p.aktiv);
     case 'deleteAushang':
       return adminDeleteAushang(p.row);
+    case 'updateAushangById': {
+      assertAdmin_();
+      const sheet = getOrCreateSheet(SHEET_AUSHANG, AUSHANG_HEADERS);
+      const hpCol = ensureColumn_(sheet, 'AufHomepage');
+      const last = sheet.getLastRow();
+      if (last > 1) {
+        const ids = sheet.getRange(2, 1, last - 1, 1).getDisplayValues();
+        for (let i = 0; i < ids.length; i++) {
+          if (String(ids[i][0]).trim() === String(p.id || '').trim()) {
+            const row = i + 2;
+            if (p.titel !== undefined) sheet.getRange(row, 2).setValue(String(p.titel).trim());
+            if (p.text !== undefined) sheet.getRange(row, 3).setValue(String(p.text).trim());
+            if (p.typ !== undefined) sheet.getRange(row, 4).setValue(String(p.typ).trim() || 'info');
+            if (p.aktiv !== undefined) sheet.getRange(row, 5).setValue(p.aktiv ? 'Ja' : 'Nein');
+            if (p.aufHomepage !== undefined) sheet.getRange(row, hpCol).setValue(p.aufHomepage ? 'Ja' : 'Nein');
+            try { CacheService.getScriptCache().remove('public_bootstrap_v1'); } catch (e) {}
+            return adminGetOverview();
+          }
+        }
+      }
+      throw new Error('Aushang nicht gefunden.');
+    }
     case 'toggleAushangById': {
       assertAdmin_();
       const sheet = getOrCreateSheet(SHEET_AUSHANG, AUSHANG_HEADERS);
