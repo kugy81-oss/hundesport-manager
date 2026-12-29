@@ -2108,6 +2108,10 @@ function handleAdminApi_(body) {
       const b64 = Utilities.base64Encode(Utilities.newBlob(rawText, 'text/plain').getBytes());
       return adminExtractTermineFromPdf(b64, 'text/plain', 'text-import.txt');
     }
+    case 'extractTermineFromPdf':
+      return adminExtractTermineFromPdf(p.base64Data, p.mimeType, p.fileName);
+    case 'importTermine':
+      return adminImportTermine(p.items || []);
     case 'saveTraining':
       return adminSaveTraining(p);
     case 'setMeldeConfig': {

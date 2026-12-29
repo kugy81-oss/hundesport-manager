@@ -101,10 +101,28 @@ export function AdminPwaView({
   const [infoSendMail, setInfoSendMail] = useState(true);
   const [sendingInfo, setSendingInfo] = useState(false);
 
-  // KI Text-Import für Termine / WhatsApp-Nachrichten
+  // KI Text-Import, manueller Termin & PDF-Upload
   const [kiText, setKiText] = useState('');
   const [kiBusy, setKiBusy] = useState(false);
   const [kiSaving, setKiSaving] = useState(false);
+  const [pdfBusy, setPdfBusy] = useState(false);
+  const [pdfItems, setPdfItems] = useState<
+    Array<{
+      typ?: string;
+      datum?: string;
+      datumBis?: string;
+      meldeschluss?: string;
+      uhrzeit?: string;
+      ende?: string;
+      sportart?: string;
+      titel?: string;
+      ort?: string;
+      person?: string;
+      kg?: string;
+      disziplinen?: string[];
+      ausschreibungUrl?: string;
+    }>
+  >([]);
   const [kiForm, setKiForm] = useState<{
     datum: string;
     uhrzeit: string;
@@ -1491,13 +1509,152 @@ export function AdminPwaView({
             <div className="flex flex-wrap items-center justify-between gap-2">
               <div>
                 <h2 className="text-base font-bold text-slate-900">
-                  ✨ Termin aus Text / WhatsApp-Nachricht erstellen
+                  📅 Termin anlegen, Text-KI &amp; PDF-Upload
                 </h2>
                 <p className="text-xs text-slate-500">
-                  Einfach eine Einladung oder WhatsApp-Nachricht einfügen – die KI liest Datum, Uhrzeit, Treffpunkt &amp; Thema automatisch aus.
+                  Neuen Termin manuell anlegen, WhatsApp-Text auslesen lassen oder Ausschreibung/Terminliste als PDF hochladen.
                 </p>
               </div>
+              <div className="flex flex-wrap gap-2">
+                <button
+                  type="button"
+                  onClick={() =>
+                    setKiForm({
+                      datum: todayIso,
+                      uhrzeit: '18:00',
+                      ende: '',
+                      sportart: 'Alle',
+                      thema: '',
+                      ort: 'Vereinsgelände',
+                      trainer: 'Verein',
+                      wertigkeit: 0,
+                    })
+                  }
+                  className="inline-flex items-center gap-1.5 rounded-xl bg-slate-900 px-3.5 py-2 text-xs font-bold text-white hover:bg-slate-800"
+                >
+                  <Plus className="h-3.5 w-3.5" />
+                  Neuer Termin (manuell)
+                </button>
+                <label className="inline-flex cursor-pointer items-center gap-1.5 rounded-xl border border-teal-300 bg-teal-50 px-3.5 py-2 text-xs font-bold text-teal-800 hover:bg-teal-100">
+                  <FileText className="h-3.5 w-3.5" />
+                  {pdfBusy ? '⏳ PDF wird ausgelesen…' : '📄 PDF / Bild hochladen'}
+                  <input
+                    type="file"
+                    accept=".pdf,image/*"
+                    disabled={pdfBusy}
+                    className="hidden"
+                    onChange={async (e) => {
+                      const file = e.target.files?.[0];
+                      e.target.value = '';
+                      if (!file) return;
+                      setPdfBusy(true);
+                      setError(null);
+                      try {
+                        const base64Data = await new Promise<string>((resolve, reject) => {
+                          const reader = new FileReader();
+                          reader.onload = () => {
+                            const res = String(reader.result || '');
+                            resolve(res.includes(',') ? res.split(',')[1] : res);
+                          };
+                          reader.onerror = () => reject(new Error('Datei konnte nicht gelesen werden.'));
+                          reader.readAsDataURL(file);
+                        });
+                        const res = await callAdminApi<{ items?: typeof pdfItems; note?: string }>(
+                          'extractTermineFromPdf',
+                          {
+                            base64Data,
+                            mimeType: file.type || 'application/pdf',
+                            fileName: file.name,
+                          },
+                          getGoogleIdToken(),
+                          getQrLoginToken()
+                        );
+                        setPdfItems(res.items || []);
+                        showToast(res.note || `${(res.items || []).length} Termin(e) erkannt.`);
+                      } catch (err) {
+                        setError(err instanceof Error ? err.message : 'PDF-Import fehlgeschlagen.');
+                      } finally {
+                        setPdfBusy(false);
+                      }
+                    }}
+                  />
+                </label>
+              </div>
             </div>
+
+            {pdfItems.length > 0 && (
+              <div className="space-y-2 rounded-xl border border-amber-200 bg-amber-50/50 p-3.5">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <span className="text-xs font-bold text-amber-900">
+                    📄 {pdfItems.length} erkannte(r) Termin(e) aus PDF-Upload
+                  </span>
+                  <div className="flex gap-2">
+                    <button
+                      type="button"
+                      onClick={() => setPdfItems([])}
+                      className="rounded-lg border border-slate-200 bg-white px-2.5 py-1 text-xs font-semibold text-slate-600"
+                    >
+                      Verwerfen
+                    </button>
+                    <button
+                      type="button"
+                      disabled={kiSaving}
+                      onClick={async () => {
+                        setKiSaving(true);
+                        setError(null);
+                        try {
+                          const res = await callAdminApi<{
+                            createdTrainings?: number;
+                            createdTurniere?: number;
+                            skipped?: number;
+                          }>(
+                            'importTermine',
+                            { items: pdfItems },
+                            getGoogleIdToken(),
+                            getQrLoginToken()
+                          );
+                          await onRefreshAppData();
+                          setPdfItems([]);
+                          showToast(
+                            `✅ Importiert: ${res.createdTurniere || 0} Turnier(e), ${res.createdTrainings || 0} Training(s)` +
+                              (res.skipped ? ` (${res.skipped} übersprungen)` : '')
+                          );
+                        } catch (err) {
+                          setError(err instanceof Error ? err.message : 'Import fehlgeschlagen.');
+                        } finally {
+                          setKiSaving(false);
+                        }
+                      }}
+                      className="rounded-lg bg-emerald-700 px-3 py-1 text-xs font-bold text-white hover:bg-emerald-800 disabled:opacity-50"
+                    >
+                      {kiSaving ? 'Importiert…' : '✅ Alle importieren'}
+                    </button>
+                  </div>
+                </div>
+                <div className="space-y-1">
+                  {pdfItems.map((it, idx) => (
+                    <div
+                      key={idx}
+                      className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-amber-200/70 bg-white px-3 py-1.5 text-xs"
+                    >
+                      <div>
+                        <span className="font-bold text-slate-900">{it.titel || it.ort || 'Termin'}</span>
+                        <span className="ml-2 text-slate-500">
+                          {it.typ || 'Turnier'} · {it.datum} {it.uhrzeit || ''} · {it.sportart || 'THS'} · {it.ort || ''}
+                        </span>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => setPdfItems((prev) => prev.filter((_, i) => i !== idx))}
+                        className="text-rose-600 hover:underline"
+                      >
+                        Entfernen
+                      </button>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            )}
             <textarea
               rows={4}
               value={kiText}
