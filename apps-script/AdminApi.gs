@@ -214,8 +214,11 @@ function readBenutzer_() {
   const todayIso = Utilities.formatDate(new Date(), tz_(), 'yyyy-MM-dd');
   return readSheetObjects(SHEETS.BENUTZER).map((r) => {
     const rawRole = String(r.Rolle || '').trim().toLowerCase();
+    const isRawAdmin = rawRole === 'admin' || rawRole === 'sa' || rawRole === 'super-admin' || rawRole === 'superadmin';
     const validRole =
-      rawRole === 'admin' || rawRole === 'trainer' || rawRole === 'member_own' || rawRole === 'temp'
+      isRawAdmin
+        ? 'admin'
+        : rawRole === 'trainer' || rawRole === 'member_own' || rawRole === 'temp'
         ? rawRole
         : 'member';
     const gueltigBis = normDate_(r.GueltigBis || '');
@@ -1363,7 +1366,7 @@ function sendMeldeschlussReminders() {
         'https://app.hsv-lichtenfels.de/\n\n' +
         'Sportliche Grüße\nDein Hundesport Manager';
       try {
-        MailApp.sendEmail(email, subject, body);
+        sendClubEmail_(email, subject, body);
         sent++;
       } catch (e) {
         // ignore mail quota / invalid address
@@ -1439,7 +1442,7 @@ function sendTerminReminders(options) {
         ? 'Nächstes Turnier: ' + (nextTu.name || nextTu.verein) + ' am ' + nextTu.datum + '\n'
         : '') +
       '\nZur App: https://app.hsv-lichtenfels.de/\n\nSportliche Grüße\nHSV Lichtenfels';
-    MailApp.sendEmail(testEmail, subject, body);
+    sendClubEmail_(testEmail, subject, body);
     return { sent: 1, test: true };
   }
 
@@ -1465,7 +1468,7 @@ function sendTerminReminders(options) {
         '• Ort: ' + (tr.ort || 'Vereinsgelände') + '\n\n' +
         'Bis morgen!\nhttps://app.hsv-lichtenfels.de/';
       try {
-        MailApp.sendEmail(email, subject, body);
+        sendClubEmail_(email, subject, body);
         sent++;
       } catch (e) {}
     });
@@ -1499,7 +1502,7 @@ function sendTerminReminders(options) {
         '• Gemeldet: ' + m.disziplin + ' mit ' + m.hund + ' (' + m.status + ')\n\n' +
         'Viel Erfolg!\nhttps://app.hsv-lichtenfels.de/';
       try {
-        MailApp.sendEmail(email, subject, body);
+        sendClubEmail_(email, subject, body);
         sent++;
       } catch (e) {}
     });
@@ -1733,7 +1736,7 @@ function sendKasseMonthlyBilling() {
       (zahlungInfo ? 'Zahlungsinfos:\n' + zahlungInfo + '\n\n' : '') +
       'Vielen Dank & sportliche Grüße\nDein Hundesport Manager';
     try {
-      MailApp.sendEmail(email, subject, body);
+      sendClubEmail_(email, subject, body);
       sent++;
     } catch (e) {
       // ignore
@@ -1860,7 +1863,7 @@ function adminSendEventInfo(p) {
 
     Object.keys(recipients).forEach((email) => {
       try {
-        MailApp.sendEmail(email, '📢 ' + titel + ' – HSV Lichtenfels', body);
+        sendClubEmail_(email, '📢 ' + titel + ' – HSV Lichtenfels', body);
         sent++;
       } catch (e) {
         // ignore quota or invalid mail

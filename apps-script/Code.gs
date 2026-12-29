@@ -39,7 +39,14 @@ function doGet(e) {
       return jsonResponse({ ok: true, data: getGastMeldungByToken_(params.editToken) });
     }
     if (action === 'ping') {
-      return jsonResponse({ ok: true, timestamp: new Date().toISOString() });
+      let gmailAuthorized = false;
+      try {
+        GmailApp.getAliases();
+        gmailAuthorized = true;
+      } catch (e) {
+        gmailAuthorized = false;
+      }
+      return jsonResponse({ ok: true, timestamp: new Date().toISOString(), gmailAuthorized: gmailAuthorized });
     }
     return jsonResponse({ ok: false, error: 'Unbekannte GET-Aktion: ' + action });
   } catch (err) {
@@ -1011,6 +1018,16 @@ function sanitizeHeaderField_(val, maxLen) {
     .slice(0, maxLen);
 }
 
+/**
+ * Zentraler E-Mail-Versand über GmailApp (nutzt den in appsscript.json hinterlegten Scope https://mail.google.com/).
+ */
+function sendClubEmail_(to, subject, body, options) {
+  const recipient = String(to || '').trim();
+  if (!recipient) throw new Error('Kein E-Mail-Empfänger angegeben.');
+  const opts = Object.assign({ name: 'HSV Lichtenfels e.V.' }, options || {});
+  GmailApp.sendEmail(recipient, String(subject || ''), String(body || ''), opts);
+}
+
 /** Öffentliches Kontaktformular von hsv-lichtenfels.de (mit Honeypot, Rate-Limit, Validierung & LockService). */
 function submitKontaktAnfrage_(p) {
   if (p.website || p.hp) {
@@ -1069,66 +1086,84 @@ function submitKontaktAnfrage_(p) {
   }
 
   // E-Mail-Benachrichtigung an info@hsv-lichtenfels.de + per BCC an alle aktiven Trainer & Admins
+  let clubMailSent = false;
   try {
     const recipients = {};
+    const addRecipient = (addr) => {
+      const e = String(addr || '').trim().toLowerCase();
+      if (!e || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(e) || e.indexOf('@verein.local') !== -1) return;
+      if (e === 'info@hsv-lichtenfels.de') return;
+      recipients[e] = true;
+    };
+
+    // Feste Admin-E-Mails & ADMIN_EMAILS Property einbeziehen
+    addRecipient('marco.spuhler@hsv-lichtenfels.de');
+    try {
+      const propAdmins = PropertiesService.getScriptProperties().getProperty('ADMIN_EMAILS') || '';
+      propAdmins.split(',').forEach(addRecipient);
+    } catch (propErr) {}
+
     try {
       const benutzer = readBenutzer_();
       benutzer.forEach((u) => {
         if (u.gesperrt || u.abgelaufen) return;
-        const e = String(u.email || '').trim().toLowerCase();
-        if (!e || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(e) || e.indexOf('@verein.local') !== -1) return;
-        if (e === 'info@hsv-lichtenfels.de') return;
         const hasTrainerTitle = Array.isArray(u.titel) && u.titel.some((t) => String(t).toLowerCase() === 'trainer');
         if (u.role === 'admin' || u.role === 'trainer' || hasTrainerTitle) {
-          recipients[e] = true;
+          addRecipient(u.email);
         }
       });
     } catch (userErr) {
       console.error('readBenutzer_ Fehler bei Kontakt-Mail:', userErr);
     }
+
     const bccList = Object.keys(recipients);
-    const mailOpts = {
-      to: 'info@hsv-lichtenfels.de',
-      replyTo: email,
-      subject: '[HSV Lichtenfels Homepage] ' + thema + ' - ' + name,
-      body:
-        'Neue Anfrage über das Kontaktformular auf hsv-lichtenfels.de:\n\n' +
-        'ID: ' + id + '\n' +
-        'Name: ' + name + '\n' +
-        'E-Mail: ' + email + '\n' +
-        (telefon ? 'Telefon: ' + telefon + '\n' : '') +
-        'Thema: ' + thema + '\n\n' +
-        'Nachricht:\n' + nachricht + '\n\n' +
-        'Hinweis: Du kannst direkt auf diese E-Mail antworten oder die Anfrage in der Admin-PWA unter „Meldungen“ einsehen.',
-    };
-    if (bccList.length > 0) mailOpts.bcc = bccList.join(',');
-    MailApp.sendEmail(mailOpts);
+    const clubBody =
+      'Neue Anfrage über das Kontaktformular auf hsv-lichtenfels.de:\n\n' +
+      'ID: ' + id + '\n' +
+      'Name: ' + name + '\n' +
+      'E-Mail: ' + email + '\n' +
+      (telefon ? 'Telefon: ' + telefon + '\n' : '') +
+      'Thema: ' + thema + '\n\n' +
+      'Nachricht:\n' + nachricht + '\n\n' +
+      'Hinweis: Du kannst direkt auf diese E-Mail antworten oder die Anfrage in der Admin-PWA unter „Meldungen“ einsehen.';
+    const clubOpts = { replyTo: email };
+    if (bccList.length > 0) clubOpts.bcc = bccList.join(',');
+    sendClubEmail_(
+      'info@hsv-lichtenfels.de',
+      '[HSV Lichtenfels Homepage] ' + thema + ' - ' + name,
+      clubBody,
+      clubOpts
+    );
+    clubMailSent = true;
     console.log('Kontakt-Mail gesendet an info@hsv-lichtenfels.de + BCC-Anzahl:', bccList.length);
   } catch (mailErr) {
     console.error('Kontakt-Mail Versandfehler:', mailErr);
   }
 
   // Eingangsbestätigung an den Absender
+  let confirmMailSent = false;
   try {
-    MailApp.sendEmail({
-      to: email,
-      replyTo: 'info@hsv-lichtenfels.de',
-      subject: 'Eingangsbestätigung deiner Anfrage – HSV Lichtenfels e.V.',
-      body:
-        'Hallo ' + name + ',\n\n' +
-        'vielen Dank für deine Nachricht über unsere Homepage! Wir haben deine Anfrage erhalten und melden uns so schnell wie möglich bei dir.\n\n' +
-        'Zusammenfassung:\n' +
-        'Referenz: ' + id + '\n' +
-        'Thema: ' + thema + '\n' +
-        'Deine Nachricht:\n' + nachricht + '\n\n' +
-        'Sportliche Grüße\n' +
-        'HSV Lichtenfels e.V.',
-    });
+    const confirmBody =
+      'Hallo ' + name + ',\n\n' +
+      'vielen Dank für deine Nachricht über unsere Homepage! Wir haben deine Anfrage erhalten und melden uns so schnell wie möglich bei dir.\n\n' +
+      'Zusammenfassung:\n' +
+      'Referenz: ' + id + '\n' +
+      'Thema: ' + thema + '\n' +
+      'Deine Nachricht:\n' + nachricht + '\n\n' +
+      'Sportliche Grüße\n' +
+      'HSV Lichtenfels e.V.';
+    sendClubEmail_(
+      email,
+      'Eingangsbestätigung deiner Anfrage – HSV Lichtenfels e.V.',
+      confirmBody,
+      { replyTo: 'info@hsv-lichtenfels.de' }
+    );
+    confirmMailSent = true;
   } catch (confirmErr) {
     console.error('Bestätigungs-Mail Versandfehler:', confirmErr);
   }
 
-  return { id: id, status: 'neu', erstelltAm: now };
+  return { id: id, status: 'neu', erstelltAm: now, mailSent: clubMailSent, confirmSent: confirmMailSent };
 }
 
 function submitGastMeldung_(p) {
@@ -1171,7 +1206,7 @@ function submitGastMeldung_(p) {
   if (p.email) {
     try {
       const editUrl = 'https://app.hsv-lichtenfels.de/gast/?edit=' + encodeURIComponent(editToken);
-      MailApp.sendEmail(
+      sendClubEmail_(
         p.email,
         'Bestätigung Gast-Meldung: ' + (p.eventTitle || p.eventType) + ' (' + regId + ')',
         'Hallo ' + (p.handlerName || '') + ',\n\n' +
@@ -1183,10 +1218,11 @@ function submitGastMeldung_(p) {
         'Anmelde-ID: ' + regId + '\n\n' +
         'Falls du noch etwas nachbessern oder nachmelden möchtest, nutze einfach deinen persönlichen Link:\n' +
         editUrl + '\n\n' +
-        'Sportliche Grüße\nHSV Lichtenfels'
+        'Sportliche Grüße\nHSV Lichtenfels',
+        { replyTo: 'info@hsv-lichtenfels.de' }
       );
     } catch (e) {
-      // ignore mail errors
+      console.error('Gast-Bestätigungs-Mail Versandfehler:', e);
     }
   }
   return { registrationId: regId, editToken: editToken };
