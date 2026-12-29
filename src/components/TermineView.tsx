@@ -87,7 +87,7 @@ export function TermineView({
 }: TermineViewProps) {
   const [typFilter, setTypFilter] = useState<TypFilter>('Alle');
   const [zeitFilter, setZeitFilter] = useState<'aktuell' | 'alle'>('aktuell');
-  const sportFilter: Sportart = defaultSportart;
+  const [sportFilter, setSportFilter] = useState<'Alle' | 'THS' | 'RO'>('Alle');
   const todayIso = new Date().toISOString().slice(0, 10);
   const [showCreateModal, setShowCreateModal] = useState<'training' | 'turnier' | 'abwesenheit' | null>(null);
   const [meldeTurnier, setMeldeTurnier] = useState<Turnier | null>(null);
@@ -206,7 +206,7 @@ export function TermineView({
         .filter(
           (t) =>
             (typFilter === 'Alle' || t.sportart !== 'Sonstiges') &&
-            (sportFilter === 'Alle' || t.sportart === 'Alle' || t.sportart === sportFilter)
+            (sportFilter === 'Alle' || t.sportart === 'Alle' || t.sportart === 'Sonstiges' || t.sportart === sportFilter)
         )
         .forEach((item) => items.push({ kind: 'training', datum: item.datum, item }));
     }
@@ -222,7 +222,7 @@ export function TermineView({
         .filter(
           (t) =>
             !t.abgesagt &&
-            (sportFilter === 'Alle' || sportFilter === 'Sonstiges' || t.sportart === sportFilter)
+            (sportFilter === 'Alle' || t.sportart === sportFilter)
         )
         .forEach((item) => items.push({ kind: 'turnier', datum: item.datum, item }));
     }
@@ -398,6 +398,28 @@ export function TermineView({
           <option value="aktuell">Aktuell</option>
           <option value="alle">+ Alte</option>
         </select>
+      </div>
+
+      {/* Sportart-Filter (Alle / THS / RO) */}
+      <div className="flex items-center gap-1.5">
+        {(['Alle', 'THS', 'RO'] as const).map((sp) => (
+          <button
+            key={sp}
+            type="button"
+            onClick={() => setSportFilter(sp)}
+            className={`rounded-full px-3 py-1 text-[11px] font-bold transition ${
+              sportFilter === sp
+                ? sp === 'RO'
+                  ? 'bg-violet-700 text-white shadow-sm'
+                  : sp === 'THS'
+                    ? 'bg-teal-700 text-white shadow-sm'
+                    : 'bg-slate-900 text-white shadow-sm'
+                : 'bg-white text-slate-600 ring-1 ring-slate-200 hover:bg-slate-50'
+            }`}
+          >
+            {sp === 'Alle' ? 'Alle Sportarten' : sp}
+          </button>
+        ))}
       </div>
 
       {/* Quick Actions */}
