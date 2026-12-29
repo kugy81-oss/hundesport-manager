@@ -11,15 +11,15 @@ Vereinsplattform für **Turnierhundsport (THS)** und **Rally Obedience (RO)** de
 
 ## Live-Links
 
-| Bereich | Aktuelle URL | Künftige Ziel-URL (Option B) |
-| --- | --- | --- |
-| **🌐 Vereinshomepage** | https://kugy81-oss.github.io/hsv-lichtenfels-homepage/ | `https://hsv-lichtenfels.de/` |
-| **📱 Mitglieder-PWA** | https://kugy81-oss.github.io/hundesport-manager/ | `https://app.hsv-lichtenfels.de/` |
-| **🛡️ Admin-PWA (mobil & Desktop)** | https://kugy81-oss.github.io/hundesport-manager/admin/ | `https://app.hsv-lichtenfels.de/admin/` |
-| **🎫 Gastportal (Turniere & Seminare)** | https://kugy81-oss.github.io/hundesport-manager/gast/ | `https://app.hsv-lichtenfels.de/gast/` |
-| **🛠️ Admin-Konsole (Google Sites)** | https://sites.google.com/hsv-lichtenfels.de/hsvlichtenfelsev/hundesport-admin | *(unverändert)* |
-| **💻 GitHub App-Repository** | https://github.com/kugy81-oss/hundesport-manager | — |
-| **💻 GitHub Homepage-Repository** | https://github.com/kugy81-oss/hsv-lichtenfels-homepage | — |
+| Bereich | URL |
+| --- | --- |
+| **🌐 Vereinshomepage** | https://hsv-lichtenfels.de/ |
+| **📱 Mitglieder-PWA** | https://app.hsv-lichtenfels.de/ |
+| **🛡️ Admin-PWA (mobil & Desktop)** | https://app.hsv-lichtenfels.de/admin/ |
+| **🎫 Gastportal (Turniere & Seminare)** | https://app.hsv-lichtenfels.de/gast/ |
+| **🛠️ Admin-Konsole (Google Sites)** | https://sites.google.com/hsv-lichtenfels.de/hsvlichtenfelsev/hundesport-admin |
+| **💻 GitHub App-Repository** | https://github.com/kugy81-oss/hundesport-manager |
+| **💻 GitHub Homepage-Repository** | https://github.com/kugy81-oss/hsv-lichtenfels-homepage |
 
 ---
 

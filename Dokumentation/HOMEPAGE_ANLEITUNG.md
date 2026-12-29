@@ -2,10 +2,9 @@
 
 Diese Kurzanleitung zeigt Vorstand und Trainern, wie die neue Vereinshomepage im Alltag **komplett ohne Code-Änderungen** über den Hundesport Manager gepflegt wird.
 
-- **Aktuelle Vorschau:** https://kugy81-oss.github.io/hsv-lichtenfels-homepage/
-- **Künftige Live-Domain (Option B):** `https://hsv-lichtenfels.de/`
+- **Live-Domain:** https://hsv-lichtenfels.de/
 - **GitHub-Repository:** https://github.com/kugy81-oss/hsv-lichtenfels-homepage
-- **Steuerung über:** Admin-PWA (`https://kugy81-oss.github.io/hundesport-manager/admin/`) & Google Sheets
+- **Steuerung über:** Admin-PWA (https://app.hsv-lichtenfels.de/admin/) & Google Sheets
 
 ---
 

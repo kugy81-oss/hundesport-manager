@@ -2,12 +2,12 @@
 
 Diese Bedienungsanleitung richtet sich an **Super-Admin, Admins und Trainer** für die tägliche Verwaltung von Mitgliedern, Trainings, Wertigkeiten, Turnieren, OCR-Importen, Meldungen, Homepage, Hüttenkasse und Trainingskarten.
 
-| Oberfläche | Aktuelle Adresse | Ziel & Einsatz |
+| Oberfläche | Adresse | Ziel & Einsatz |
 | --- | --- | --- |
-| **Admin-PWA (mobil & Desktop)** | https://kugy81-oss.github.io/hundesport-manager/admin/ | Schnelle Alltagsverwaltung mit großen Icon-Tabs (`Übersicht`, `Mitglieder`, `Rundmail`, `Meldungen`, `Karten`, `Termine`) |
+| **Admin-PWA (mobil & Desktop)** | https://app.hsv-lichtenfels.de/admin/ | Schnelle Alltagsverwaltung mit großen Icon-Tabs (`Übersicht`, `Mitglieder`, `Rundmail`, `Meldungen`, `Karten`, `Termine`) |
 | **Admin-Konsole (Google Sites)** | https://sites.google.com/hsv-lichtenfels.de/hsvlichtenfelsev/hundesport-admin | Desktop-Komplettansicht (Serien, Gemini-OCR, CSV/ICS, `📥 Freigabe`, Dienstplan, `🍻 Kasse`) |
-| **Gastportal** | https://kugy81-oss.github.io/hundesport-manager/gast/ | Öffentliche Anmeldung für Heimturniere & Seminare |
-| **Vereinshomepage** | https://kugy81-oss.github.io/hsv-lichtenfels-homepage/ | Öffentliche Website (künftig `https://hsv-lichtenfels.de/`) |
+| **Gastportal** | https://app.hsv-lichtenfels.de/gast/ | Öffentliche Anmeldung für Heimturniere & Seminare |
+| **Vereinshomepage** | https://hsv-lichtenfels.de/ | Öffentliche Website |
 
 > **Zugriffsschutz:** Unbefugte Benutzer sehen auf `/admin/` keine Verwaltungsdaten. Alle Schreib- und Admin-Aktionen werden serverseitig in Google Apps Script geprüft. Die App läuft ausschließlich im Live-Modus (keine Demo-/DEV-Umschalter).
 

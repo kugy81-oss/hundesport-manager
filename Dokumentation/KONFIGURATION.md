@@ -26,8 +26,8 @@ Zu finden im **Apps-Script-Editor** → links **Projekteinstellungen (⚙️)** 
   1. **PWA-Code:** `DEFAULT_GOOGLE_CLIENT_ID` in `src/lib/auth.ts` *(optional in der App unter ⚙️ Einstellungen überschreibbar)*
   2. **Apps Script:** Skripteigenschaft `GOOGLE_CLIENT_ID` (siehe Abschnitt 1)
 - **Autorisierte JavaScript-Quellen (Google Cloud):**
-  - Aktuell: `https://kugy81-oss.github.io` (und `http://localhost:5173` für lokale Tests)
-  - Nach Domain-Umstellung (Option B) ergänzen: `https://app.hsv-lichtenfels.de`
+  - Aktiv: `https://app.hsv-lichtenfels.de` (und `http://localhost:5173` für lokale Tests)
+  - Optional als Übergangs-Origin: `https://kugy81-oss.github.io`
 
 ---
 
@@ -37,14 +37,14 @@ Zu finden im **Apps-Script-Editor** → links **Projekteinstellungen (⚙️)** 
 | --- | --- | --- |
 | **App-Repository (PWA + Backend)** | https://github.com/kugy81-oss/hundesport-manager (`main`) | GitHub Actions → GitHub Pages |
 | **Homepage-Repository (eigenständig)** | https://github.com/kugy81-oss/hsv-lichtenfels-homepage (`main`) | `base: './'`, CSP in `index.html`, E-Mail-Obfuskation, GitHub Actions → Pages |
-| **Vereinshomepage Live-Vorschau** | https://kugy81-oss.github.io/hsv-lichtenfels-homepage/ | Künftige Ziel-Domain: `https://hsv-lichtenfels.de/` (`APP_URL` / `GUEST_URL` in `src/App.tsx`) |
-| **Mitglieder-PWA Live-URL** | https://kugy81-oss.github.io/hundesport-manager/ | Künftige Ziel-Domain: `https://app.hsv-lichtenfels.de/` |
-| **Admin-PWA Live-URL** | https://kugy81-oss.github.io/hundesport-manager/admin/ | Künftige Ziel-Domain: `https://app.hsv-lichtenfels.de/admin/` |
-| **Gastportal Live-URL** | https://kugy81-oss.github.io/hundesport-manager/gast/ | Künftige Ziel-Domain: `https://app.hsv-lichtenfels.de/gast/` |
+| **Vereinshomepage Live-URL** | https://hsv-lichtenfels.de/ | `public/CNAME`, `APP_URL` / `GUEST_URL` auf `app.hsv-lichtenfels.de` |
+| **Mitglieder-PWA Live-URL** | https://app.hsv-lichtenfels.de/ | `public/CNAME` |
+| **Admin-PWA Live-URL** | https://app.hsv-lichtenfels.de/admin/ | `/admin/`-Weiterleitung |
+| **Gastportal Live-URL** | https://app.hsv-lichtenfels.de/gast/ | `/gast/`-Weiterleitung |
 | **Admin-Konsole (Google Sites)** | https://sites.google.com/hsv-lichtenfels.de/hsvlichtenfelsev/hundesport-admin | Iframe auf die Web-App-URL |
 | **Apps Script Projekt-ID** | `1hOrF2IZzeWjAvu2fzmC3VPAEfN_QD7sDu-g_2otIohgNrbrUJ0aQS807` | `.clasp.json` |
 | **Apps Script Live Web-App / API-URL** | `https://script.google.com/a/macros/hsv-lichtenfels.de/s/AKfycbzjPhAIFtsUBCYk-sNbD-WUmBBRnIAvLZfWYxgN_3dmuuPbBIodcp_GIJtOIhqiMIoh/exec` | `DEFAULT_API_URL` in `src/lib/api.ts` + Homepage `src/App.tsx` |
-| **Deployment-ID (aktuell `@50`)** | `AKfycbzjPhAIFtsUBCYk-sNbD-WUmBBRnIAvLZfWYxgN_3dmuuPbBIodcp_GIJtOIhqiMIoh` | Immer mit `-i <ID>` deployen, damit die URL stabil bleibt |
+| **Deployment-ID (aktuell `@58+`)** | `AKfycbzjPhAIFtsUBCYk-sNbD-WUmBBRnIAvLZfWYxgN_3dmuuPbBIodcp_GIJtOIhqiMIoh` | Immer mit `-i <ID>` deployen, damit die URL stabil bleibt |
 
 ### Deployment-Befehle (Terminal)
 ```bash

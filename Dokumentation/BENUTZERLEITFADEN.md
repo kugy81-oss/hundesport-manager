@@ -2,11 +2,10 @@
 
 Willkommen im **Hundesport Manager** des HSV Lichtenfels e.V.! Mit der App hast du alle **Trainings, Turniere, Meldungen, Ergebnisse, RO-Parcours, deine Hüttenkasse und Trainingskarten** direkt auf dem Smartphone – für **THS** und **Rally Obedience (RO)**.
 
-| Bereich | Aktuelle Adresse | Künftige Adresse (Option B) |
-| --- | --- | --- |
-| **Vereinshomepage** | https://kugy81-oss.github.io/hsv-lichtenfels-homepage/ | `https://hsv-lichtenfels.de/` |
-| **Mitglieder-App (PWA)** | https://kugy81-oss.github.io/hundesport-manager/ | `https://app.hsv-lichtenfels.de/` |
-| **Gastportal (Turniere & Seminare)** | https://kugy81-oss.github.io/hundesport-manager/gast/ | `https://app.hsv-lichtenfels.de/gast/` |
+| Bereich | Adresse |
+| --- | --- |
+| **Vereinshomepage** | https://hsv-lichtenfels.de/ |
+| **Mitglieder-App (PWA)** | https://app.hsv-lichtenfels.de/ |
 
 ---
 

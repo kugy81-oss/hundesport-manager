@@ -6,13 +6,13 @@ Kompakte Gesamtübersicht über alle **5 Oberflächen**, Module, Rollen, Automat
 
 ## 🌐 Die 5 Oberflächen (URLs)
 
-| Oberfläche | Aktuelle URL | Künftige Ziel-URL (Option B) | Zielgruppe |
-| --- | --- | --- | --- |
-| **Vereinshomepage** | https://kugy81-oss.github.io/hsv-lichtenfels-homepage/ | `https://hsv-lichtenfels.de/` | Öffentlichkeit, Interessenten & Gäste |
-| **Mitglieder-PWA** | https://kugy81-oss.github.io/hundesport-manager/ | `https://app.hsv-lichtenfels.de/` | Vereinsmitglieder, Trainer & Admins (Handy-App) |
-| **Admin-PWA** | https://kugy81-oss.github.io/hundesport-manager/admin/ | `https://app.hsv-lichtenfels.de/admin/` | Vorstand, Admins & Trainer (mobil & Desktop) |
-| **Admin-Konsole (Google Sites)** | https://sites.google.com/hsv-lichtenfels.de/hsvlichtenfelsev/hundesport-admin | *(unverändert)* | Interne Vereins-Webseite (Komplett-Admin) |
-| **Gastportal** | https://kugy81-oss.github.io/hundesport-manager/gast/ | `https://app.hsv-lichtenfels.de/gast/` | Externe Turnierstarter, Gastvereine & Seminar-Gäste |
+| Oberfläche | URL | Zielgruppe |
+| --- | --- | --- |
+| **Vereinshomepage** | https://hsv-lichtenfels.de/ | Öffentlichkeit, Interessenten & Gäste |
+| **Mitglieder-PWA** | https://app.hsv-lichtenfels.de/ | Vereinsmitglieder, Trainer & Admins (Handy-App) |
+| **Admin-PWA** | https://app.hsv-lichtenfels.de/admin/ | Vorstand, Admins & Trainer (mobil & Desktop) |
+| **Admin-Konsole (Google Sites)** | https://sites.google.com/hsv-lichtenfels.de/hsvlichtenfelsev/hundesport-admin | Interne Vereins-Webseite (Komplett-Admin) |
+| **Gastportal** | https://app.hsv-lichtenfels.de/gast/ | Externe Turnierstarter, Gastvereine & Seminar-Gäste |
 
 ---
 
