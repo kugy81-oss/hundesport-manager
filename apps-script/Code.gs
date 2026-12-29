@@ -1537,3 +1537,94 @@ function updateGastStatus_(p) {
   }
   throw new Error('Gast-Meldung nicht gefunden: ' + regId);
 }
+
+// ---------- Vereins-Datenbank (Tab "Vereine", manuell im Sheet pflegbar) ----------
+
+const VEREINE_HEADERS = [
+  'Vereinsnummer',
+  'Verein',
+  'Verband_KG',
+  'Homepage',
+  'StandardOrt',
+  'MapsLink',
+  'KontaktEmail',
+  'Notiz',
+  'Quelle',
+];
+
+/**
+ * Gleicht alle Vereine aus Turniere_THS, Turniere_RO und Gast_Meldungen ab und ergänzt
+ * fehlende Einträge im Tab "Vereine". Bestehende manuell gepflegte Felder bleiben unverändert.
+ */
+function syncVereineFromData() {
+  const sheet = getOrCreateSheet('Vereine', VEREINE_HEADERS);
+  const existingRows = sheet.getDataRange().getDisplayValues();
+  const known = {};
+  for (let i = 1; i < existingRows.length; i++) {
+    const key = String(existingRows[i][1] || '').trim().toLowerCase();
+    if (key) known[key] = true;
+  }
+
+  const collected = {};
+  const addClub = function (rawName, quelle, ortHint) {
+    const name = String(rawName || '').trim();
+    if (!name || name.length < 2) return;
+    const key = name.toLowerCase();
+    if (!collected[key]) {
+      collected[key] = { name: name, quellen: {}, ort: String(ortHint || '').trim() };
+    }
+    collected[key].quellen[quelle] = true;
+    if (!collected[key].ort && ortHint) collected[key].ort = String(ortHint).trim();
+  };
+
+  try {
+    readSheetObjects(SHEETS.TURNIERE_THS).forEach((r) => {
+      addClub(r.Verein || r.Veranstalter || r.Ausrichter, 'THS', r.Ort || r.Verein || '');
+    });
+  } catch (e) {}
+
+  try {
+    readSheetObjects(SHEETS.TURNIERE_RO).forEach((r) => {
+      addClub(r.Verein || r.Veranstalter || r.Ausrichter, 'RO', r.Ort || r.Verein || '');
+    });
+  } catch (e) {}
+
+  try {
+    readSheetObjects('Gast_Meldungen').forEach((r) => {
+      addClub(r.club_name || r.Verein, 'Gast', '');
+    });
+  } catch (e) {}
+
+  // Eigenen Verein immer sicher mit drin haben
+  if (!collected['hsv lichtenfels e.v.']) {
+    collected['hsv lichtenfels e.v.'] = {
+      name: 'HSV Lichtenfels e.V.',
+      quellen: { Heimverein: true },
+      ort: 'Hangleite, 96215 Schönsreuth / Lichtenfels',
+    };
+  }
+
+  const toAppend = [];
+  Object.keys(collected)
+    .sort()
+    .forEach((key) => {
+      if (known[key]) return;
+      const c = collected[key];
+      const isHome = key.indexOf('lichtenfels') !== -1;
+      const homepage = isHome ? 'https://hsv-lichtenfels.de' : '';
+      const verband = isHome ? 'BLV KG 4' : '';
+      const ort = isHome ? 'Hangleite, 96215 Schönsreuth / Lichtenfels' : c.ort;
+      const mapsLink = ort
+        ? 'https://www.google.com/maps/search/?api=1&query=' + encodeURIComponent(ort)
+        : '';
+      const email = isHome ? 'info@hsv-lichtenfels.de' : '';
+      const quelle = Object.keys(c.quellen).join(', ');
+      toAppend.push(['', c.name, verband, homepage, ort, mapsLink, email, '', quelle]);
+    });
+
+  if (toAppend.length > 0) {
+    sheet.getRange(sheet.getLastRow() + 1, 1, toAppend.length, VEREINE_HEADERS.length).setValues(toAppend);
+  }
+  sheet.setFrozenRows(1);
+  return { added: toAppend.length, totalKnown: Object.keys(collected).length };
+}
