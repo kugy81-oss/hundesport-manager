@@ -23,6 +23,7 @@ import {
   deleteAbwesenheit,
   deleteErgebnis,
   deleteKasseBuchung,
+  extractLoginToken,
   fetchAppData,
   flushOfflineQueue,
   getApiUrl,
@@ -287,6 +288,7 @@ export default function App() {
       setLoginError(null);
       try {
         const serverUser = await syncGoogleLogin(token);
+        setQrLoginToken(null);
         setGoogleIdToken(token);
         const canonicalPayload: GoogleJwtPayload = {
           ...payload,
@@ -324,23 +326,25 @@ export default function App() {
     [handleLogin]
   );
 
-  const handleTokenLogin = useCallback(async (rawToken: string) => {
-    const serverUser = await syncTokenLogin(rawToken);
-    setQrLoginToken(rawToken.trim());
-    const { user, users: nextUsers } = upsertQrUser(serverUser, rawToken.trim());
-    setUsers(nextUsers);
-    setLoginError(null);
-    setActiveUserId(user.id);
-    setActiveUserIdState(user.id);
-    setActiveHund(user.settings.standardHund);
-    setTab('termine');
-  }, []);
+  const handleTokenLogin = useCallback(
+    async (rawToken: string) => {
+      const cleanToken = extractLoginToken(rawToken);
+      const serverUser = await syncTokenLogin(cleanToken);
+      setGoogleIdToken(null);
+      setQrLoginToken(cleanToken);
+      const { user, users: nextUsers } = upsertQrUser(serverUser, cleanToken);
+      setUsers(nextUsers);
+      handleLogin(user);
+    },
+    [handleLogin]
+  );
 
   useEffect(() => {
     const params = new URLSearchParams(window.location.search);
-    const loginToken = params.get('login');
+    const loginToken = params.get('login') || params.get('loginToken');
     if (loginToken) {
       params.delete('login');
+      params.delete('loginToken');
       const clean =
         window.location.pathname +
         (params.toString() ? `?${params.toString()}` : '') +

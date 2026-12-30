@@ -1070,8 +1070,31 @@ export async function syncGoogleLogin(idToken: string): Promise<ServerGoogleUser
   return json.data as ServerGoogleUser;
 }
 
+export function extractLoginToken(raw: string): string {
+  const trimmed = String(raw || '').trim();
+  if (!trimmed) return '';
+  if (/(?:^|[?&])(?:login|loginToken)=/i.test(trimmed)) {
+    try {
+      const url = new URL(trimmed);
+      const fromUrl = url.searchParams.get('login') || url.searchParams.get('loginToken');
+      if (fromUrl) return fromUrl.trim();
+    } catch {
+      // fallback regex for partial URLs / query strings
+    }
+    const m = trimmed.match(/[?&](?:login|loginToken)=([^&#]+)/i);
+    if (m && m[1]) {
+      try {
+        return decodeURIComponent(m[1]).trim();
+      } catch {
+        return m[1].trim();
+      }
+    }
+  }
+  return trimmed;
+}
+
 export async function syncTokenLogin(loginToken: string): Promise<ServerGoogleUser> {
-  const token = loginToken.trim();
+  const token = extractLoginToken(loginToken);
   if (!token) throw new Error('Bitte einen gültigen Code eingeben.');
 
   const apiUrl = getApiUrl();
