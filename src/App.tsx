@@ -205,14 +205,11 @@ export default function App() {
     return unique;
   }, [userOwnTeams, customTeams]);
 
-  const liveMemberNames = useMemo(
-    () =>
-      Array.from(new Set([...(data.memberNames || []), ...users.map((u) => u.name)]))
-        .map((n) => n.trim())
-        .filter(Boolean)
-        .sort((a, b) => a.localeCompare(b, 'de')),
-    [data.memberNames, users]
-  );
+  const liveMemberNames = useMemo(() => {
+    const serverNames = (data.memberNames || []).map((n) => n.trim()).filter(Boolean);
+    const source = serverNames.length > 0 ? serverNames : [activeUser?.name?.trim() || ''];
+    return Array.from(new Set(source.filter(Boolean))).sort((a, b) => a.localeCompare(b, 'de'));
+  }, [data.memberNames, activeUser?.name]);
 
   const loadData = useCallback(async (silent = false) => {
     if (!silent) setLoading(true);
