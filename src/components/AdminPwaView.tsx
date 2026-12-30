@@ -254,7 +254,8 @@ export function AdminPwaView({
       | 'training_THS'
       | 'training_RO'
       | 'training_Alle'
-      | 'training_Sonstiges',
+      | 'training_Sonstiges'
+      | 'training_Vorstand',
   });
   const [editingTrainingId, setEditingTrainingId] = useState<string | null>(null);
   const [trEdit, setTrEdit] = useState({
@@ -271,6 +272,7 @@ export function AdminPwaView({
       | 'training_RO'
       | 'training_Alle'
       | 'training_Sonstiges'
+      | 'training_Vorstand'
       | 'turnier_THS'
       | 'turnier_RO',
   });
@@ -2373,6 +2375,7 @@ export function AdminPwaView({
                       className="w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text-sm"
                     >
                       <option value="Sonstiges">Sonstiges (z. B. Wanderung / Event)</option>
+                      <option value="Vorstand">🏛️ Vorstandstermin (nur Vorstand)</option>
                       <option value="Alle">Alle</option>
                       <option value="THS">THS</option>
                       <option value="RO">RO</option>
@@ -2587,6 +2590,7 @@ export function AdminPwaView({
                           <option value="training_RO">→ Umwandeln in Training (RO)</option>
                           <option value="training_Alle">→ Umwandeln in Training (Alle)</option>
                           <option value="training_Sonstiges">→ Umwandeln in Allg. Termin (Sonstiges)</option>
+                          <option value="training_Vorstand">→ Umwandeln in 🏛️ Vorstandstermin</option>
                         </select>
                       </div>
                       <div className="flex flex-wrap items-center justify-between gap-2">
@@ -2852,6 +2856,7 @@ export function AdminPwaView({
                           <option value="training_RO">Kategorie: Training (RO)</option>
                           <option value="training_Alle">Kategorie: Training (Alle)</option>
                           <option value="training_Sonstiges">Kategorie: Allg. Termin (Sonstiges)</option>
+                          <option value="training_Vorstand">Kategorie: 🏛️ Vorstandstermin (nur Vorstand)</option>
                           <option value="turnier_THS">→ Umwandeln in THS-Turnier</option>
                           <option value="turnier_RO">→ Umwandeln in RO-Turnier</option>
                         </select>

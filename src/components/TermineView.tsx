@@ -114,6 +114,7 @@ export function TermineView({
       | 'training_RO'
       | 'training_Alle'
       | 'training_Sonstiges'
+      | 'training_Vorstand'
       | 'turnier_THS'
       | 'turnier_RO',
   });
@@ -205,15 +206,15 @@ export function TermineView({
       data.trainings
         .filter(
           (t) =>
-            (typFilter === 'Alle' || t.sportart !== 'Sonstiges') &&
-            (sportFilter === 'Alle' || t.sportart === 'Alle' || t.sportart === 'Sonstiges' || t.sportart === sportFilter)
+            (typFilter === 'Alle' || (t.sportart !== 'Sonstiges' && t.sportart !== 'Vorstand')) &&
+            (sportFilter === 'Alle' || t.sportart === 'Alle' || t.sportart === 'Sonstiges' || t.sportart === 'Vorstand' || t.sportart === sportFilter)
         )
         .forEach((item) => items.push({ kind: 'training', datum: item.datum, item }));
     }
 
     if (typFilter === 'Sonstiges') {
       data.trainings
-        .filter((t) => t.sportart === 'Sonstiges')
+        .filter((t) => t.sportart === 'Sonstiges' || t.sportart === 'Vorstand')
         .forEach((item) => items.push({ kind: 'training', datum: item.datum, item }));
     }
 
@@ -524,12 +525,18 @@ export function TermineView({
                       <div className="flex items-center gap-2">
                         <span
                           className={`rounded-md px-2 py-0.5 text-[11px] font-semibold ${
-                            tr.sportart === 'Sonstiges'
-                              ? 'bg-slate-200 text-slate-700'
-                              : 'bg-teal-100 text-teal-800'
+                            tr.sportart === 'Vorstand'
+                              ? 'bg-indigo-100 text-indigo-800 ring-1 ring-indigo-200'
+                              : tr.sportart === 'Sonstiges'
+                                ? 'bg-slate-200 text-slate-700'
+                                : 'bg-teal-100 text-teal-800'
                           }`}
                         >
-                          {tr.sportart === 'Sonstiges' ? 'Sonstiges' : `Training · ${tr.sportart}`}
+                          {tr.sportart === 'Vorstand'
+                            ? '🏛️ Vorstand'
+                            : tr.sportart === 'Sonstiges'
+                              ? 'Sonstiges'
+                              : `Training · ${tr.sportart}`}
                         </span>
                         {tr.status === 'Abgesagt' && (
                           <span className="rounded-md bg-rose-100 px-2 py-0.5 text-[11px] font-bold text-rose-700">
@@ -1691,6 +1698,7 @@ export function TermineView({
                   <option value="training_RO">Training (RO)</option>
                   <option value="training_Alle">Training (Alle)</option>
                   <option value="training_Sonstiges">Allg. Termin (Sonstiges)</option>
+                  <option value="training_Vorstand">🏛️ Vorstandstermin (nur Vorstand)</option>
                   <option value="turnier_THS">THS-Turnier</option>
                   <option value="turnier_RO">RO-Turnier</option>
                 </select>

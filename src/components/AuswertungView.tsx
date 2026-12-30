@@ -9,7 +9,7 @@ interface AuswertungViewProps {
   ergebnisse: Ergebnis[];
   turniere?: Turnier[];
   parcours?: ParcoursItem[];
-  defaultSportart?: 'THS' | 'RO' | 'Alle' | 'Sonstiges';
+  defaultSportart?: 'THS' | 'RO' | 'Alle' | 'Sonstiges' | 'Vorstand';
   isAdmin?: boolean;
   canViewAllStats?: boolean;
   currentUserName?: string;

@@ -120,6 +120,20 @@ export function KasseView({
     [memberBuchungen]
   );
 
+  const openByMember = useMemo(() => {
+    const map = new Map<string, { name: string; count: number; sum: number }>();
+    buchungen
+      .filter((b) => !b.bezahlt && b.mitglied)
+      .forEach((b) => {
+        const key = b.mitglied.trim().toLowerCase();
+        const cur = map.get(key) || { name: b.mitglied.trim(), count: 0, sum: 0 };
+        cur.count += 1;
+        cur.sum = Math.round((cur.sum + (b.gesamt || 0)) * 100) / 100;
+        map.set(key, cur);
+      });
+    return Array.from(map.values()).sort((a, b) => b.sum - a.sum);
+  }, [buchungen]);
+
   async function handleQuickBook(art: KasseArtikel) {
     setBusyId(art.id);
     try {
@@ -186,6 +200,85 @@ export function KasseView({
           </div>
         )}
       </section>
+
+      {/* Wer hat noch was offen? (nur Trainer / Admin / Vorstand) */}
+      {canBookForOthers && (
+        <section className="rounded-3xl bg-white p-4 shadow-sm ring-1 ring-slate-200/70">
+          <div className="mb-2 flex items-center justify-between">
+            <h3 className="text-xs font-extrabold uppercase tracking-wide text-slate-700">
+              📋 Offene Posten – alle Mitglieder ({openByMember.length})
+            </h3>
+            {openByMember.length > 0 && (
+              <span className="text-xs font-extrabold text-amber-700">
+                Gesamt: {fmtEuro(openByMember.reduce((s, m) => s + m.sum, 0))}
+              </span>
+            )}
+          </div>
+          {openByMember.length === 0 ? (
+            <p className="text-xs font-medium text-emerald-700">
+              Alle Mitglieder sind aktuell bezahlt ✓
+            </p>
+          ) : (
+            <div className="space-y-1.5">
+              {openByMember.map((m) => {
+                const isSelected = m.name.trim().toLowerCase() === targetMember.trim().toLowerCase();
+                return (
+                  <div
+                    key={m.name}
+                    className={`flex items-center justify-between gap-2 rounded-2xl px-3 py-2 text-xs ring-1 transition ${
+                      isSelected
+                        ? 'bg-teal-50 ring-teal-300'
+                        : 'bg-slate-50 ring-slate-200/70 hover:bg-slate-100'
+                    }`}
+                  >
+                    <button
+                      type="button"
+                      onClick={() => setSelectedMember(m.name)}
+                      className="flex min-w-0 flex-1 items-center justify-between gap-2 text-left"
+                    >
+                      <div className="min-w-0">
+                        <div className="truncate font-bold text-slate-900">{m.name}</div>
+                        <div className="text-[10px] text-slate-500">
+                          {m.count} {m.count === 1 ? 'Posten' : 'Posten'} offen · tippen zum Prüfen
+                        </div>
+                      </div>
+                      <span className="shrink-0 font-extrabold text-amber-700">
+                        {fmtEuro(m.sum)}
+                      </span>
+                    </button>
+                    {onMarkAllPaid && (
+                      <button
+                        type="button"
+                        disabled={busyPayAll}
+                        onClick={async () => {
+                          if (
+                            !window.confirm(
+                              `Alle offenen Posten von ${m.name} (${fmtEuro(m.sum)}) als bezahlt im Kassenbuch verbuchen?`
+                            )
+                          ) {
+                            return;
+                          }
+                          setBusyPayAll(true);
+                          try {
+                            await onMarkAllPaid(m.name);
+                            setFlashMsg(`✓ ${m.name} (${fmtEuro(m.sum)}) komplett im Kassenbuch abgerechnet`);
+                            setTimeout(() => setFlashMsg(null), 3200);
+                          } finally {
+                            setBusyPayAll(false);
+                          }
+                        }}
+                        className="shrink-0 rounded-xl bg-emerald-600 px-2.5 py-1.5 text-[10px] font-bold text-white hover:bg-emerald-700 disabled:opacity-50"
+                      >
+                        ✓ Bezahlt
+                      </button>
+                    )}
+                  </div>
+                );
+              })}
+            </div>
+          )}
+        </section>
+      )}
 
       {flashMsg && (
         <div className="flex items-center gap-2 rounded-2xl bg-emerald-50 px-3.5 py-2.5 text-xs font-semibold text-emerald-800 ring-1 ring-emerald-200">

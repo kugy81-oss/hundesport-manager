@@ -58,6 +58,7 @@ function isoToDate_(iso) {
 
 function normSportart_(v) {
   const s = String(v || '').trim().toLowerCase();
+  if (s === 'vorstand' || s.indexOf('vorstand') !== -1) return 'Vorstand';
   if (s === 'sonstiges' || s.indexOf('allgemein') !== -1 || s.indexOf('wanderung') !== -1 || s.indexOf('event') !== -1) return 'Sonstiges';
   if (s === 'ro' || s.indexOf('rally') !== -1) return 'RO';
   if (s === 'alle' || s.indexOf('gemischt') !== -1) return 'Alle';
@@ -1716,7 +1717,7 @@ function saveKasseBuchung_(p, actor) {
   const datum = Utilities.formatDate(now, tz_(), 'yyyy-MM-dd');
   const monat = datum.slice(0, 7);
   const zeitpunkt = Utilities.formatDate(now, tz_(), 'dd.MM.yyyy HH:mm');
-  const isPriv = actor && (actor.role === 'admin' || actor.role === 'trainer');
+  const isPriv = actor && (actor.role === 'admin' || actor.role === 'trainer' || actor.isVorstand);
   const mitglied = !isPriv && actor && actor.name ? actor.name : String(p.mitglied || '').trim();
   const gebuchtVon = actor && actor.name ? actor.name : String(p.gebuchtVon || mitglied).trim();
   const artikelName = String(p.artikel || '').trim();
@@ -1809,9 +1810,9 @@ function deleteKasseBuchung_(p, actor) {
 }
 
 function setKasseBuchungBezahlt_(p, actor) {
-  const isPriv = actor && (actor.role === 'admin' || actor.role === 'trainer');
+  const isPriv = actor && (actor.role === 'admin' || actor.role === 'trainer' || actor.isVorstand);
   if (!isPriv) {
-    throw new Error('Nur Trainer und Admins dürfen den Bezahlt-Status ändern.');
+    throw new Error('Nur Trainer, Vorstand und Admins dürfen den Bezahlt-Status ändern.');
   }
   const sheet = getOrCreateSheet(SHEET_KASSE_BUCHUNGEN, KASSE_BUCHUNGEN_HEADERS);
   const targetId = String(p.id || '').trim();
@@ -1844,9 +1845,9 @@ function setKasseBuchungBezahlt_(p, actor) {
 }
 
 function markKasseMemberPaid_(p, actor) {
-  const isPriv = actor && (actor.role === 'admin' || actor.role === 'trainer');
+  const isPriv = actor && (actor.role === 'admin' || actor.role === 'trainer' || actor.isVorstand);
   if (!isPriv) {
-    throw new Error('Nur Trainer und Admins dürfen offene Posten abrechnen.');
+    throw new Error('Nur Trainer, Vorstand und Admins dürfen offene Posten abrechnen.');
   }
   const sheet = getOrCreateSheet(SHEET_KASSE_BUCHUNGEN, KASSE_BUCHUNGEN_HEADERS);
   const values = sheet.getDataRange().getDisplayValues();

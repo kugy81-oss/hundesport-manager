@@ -1,4 +1,4 @@
-export type Sportart = 'THS' | 'RO' | 'Alle' | 'Sonstiges';
+export type Sportart = 'THS' | 'RO' | 'Alle' | 'Sonstiges' | 'Vorstand';
 
 export type AppTab = 'termine' | 'eingabe' | 'auswertung' | 'parcours' | 'kasse';
 
@@ -84,7 +84,7 @@ export interface Training {
   datum: string; // YYYY-MM-DD
   uhrzeit: string; // HH:mm
   ende?: string; // HH:mm
-  sportart: 'THS' | 'RO' | 'Alle' | 'Sonstiges';
+  sportart: 'THS' | 'RO' | 'Alle' | 'Sonstiges' | 'Vorstand';
   trainer: string;
   ort: string;
   thema: string;
@@ -302,4 +302,5 @@ export interface AppData {
   gastMeldungen?: GastMeldung[];
   kontaktAnfragen?: KontaktAnfrage[];
   memberNames?: string[];
+  isVorstand?: boolean;
 }

@@ -243,13 +243,15 @@ export async function fetchAppData(): Promise<{ data: AppData; mode: 'api' | 'de
     uhrzeit: r.Uhrzeit || '',
     ende: r.Ende || '',
     sportart:
-      r.Sportart === 'Sonstiges'
-        ? 'Sonstiges'
-        : r.Sportart === 'RO'
-          ? 'RO'
-          : r.Sportart === 'Alle'
-            ? 'Alle'
-            : 'THS',
+      r.Sportart === 'Vorstand'
+        ? 'Vorstand'
+        : r.Sportart === 'Sonstiges'
+          ? 'Sonstiges'
+          : r.Sportart === 'RO'
+            ? 'RO'
+            : r.Sportart === 'Alle'
+              ? 'Alle'
+              : 'THS',
     trainer: r.Trainer || '',
     ort: r.Ort || 'Vereinsgelände',
     thema: r.Thema || '',
@@ -506,6 +508,7 @@ function parseNum(val: string | undefined): number | undefined {
       })).reverse(),
       kasseZahlungInfo: d.kasseZahlungInfo || '',
       memberNames: Array.isArray(d.memberNames) ? d.memberNames : [],
+      isVorstand: Boolean(d.isVorstand),
     },
     mode: 'api',
   };

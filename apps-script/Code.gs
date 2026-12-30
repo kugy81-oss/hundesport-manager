@@ -163,11 +163,17 @@ function doPost(e) {
         requireAuth_(body, ['admin', 'trainer']);
         return jsonResponse({ ok: true, data: updateGastStatus_(payload) });
       case 'setKasseBuchungBezahlt': {
-        const actor = requireAuth_(body, ['admin', 'trainer']);
+        const actor = requireAuth_(body);
+        if (actor.role !== 'admin' && actor.role !== 'trainer' && !actor.isVorstand) {
+          throw new Error('Nur Trainer, Vorstand und Admins dürfen diese Aktion ausführen.');
+        }
         return jsonResponse({ ok: true, data: setKasseBuchungBezahlt_(payload, actor) });
       }
       case 'markKasseMemberPaid': {
-        const actor = requireAuth_(body, ['admin', 'trainer']);
+        const actor = requireAuth_(body);
+        if (actor.role !== 'admin' && actor.role !== 'trainer' && !actor.isVorstand) {
+          throw new Error('Nur Trainer, Vorstand und Admins dürfen diese Aktion ausführen.');
+        }
         return jsonResponse({ ok: true, data: markKasseMemberPaid_(payload, actor) });
       }
 
@@ -282,7 +288,9 @@ function requireAuth_(body, allowedRoles) {
       if (allowedRoles && allowedRoles.indexOf(role) === -1) {
         throw new Error('Keine Berechtigung für diese Aktion (Rolle: ' + role + ').');
       }
-      return { email: rowEmail || email, name: String(row[1] || '').trim(), role: role };
+      const titelStr = String(row[14] || '').trim();
+      const isVorstand = role === 'admin' || titelStr.toLowerCase().indexOf('vorstand') !== -1;
+      return { email: rowEmail || email, name: String(row[1] || '').trim(), role: role, titel: titelStr, isVorstand: isVorstand };
     }
   }
 
@@ -372,7 +380,12 @@ function getPublicBootstrapData_() {
   } catch (e) {}
 
   const publicTrainings = readSheetObjects(SHEETS.TRAININGS)
-    .filter((r) => String(r.Status || 'Geplant').toLowerCase() !== 'abgesagt' && isRecentOrFuture(r.Datum))
+    .filter(
+      (r) =>
+        String(r.Status || 'Geplant').toLowerCase() !== 'abgesagt' &&
+        String(r.Sportart || '').trim().toLowerCase() !== 'vorstand' &&
+        isRecentOrFuture(r.Datum)
+    )
     .map((r) => ({
       ID: r.ID || '',
       Datum: r.Datum || '',
@@ -436,13 +449,15 @@ function getPublicBootstrapData_() {
 /** Authentifizierter Bootstrap mit rollenbasierter Filterung und 45s-ScriptCache. */
 function getBootstrapDataForUser_(actor) {
   const isPrivileged = actor.role === 'admin' || actor.role === 'trainer';
+  const isVorstand = Boolean(actor.isVorstand || actor.role === 'admin');
+  const canSeeAllKasse = isPrivileged || isVorstand;
   const isTemp = actor.role === 'temp';
   const isMemberOwn = actor.role === 'member_own';
   const actorNameLow = String(actor.name || '').trim().toLowerCase();
 
   const cache = CacheService.getScriptCache();
   const ver = getBootstrapCacheVersion_();
-  const cacheKey = ('ab_' + ver + '_' + actor.role + '_' + (isPrivileged ? 'all' : actorNameLow)).slice(0, 200);
+  const cacheKey = ('ab_' + ver + '_' + actor.role + (isVorstand ? '_vs' : '') + '_' + (canSeeAllKasse ? 'all' : actorNameLow)).slice(0, 200);
   const cached = cache.get(cacheKey);
   if (cached) {
     try { return JSON.parse(cached); } catch (e) {}
@@ -472,7 +487,7 @@ function getBootstrapDataForUser_(actor) {
 
   const result = {
     trainings: readTrainings_()
-      .filter((t) => isRecentOrFuture(t.datum))
+      .filter((t) => isRecentOrFuture(t.datum) && (isVorstand || String(t.sportart || '').toLowerCase() !== 'vorstand'))
       .map((t) => ({
         ID: t.id,
         Datum: t.datum,
@@ -502,15 +517,16 @@ function getBootstrapDataForUser_(actor) {
     gastMeldungen: isPrivileged ? readSheetObjects('Gast_Meldungen') : [],
     kontaktAnfragen: isPrivileged ? readSheetObjects('Kontakt_Anfragen') : [],
     kasseArtikel: isTemp ? [] : ensureKasseArtikelSheet_(),
-    kasseBuchungen: isTemp ? [] : ownFilter(readSheetObjects('Kasse_Buchungen'), 'Mitglied'),
+    kasseBuchungen: isTemp ? [] : (canSeeAllKasse ? readSheetObjects('Kasse_Buchungen') : ownFilter(readSheetObjects('Kasse_Buchungen'), 'Mitglied')),
     kasseZahlungInfo: isTemp
       ? ''
       : PropertiesService.getScriptProperties().getProperty('KASSE_ZAHLUNG_INFO') || '',
-    memberNames: isPrivileged
+    memberNames: canSeeAllKasse
       ? readBenutzer_()
           .filter((u) => !u.gesperrt && !u.abgelaufen && u.name)
           .map((u) => u.name)
       : [],
+    isVorstand: isVorstand,
   };
   try {
     const serialized = JSON.stringify(result);

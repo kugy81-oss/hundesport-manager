@@ -16,7 +16,7 @@ interface EingabeViewProps {
   teams: UserProfile[];
   turniere: Turnier[];
   meldungen: Meldung[];
-  defaultSportart?: 'THS' | 'RO' | 'Alle' | 'Sonstiges';
+  defaultSportart?: 'THS' | 'RO' | 'Alle' | 'Sonstiges' | 'Vorstand';
   defaultThsDisziplin?: string;
   defaultRoKlasse?: string;
   initialLiveTurnierId?: string;
