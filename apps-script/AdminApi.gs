@@ -61,8 +61,20 @@ function normSportart_(v) {
   if (s === 'vorstand' || s.indexOf('vorstand') !== -1) return 'Vorstand';
   if (s === 'arbeitsdienst' || s.indexOf('arbeitsdienst') !== -1 || s.indexOf('arbeitseinsatz') !== -1) return 'Arbeitsdienst';
   if (s === 'sonstiges' || s.indexOf('allgemein') !== -1 || s.indexOf('wanderung') !== -1 || s.indexOf('event') !== -1) return 'Sonstiges';
-  if (s === 'ro' || s.indexOf('rally') !== -1) return 'RO';
+  if (s === 'ro' || s.indexOf('rally') !== -1 || /(^|[\s\-/(])ro($|[\s\-/)0-9])/i.test(s) || /\bfci\b/i.test(s)) return 'RO';
   if (s === 'alle' || s.indexOf('gemischt') !== -1) return 'Alle';
+  return 'THS';
+}
+
+function detectTurnierSportart_(sportart, titel, disziplinen) {
+  if (normSportart_(sportart) === 'RO') return 'RO';
+  const titelStr = String(titel || '').trim();
+  const diszStr = Array.isArray(disziplinen) ? disziplinen.join(', ') : String(disziplinen || '');
+  const combined = (titelStr + ' ' + diszStr).trim();
+  const hasThsKeyword = /\b(ths|vk\s*[123]|csc|shorty|gl\s*\d+m|hindernis|vierkampf)\b/i.test(titelStr);
+  if (/rally/i.test(combined)) return 'RO';
+  if (/(^|[\s\-/(])ro($|[\s\-/)0-9])/i.test(titelStr) || /\bfci\b/i.test(titelStr)) return 'RO';
+  if (!hasThsKeyword && /\b(beginner|klasse\s*[123]|seniorenklasse)\b/i.test(combined)) return 'RO';
   return 'THS';
 }
 
@@ -188,10 +200,12 @@ function readTurniere_() {
     { name: SHEETS.TURNIERE_RO, sportart: 'RO' },
   ].forEach((def) => {
     readSheetObjects(def.name).forEach((r) => {
+      const rowSport = String(r.Sportart || '').trim();
+      const resolvedSport = rowSport ? (normSportart_(rowSport) === 'RO' ? 'RO' : 'THS') : def.sportart;
       out.push({
         sheet: def.name,
         row: r._row,
-        sportart: def.sportart,
+        sportart: resolvedSport,
         datum: normDate_(r.Datum),
         datumBis: normDate_(r['Datum bis:']),
         verein: r['Verein-NR'] || '',
@@ -898,8 +912,11 @@ function adminExtractTermineFromPdf(base64Data, mimeType, fileName) {
   const parsed = JSON.parse(res.text || '[]');
   const rawItems = Array.isArray(parsed) ? parsed : [parsed];
   const items = rawItems.map(function (it) {
-    if (String(it.typ || '').toLowerCase() !== 'training' && ausschreibungUrl && !it.ausschreibungUrl) {
-      it.ausschreibungUrl = ausschreibungUrl;
+    if (String(it.typ || '').toLowerCase() !== 'training') {
+      it.sportart = detectTurnierSportart_(it.sportart, it.titel, it.disziplinen);
+      if (ausschreibungUrl && !it.ausschreibungUrl) {
+        it.ausschreibungUrl = ausschreibungUrl;
+      }
     }
     return it;
   });
@@ -943,13 +960,14 @@ function adminImportTermine(items) {
       return;
     }
     if (String(it.typ).toLowerCase() === 'turnier') {
-      const sportart = normSportart_(it.sportart);
+      const sportart = detectTurnierSportart_(it.sportart, it.titel, it.disziplinen);
       const verein = String(it.ort || it.titel || '').trim();
       const key = (sportart + '|' + datum + '|' + verein).toLowerCase();
       const existing = tuByKey[key];
-      if (existing && existing.sheetName && existing.row) {
+      const existingSheet = existing && (existing.sheet || existing.sheetName);
+      if (existing && existingSheet && existing.row) {
         // Intelligenter Abgleich: fehlende/neuere Felder (z. B. aus Ausschreibung oder neuer BLV-CSV) ergänzen
-        const sheet = getSheetOrThrow_(existing.sheetName);
+        const sheet = getSheetOrThrow_(existingSheet);
         const row = Number(existing.row);
         let changed = false;
         const setIfNew = (header, val) => {
@@ -961,10 +979,10 @@ function adminImportTermine(items) {
             changed = true;
           }
         };
-        if (it.titel && !existing.name) setIfNew('Turniername', it.titel);
-        if (it.person) setIfNew('Leistungsrichter', it.person);
+        if (it.titel && !existing.name) setIfNew('Name der Prüfung/Turnier', it.titel);
+        if (it.person) setIfNew('Richter', it.person);
         if (it.meldeschluss) setIfNew('Meldeschluss', normDate_(it.meldeschluss));
-        if (it.ausschreibungUrl) setIfNew('AusschreibungUrl', it.ausschreibungUrl);
+        if (it.ausschreibungUrl) setIfNew('Ausschreibung_URL', it.ausschreibungUrl);
         if (it.disziplinen && it.disziplinen.length) {
           const diszStr = Array.isArray(it.disziplinen) ? it.disziplinen.join(', ') : String(it.disziplinen);
           setIfNew('Disziplinen', diszStr);

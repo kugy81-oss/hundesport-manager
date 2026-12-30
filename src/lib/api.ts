@@ -298,6 +298,16 @@ export async function fetchAppData(): Promise<{ data: AppData; mode: 'api' | 'de
     return list.length > 0 ? list : undefined;
   };
 
+  const resolveTurnierSportart = (raw: string | undefined, fallback: 'THS' | 'RO'): 'THS' | 'RO' => {
+    const s = String(raw || '').trim().toLowerCase();
+    if (!s) return fallback;
+    if (s === 'ro' || s.includes('rally') || /(^|[\s\-/(])ro($|[\s\-/)0-9])/i.test(s) || /\bfci\b/i.test(s)) {
+      return 'RO';
+    }
+    if (s === 'ths' || s.includes('turnierhund')) return 'THS';
+    return fallback;
+  };
+
   const turniereTHS: Turnier[] = (d.turniereTHS || []).map((r: Record<string, string>, idx: number) => ({
     id: `THS-${r._row || idx}`,
     datum: normalizeDate(r.Datum),
@@ -305,7 +315,7 @@ export async function fetchAppData(): Promise<{ data: AppData; mode: 'api' | 'de
     verein: r['Verein-NR'] || '',
     name: r['Name der Prüfung/Turnier'] || r['Verein-NR'] || 'THS Turnier',
     richter: r.Richter || '',
-    sportart: 'THS',
+    sportart: resolveTurnierSportart(r.Sportart, 'THS'),
     kg: r.KG || '',
     abgesagt: String(r.abgesagt || '').toLowerCase() === 'ja',
     unterVorbehalt: String(r.UnterVorbehalt || r.unterVorbehalt || '').trim().toLowerCase() === 'ja',
@@ -324,7 +334,7 @@ export async function fetchAppData(): Promise<{ data: AppData; mode: 'api' | 'de
     verein: r['Verein-NR'] || '',
     name: r['Name der Prüfung/Turnier'] || r['Verein-NR'] || 'RO Turnier',
     richter: r.Richter || '',
-    sportart: 'RO',
+    sportart: resolveTurnierSportart(r.Sportart, 'RO'),
     kg: r.KG || '',
     abgesagt: String(r.abgesagt || '').toLowerCase() === 'ja',
     unterVorbehalt: String(r.UnterVorbehalt || r.unterVorbehalt || '').trim().toLowerCase() === 'ja',
