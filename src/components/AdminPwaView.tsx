@@ -60,6 +60,10 @@ function addDaysIso(days: number): string {
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 }
 
+function isPendingApproval(u: AdminUserRecord): boolean {
+  return Boolean(u.gesperrt && /wartet auf.*freigabe/i.test(u.eventRef || ''));
+}
+
 export function AdminPwaView({
   data,
   mode,
@@ -332,7 +336,7 @@ export function AdminPwaView({
     const aktiveKarten = (data.trainingskarten || []).filter((k) => k.remainingUnits > 0).length;
     const aktiveAushaenge = aushaenge.filter((a) => a.aktiv).length;
     const heimturniere = (data.turniere || []).filter((t) => t.istHeimturnier && !t.abgesagt).length;
-    const wartendeFreigaben = benutzer.filter((u) => u.gesperrt).length;
+    const wartendeFreigaben = benutzer.filter((u) => isPendingApproval(u)).length;
     return {
       wartendeGaeste,
       wartendeFreigaben,
@@ -746,7 +750,7 @@ export function AdminPwaView({
                 }}
                 className={`group rounded-2xl border bg-white p-4 text-left shadow-sm transition ${
                   kpis.wartendeFreigaben > 0
-                    ? 'border-rose-300 ring-1 ring-rose-200 hover:border-rose-500'
+                    ? 'border-amber-300 ring-1 ring-amber-200 hover:border-amber-500'
                     : 'border-slate-200 hover:border-slate-400'
                 }`}
               >
@@ -754,7 +758,7 @@ export function AdminPwaView({
                   <div
                     className={`flex h-10 w-10 items-center justify-center rounded-xl ${
                       kpis.wartendeFreigaben > 0
-                        ? 'bg-rose-100 text-rose-700'
+                        ? 'bg-amber-100 text-amber-700'
                         : 'bg-slate-100 text-slate-600'
                     }`}
                   >
@@ -762,7 +766,7 @@ export function AdminPwaView({
                   </div>
                   <div
                     className={`text-3xl font-extrabold ${
-                      kpis.wartendeFreigaben > 0 ? 'text-rose-700' : 'text-slate-900'
+                      kpis.wartendeFreigaben > 0 ? 'text-amber-700' : 'text-slate-900'
                     }`}
                   >
                     {kpis.wartendeFreigaben}
@@ -770,13 +774,13 @@ export function AdminPwaView({
                 </div>
                 <div
                   className={`mt-2.5 text-xs font-bold ${
-                    kpis.wartendeFreigaben > 0 ? 'text-rose-800' : 'text-slate-800'
+                    kpis.wartendeFreigaben > 0 ? 'text-amber-800' : 'text-slate-800'
                   }`}
                 >
                   ⏳ Wartende Freigaben
                 </div>
                 <div className="mt-0.5 text-[11px] text-slate-500">
-                  Neue Benutzer &amp; gesperrte Konten →
+                  Neue Anmeldungen prüfen &amp; freigeben →
                 </div>
               </button>
 
@@ -863,12 +867,12 @@ export function AdminPwaView({
         {activeTab === 'benutzer' && (
           <div className="space-y-4">
             {(() => {
-              const wartende = benutzer.filter((u) => u.gesperrt);
+              const wartende = benutzer.filter((u) => isPendingApproval(u));
               if (wartende.length === 0) return null;
               return (
-                <section className="rounded-2xl border border-rose-200 bg-rose-50/70 p-4 shadow-sm">
+                <section className="rounded-2xl border border-amber-200 bg-amber-50/70 p-4 shadow-sm">
                   <div className="mb-2.5 flex items-center justify-between gap-2">
-                    <h2 className="text-sm font-bold text-rose-900">
+                    <h2 className="text-sm font-bold text-amber-900">
                       ⏳ Wartende Benutzer-Freigaben ({wartende.length})
                     </h2>
                   </div>
@@ -876,7 +880,7 @@ export function AdminPwaView({
                     {wartende.map((u) => (
                       <div
                         key={u.row}
-                        className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-rose-200/80 bg-white px-3.5 py-2.5 text-xs"
+                        className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-amber-200/80 bg-white px-3.5 py-2.5 text-xs"
                       >
                         <div>
                           <div className="font-bold text-slate-900">{u.name || 'Ohne Namen'}</div>
@@ -958,7 +962,7 @@ export function AdminPwaView({
                         ? 'Mitglieder'
                         : f === 'temp'
                           ? 'Temporär (Kurs/Turnier)'
-                          : 'Gesperrt / Abgelaufen'}
+                          : 'Freigabe / Gesperrt'}
                   </button>
                 ))}
               </div>
@@ -1128,7 +1132,7 @@ export function AdminPwaView({
                       onChange={(e) => setUGesperrt(e.target.checked)}
                       className="h-4 w-4 rounded border-slate-300 text-rose-600"
                     />
-                    Zugang sofort sperren
+                    Zugang gesperrt / noch nicht freigegeben
                   </label>
                   <div className="flex gap-2">
                     <button
@@ -1168,11 +1172,16 @@ export function AdminPwaView({
               )}
               {filteredUsers.map((u) => {
                 const isExpired = Boolean(u.gueltigBis && u.gueltigBis < todayIso);
+                const isPending = isPendingApproval(u);
                 return (
                   <div
                     key={`${u.row}-${u.email}`}
                     className={`flex flex-wrap items-center justify-between gap-3 rounded-2xl border bg-white p-3.5 shadow-sm ${
-                      u.gesperrt || isExpired ? 'border-rose-200 bg-rose-50/40' : 'border-slate-200'
+                      isPending
+                        ? 'border-amber-200 bg-amber-50/40'
+                        : u.gesperrt || isExpired
+                          ? 'border-rose-200 bg-rose-50/40'
+                          : 'border-slate-200'
                     }`}
                   >
                     <div className="min-w-0 flex-1">
@@ -1189,11 +1198,15 @@ export function AdminPwaView({
                         >
                           {getRoleLabel(u.role)}
                         </span>
-                        {u.gesperrt && (
+                        {isPending ? (
+                          <span className="rounded-full bg-amber-100 px-2 py-0.5 text-[11px] font-bold text-amber-800">
+                            ⏳ Wartet auf Freigabe
+                          </span>
+                        ) : u.gesperrt ? (
                           <span className="rounded-full bg-rose-100 px-2 py-0.5 text-[11px] font-bold text-rose-700">
                             Gesperrt
                           </span>
-                        )}
+                        ) : null}
                         {isExpired && !u.gesperrt && (
                           <span className="rounded-full bg-amber-100 px-2 py-0.5 text-[11px] font-bold text-amber-800">
                             Abgelaufen ({u.gueltigBis})
@@ -1220,7 +1233,7 @@ export function AdminPwaView({
                       </div>
                       <div className="mt-0.5 text-xs text-slate-500">
                         {u.email} · Hunde: {u.hunde || '–'}
-                        {u.eventRef ? ` · Event: ${u.eventRef}` : ''}
+                        {!isPending && u.eventRef ? ` · Event: ${u.eventRef}` : ''}
                       </div>
                     </div>
 
@@ -1267,7 +1280,7 @@ export function AdminPwaView({
                         }`}
                       >
                         {u.gesperrt ? <Unlock className="h-3.5 w-3.5" /> : <Lock className="h-3.5 w-3.5" />}
-                        {u.gesperrt ? 'Entsperren' : 'Sperren'}
+                        {isPending ? 'Freigeben' : u.gesperrt ? 'Entsperren' : 'Sperren'}
                       </button>
                       {isSuperAdmin && (
                         <button

@@ -862,6 +862,10 @@ function parseHundeMeta_(raw) {
 function checkBenutzerAccess_(row) {
   const gesperrt = String(row[13] || '').trim().toLowerCase() === 'ja';
   if (gesperrt) {
+    const eventRef = String(row[12] || '').trim();
+    if (/wartet auf.*freigabe/i.test(eventRef)) {
+      throw new Error('Dein Konto wartet noch auf die Freigabe durch den Admin.');
+    }
     throw new Error('Dein Zugang wurde gesperrt. Bitte wende dich an den Verein.');
   }
   const gueltigBis = normDate_(row[11] || '');

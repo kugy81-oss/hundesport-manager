@@ -213,7 +213,7 @@ export default function App() {
   }, [data.memberNames, activeUser?.name]);
 
   const isAccountRejectedError = useCallback((msg: string) => {
-    return /gesperrt|freigegeben|vorgemerkt|temporärer zugang.*abgelaufen|ungültiger oder abgelaufener (qr-login-code|zugang)/i.test(
+    return /gesperrt|freigabe|freigegeben|vorgemerkt|temporärer zugang.*abgelaufen|ungültiger oder abgelaufener (qr-login-code|zugang)/i.test(
       msg
     );
   }, []);

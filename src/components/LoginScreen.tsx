@@ -121,7 +121,7 @@ export function LoginScreen({
   }, [googleClientId]);
 
   const activeError = gsiError || externalError;
-  const isApprovalPending = Boolean(activeError && /vorgemerkt|freigegeben/i.test(activeError));
+  const isApprovalPending = Boolean(activeError && /vorgemerkt|freigabe|freigegeben/i.test(activeError));
 
   function handleSaveClientId(e: React.FormEvent) {
     e.preventDefault();
