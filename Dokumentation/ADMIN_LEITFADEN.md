@@ -4,7 +4,7 @@ Diese Bedienungsanleitung richtet sich an **Super-Admin, Admins und Trainer** f�
 
 | Oberfläche | Adresse | Ziel & Einsatz |
 | --- | --- | --- |
-| **Admin-PWA (mobil & Desktop)** | https://app.hsv-lichtenfels.de/admin/ | Schnelle Alltagsverwaltung mit großen Icon-Tabs (`Übersicht`, `Mitglieder`, `Rundmail`, `Meldungen`, `Karten`, `Termine`) |
+| **Admin-PWA (mobil & Desktop)** | https://app.hsv-lichtenfels.de/admin/ | Schnelle Alltagsverwaltung mit großen Icon-Tabs (`Übersicht`, `Mitglieder`, `Rundmail`, `Meldungen`, `Karten`, `Stunden`, `Termine`) |
 | **Admin-Konsole (Google Sites)** | https://sites.google.com/hsv-lichtenfels.de/hsvlichtenfelsev/hundesport-admin | Desktop-Komplettansicht (Serien, Gemini-OCR, CSV/ICS, `📥 Freigabe`, Dienstplan, `🍻 Kasse`) |
 | **Gastportal** | https://app.hsv-lichtenfels.de/gast/ | Öffentliche Anmeldung für Heimturniere & Seminare |
 | **Vereinshomepage** | https://hsv-lichtenfels.de/ | Öffentliche Website |
@@ -128,13 +128,20 @@ Es wird strikt zwischen **technischen Rollen** (Zugriffsrechte) und **Titeln** (
 
 ---
 
-## 8. Neuerungen in Version `v1.05 · © kugy81` (Backend `@86`)
+## 8. Neuerungen in Version `v1.06 · © kugy81` (Backend `@89`)
 
+- **🛠️ Arbeitsstunden-Verwaltung (neuer Tab `Stunden`):**
+  - Mitglieder tragen Stunden selbstständig auf Vertrauensbasis ein – aber **nur für Arbeitsdienste** (`🛠️ Arbeitsdienst` oder Einträge aus `Dienste`) und **nur mit App-Anmeldung** (`Zugesagt` / `Dabei`, Datum `<= heute`).
+  - Neue Einträge landen im Google-Sheets-Tab **`Arbeitsstunden`** mit Status `offen`.
+  - Admins & Vorstand prüfen sie im Tab **`Stunden`** (**`⏳ Zur Prüfung`**): Stunden können direkt angepasst, einzeln bestätigt/abgelehnt oder per **`Alle bestätigen`** freigegeben werden. Erst bestätigte Einträge zählen in der **Jahresübersicht pro Mitglied**.
+  - Im Tab **`Termine`** steht zusätzlich die Kategorie **`🛠️ Arbeitsdienst`** sowie **`+ Dienst anlegen`** bereit.
+- **QR- & Vereins-Code-Modal in der Admin-PWA:** Bei jedem Mitglied öffnet **`QR / Code`** jetzt einen scanbaren **QR-Code**, den **reinen Zugangscode**, den korrigierten **Direkt-Link (`?login=...`)** sowie **`Code erzeugen / erneuern`** (auch für Google-Nutzer). Reguläre Vereins-Codes laufen nicht automatisch ab.
+- **„Wartet auf Freigabe“ & strikter Login-Schutz:** Neue Google-Konten können nicht mehr vorübergehend in die App gelangen; im Login-Screen und in der Admin-PWA erscheinen sie klar in **Gelb/Amber** (`⏳ Wartet auf Freigabe` + `Freigeben`-Button) statt rot (`Gesperrt`).
 - **Schnellere Admin-Konsole (`getPwaOverview` + SWR-Cache):** Lädt nur noch `Benutzer` & `Aushaenge` (2 statt 14 Sheets, 0 Trigger-Scans). Aushang-Aktionen (`Bearbeiten`, `Aktivieren/Deaktivieren`, `Löschen`) antworten schlank mit `{ aushaenge }`.
 - **Durchgängiges Klick-, Lade- & Toast-Feedback:** Jeder Button zeigt sofortige Druck-Animation, schwebende Ladeanzeige (`⏳ …`) und Erfolgs-/Fehler-Toasts unten rechts.
 - **Google-Sitzung verlängern (Re-Auth):** Läuft das Google-ID-Token nach 60 Minuten ab, erscheint direkt im Fehler-Toast der Button **`Google-Sitzung verlängern`** — kein Ausloggen mehr nötig.
 - **Freigaben:** Beim Klick auf **`✓ Freigeben`** wird der Hinweis `Wartet auf Admin-Freigabe` automatisch aus Spalte `EventRef` gelöscht.
-- **Termine klassisch anlegen & Kategorie wechseln:** Neben dem KI-Textparser gibt es **`+ Klassisch anlegen`**. Beim Bearbeiten können Termine zwischen `Training (THS/RO/Alle)`, `Allg. Termin (Sonstiges)` und `THS-/RO-Turnier` umgewandelt werden; bei Turnieren lässt sich **`⏳ Unter Vorbehalt`** direkt an-/abwählen.
+- **Termine klassisch anlegen & Kategorie wechseln:** Neben dem KI-Textparser gibt es **`+ Klassisch anlegen`**. Beim Bearbeiten können Termine zwischen `Training (THS/RO/Alle)`, `Allg. Termin (Sonstiges)`, `🛠️ Arbeitsdienst`, `🏛️ Vorstandstermin` und `THS-/RO-Turnier` umgewandelt werden; bei Turnieren lässt sich **`⏳ Unter Vorbehalt`** direkt an-/abwählen.
 - **Trainer-Rechte in der normalen App:** Über `assertAdminOrTrainer_` dürfen Trainer Termine direkt in der Mitglieder-App anlegen, bearbeiten, umwandeln und löschen (Benutzer/Kasse/Einstellungen bleiben strikt Admin-only).
 - **Trainingskarten (angebrochene Karten):** Beim Zuweisen kann ein optionales **Start-Restguthaben** (z. B. `3,5`) eingetragen werden; das Dropdown zeigt ausschließlich echte aktive Mitglieder aus dem Sheet `Benutzer`.
 - **Hüttenkasse & `Kassenbuch`-Journal:** Trainer & Admins dürfen flexible Preise (`customPrice`) buchen; reguläre Mitglieder sind serverseitig strikt auf Katalogpreise beschränkt. Admin, Trainer & Vorstand sehen **„📋 Offene Posten – alle Mitglieder“** mit 1-Klick-Sprung und **`✓ Bezahlt`**-Abrechnung. Jede Buchung, Stornierung und Bezahlung wird mit sekundengenauem Zeitstempel und `GebuchtVon` im Tab **`Kassenbuch`** protokolliert. Im Bootstrap-Cache werden alle offenen Posten plus die letzten 3 Monate bezahlter Buchungen geladen.

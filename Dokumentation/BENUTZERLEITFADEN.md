@@ -128,8 +128,12 @@ Kein Netzempfang am Hundeplatz? Kein Problem:
 
 ---
 
-## ✨ Neuheiten & Hinweise (Version `v1.05 · © kugy81`)
+## ✨ Neuheiten & Hinweise (Version `v1.06 · © kugy81`)
 
+- **🛠️ Meine Arbeitsstunden (nur für Arbeitsdienste):** Direkt unter **Hütten- & Platzdienste** kannst du für geleistete Arbeitsdienste (`🛠️ Arbeitsdienst` oder Einträge aus `Dienste`) selbstständig deine Stunden eintragen (0,25–16 h, Schnellwahl `1–4 h`, optionale Notiz).
+  - **Anwesenheits-Sperre:** Stunden sind nur eintragbar, wenn du beim jeweiligen Arbeitsdienst in der App angemeldet warst (`Zugesagt` / `Dabei`) und der Termin bereits stattgefunden hat.
+  - **Prüfung durch Admin/Vorstand:** Neue Einträge stehen zunächst auf **`In Prüfung`** und zählen erst nach Bestätigung im Jahreskonto (**`Gezählt`**). Bis dahin kannst du sie noch ändern oder löschen.
+- **Google-Erstlogin & Vereins-Code:** Neue Google-Konten sehen jetzt klar den gelben Hinweis **„Wartet auf Freigabe“** (statt „Gesperrt“), bis ein Admin freischaltet. Persönliche **QR-/Vereins-Codes** bleiben für reguläre Mitglieder **dauerhaft gültig** (kein automatischer Ablauf nach 1 Stunde wie bei Google) und akzeptieren beim Einfügen jetzt auch direkt den kompletten Login-Link.
 - **Sportart-Filter in der Terminansicht:** Direkt unter `Alle | Trainings | Turniere | Sonstiges` kannst du jetzt jederzeit zwischen **`Alle Sportarten`**, **`THS`** und **`RO`** umschalten (Standard: `Alle Sportarten`, sodass sowohl THS- als auch RO-Turniere sofort sichtbar sind).
 - **Turniere unter Vorbehalt:** Vorläufige Termine tragen das bernsteinfarbene Badge **`⏳ Unter Vorbehalt`**.
 - **Klickbare Standorte:** Ortsangaben bei Trainings und Turnieren öffnen direkt die Navigation in **Google Maps**.
@@ -137,4 +141,4 @@ Kein Netzempfang am Hundeplatz? Kein Problem:
 - **📄 Dokumente & Satzung:** Über das Zahnrad-Menü (`Einstellungen → Dokumente & Satzung`) hast du jederzeit Zugriff auf Vereinssatzung, Ordnungen und App-Anleitungen (Admins & Trainer können dort neue PDFs direkt in Google Drive hochladen).
 - **Hüttenkasse (flexibles Essen, Bezahlt-Status & Offene-Posten-Übersicht):** Trainer und Admins können für gekochtes Essen mit wechselndem Preis die Box **„Flexibles Essen / Sonderbetrag“** (`4 €`, `5 €`, `6 €`, `8 €` oder freier Betrag) nutzen. Admin, Trainer und Vorstand sehen zusätzlich die Übersicht **„📋 Offene Posten – alle Mitglieder“** mit 1-Klick-Sprung in die Buchungen und Abrechnung direkt im **`Kassenbuch`**.
 - **Vorstandstermine (`🏛️ Vorstand`):** Eigene Termin-Kategorie ausschließlich für Mitglieder mit Kennzeichen **`Vorstand`** und Admins (niemals öffentlich auf der Homepage oder für andere Mitglieder sichtbar).
-- **Terminbearbeitung für Trainer & Admins:** Trainer und Admins sehen auf jeder Termin- und Turnierkarte einen **`Bearbeiten`**-Button inkl. Kategorie-Wechsel (`Training` ⇄ `Allg. Termin` ⇄ `Turnier`).
+- **Terminbearbeitung für Trainer & Admins:** Trainer und Admins sehen auf jeder Termin- und Turnierkarte einen **`Bearbeiten`**-Button inkl. Kategorie-Wechsel (`Training` ⇄ `Allg. Termin` ⇄ `Turnier` ⇄ `Arbeitsdienst`).

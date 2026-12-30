@@ -43,7 +43,7 @@ Wenn du mehrere Starter deines Vereins auf einmal melden möchtest:
 
 ---
 
-## 4. Aktuelle Funktionen (Version `v1.05 · © kugy81`)
+## 4. Aktuelle Funktionen (Version `v1.06 · © kugy81`)
 
 - **Vereinfachtes THS-Meldeformular (Basis VDH PO 2025):** Oben nur die schnellen Pflichtangaben (Hundeführer, Geburtsdatum mit automatischer AK-Erkennung, Verein, E-Mail, Hund, **15-stellige Chipnummer** mit Live-Prüfung, Disziplinen & Teilnahmeerklärung). Alle erweiterten Felder (LU-Name, Rasse, ZB/Reg.-Nr., Adresse, abweichender Eigentümer) sind optional aufklappbar und werden 1:1 in das **druckbare A4-PDF-Meldeformular 2025** übernommen.
 - **CSV-Sammelanmeldung für Vereine:** Spaltenformat `Hundefuehrer;Geburtsdatum;Verein;Email;Hund;Chipnummer;Disziplinen` inkl. Ausfüllhinweis, Live-Prüfung auf 15-stellige Chipnummern, Fallback-E-Mail und automatischem Herausfiltern der Musterzeilen (`Max Mustermann` / `Anna Muster`). Jede hochgeladene CSV wird zusätzlich als private Sicherheitskopie in Google Drive (`HSV_Gast_CSV_Backups/<Jahr>/`) archiviert.
@@ -55,4 +55,4 @@ Wenn du mehrere Starter deines Vereins auf einmal melden möchtest:
 - Bei Fragen erreichst du uns jederzeit über das Kontaktformular auf `https://hsv-lichtenfels.de/`.
 
 **Wir freuen uns auf euch!**
-**HSV Lichtenfels e.V.** (`v1.05 · © kugy81`)
+**HSV Lichtenfels e.V.** (`v1.06 · © kugy81`)
