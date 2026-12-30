@@ -21,6 +21,7 @@ import {
   createTurnier,
   deductTrainingskarte,
   deleteAbwesenheit,
+  deleteArbeitsstunden,
   deleteErgebnis,
   deleteKasseBuchung,
   extractLoginToken,
@@ -34,7 +35,9 @@ import {
   getSavedLiveApiUrl,
   markKasseMemberPaid,
   resetDemoData,
+  reviewArbeitsstunden,
   saveAbwesenheit,
+  saveArbeitsstunden,
   saveErgebnis,
   saveErgebnisseBatch,
   saveKasseBuchung,
@@ -510,6 +513,16 @@ export default function App() {
           setData(next);
           setOfflineCount(getOfflineQueueCount());
         }}
+        onReviewArbeitsstunden={async (input) => {
+          const next = await reviewArbeitsstunden(input);
+          setData(next);
+          setOfflineCount(getOfflineQueueCount());
+        }}
+        onDeleteArbeitsstunden={async (id) => {
+          const next = await deleteArbeitsstunden(id);
+          setData(next);
+          setOfflineCount(getOfflineQueueCount());
+        }}
       />
     );
   }
@@ -681,6 +694,7 @@ export default function App() {
             defaultSportart={activeUser.settings.standardSportart}
             defaultThsDisziplin={activeUser.settings.standardThsDisziplin}
             defaultRoKlasse={activeUser.settings.standardRoKlasse}
+            arbeitsstunden={data.arbeitsstunden || []}
             onCreateTraining={async (input) => {
               const next = await createTraining(input);
               setData(next);
@@ -715,8 +729,22 @@ export default function App() {
           <DiensteSection
             dienste={data.dienste || []}
             userName={profile.hundefuehrer}
+            trainings={data.trainings}
+            zusagen={data.zusagen}
+            arbeitsstunden={data.arbeitsstunden || []}
+            isTempUser={isTempUser(activeUser.role)}
             onToggleHelfer={async (dienstId) => {
               const next = await toggleDienstHelfer(dienstId, profile.hundefuehrer);
+              setData(next);
+              setOfflineCount(getOfflineQueueCount());
+            }}
+            onSaveArbeitsstunden={async (input) => {
+              const next = await saveArbeitsstunden(input);
+              setData(next);
+              setOfflineCount(getOfflineQueueCount());
+            }}
+            onDeleteArbeitsstunden={async (id) => {
+              const next = await deleteArbeitsstunden(id);
               setData(next);
               setOfflineCount(getOfflineQueueCount());
             }}

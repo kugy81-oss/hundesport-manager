@@ -3,6 +3,8 @@ import { getGoogleIdToken, getQrLoginToken } from './auth';
 import type {
   Abwesenheit,
   AppData,
+  Arbeitsstunde,
+  ArbeitsstundenStatus,
   Aushang,
   Dienst,
   Ergebnis,
@@ -245,13 +247,15 @@ export async function fetchAppData(): Promise<{ data: AppData; mode: 'api' | 'de
     sportart:
       r.Sportart === 'Vorstand'
         ? 'Vorstand'
-        : r.Sportart === 'Sonstiges'
-          ? 'Sonstiges'
-          : r.Sportart === 'RO'
-            ? 'RO'
-            : r.Sportart === 'Alle'
-              ? 'Alle'
-              : 'THS',
+        : r.Sportart === 'Arbeitsdienst'
+          ? 'Arbeitsdienst'
+          : r.Sportart === 'Sonstiges'
+            ? 'Sonstiges'
+            : r.Sportart === 'RO'
+              ? 'RO'
+              : r.Sportart === 'Alle'
+                ? 'Alle'
+                : 'THS',
     trainer: r.Trainer || '',
     ort: r.Ort || 'Vereinsgelände',
     thema: r.Thema || '',
@@ -406,7 +410,7 @@ function parseNum(val: string | undefined): number | undefined {
     id: r.ID || `DI-${r._row || idx}`,
     datum: normalizeDate(r.Datum),
     uhrzeit: r.Uhrzeit || '',
-    typ: (['Hüttendienst', 'Platzdienst', 'Geräteaufbau', 'Turnierhelfer'].includes(r.Typ)
+    typ: (['Arbeitsdienst', 'Hüttendienst', 'Platzdienst', 'Geräteaufbau', 'Turnierhelfer'].includes(r.Typ)
       ? r.Typ
       : 'Hüttendienst') as Dienst['typ'],
     beschreibung: r.Beschreibung || '',
@@ -415,6 +419,29 @@ function parseNum(val: string | undefined): number | undefined {
       .map((s) => s.trim())
       .filter(Boolean),
   }));
+
+  const arbeitsstunden: Arbeitsstunde[] = (d.arbeitsstunden || [])
+    .map((r: Record<string, string>, idx: number): Arbeitsstunde => {
+      const rawStatus = String(r.Status || 'offen').trim().toLowerCase();
+      const status: ArbeitsstundenStatus =
+        rawStatus === 'bestätigt' || rawStatus === 'abgelehnt' ? rawStatus : 'offen';
+      const datum = normalizeDate(r.Datum);
+      return {
+        id: r.ID || `AS-${r._row || idx}`,
+        datum,
+        jahr: r.Jahr || datum.slice(0, 4),
+        mitglied: r.Mitglied || '',
+        eventId: r.EventID || '',
+        eventTitel: r.EventTitel || 'Arbeitsdienst',
+        stunden: parseFloat(String(r.Stunden || '0').replace(',', '.')) || 0,
+        notiz: r.Notiz || undefined,
+        status,
+        erstelltAm: r.ErstelltAm || '',
+        geprueftVon: r.GeprueftVon || undefined,
+        geprueftAm: r.GeprueftAm || undefined,
+      };
+    })
+    .sort((a: Arbeitsstunde, b: Arbeitsstunde) => b.datum.localeCompare(a.datum) || b.erstelltAm.localeCompare(a.erstelltAm));
 
   const result: { data: AppData; mode: 'api' | 'demo' } = {
     data: {
@@ -427,6 +454,7 @@ function parseNum(val: string | undefined): number | undefined {
       abwesenheiten,
       aushaenge,
       dienste,
+      arbeitsstunden,
       trainingskarten: (d.trainingskarten || []).map((r: Record<string, string>, idx: number): Trainingskarte => ({
         cardId: r.card_id || `TK-${r._row || idx}`,
         memberId: r.member_id || '',
@@ -1018,6 +1046,88 @@ export async function toggleDienstHelfer(dienstId: string, name: string): Promis
     saveLocalData(next);
     return next;
   });
+}
+
+export async function saveArbeitsstunden(input: {
+  eventId: string;
+  stunden: number;
+  notiz?: string;
+}): Promise<AppData> {
+  const apiUrl = getApiUrl();
+  if (!apiUrl) {
+    const data = loadLocalData();
+    const todayIso = new Date().toISOString().slice(0, 10);
+    const created: Arbeitsstunde = {
+      id: `AS-${Date.now().toString(36).toUpperCase()}`,
+      datum: todayIso,
+      jahr: todayIso.slice(0, 4),
+      mitglied: 'Demo',
+      eventId: input.eventId,
+      eventTitel: 'Arbeitsdienst',
+      stunden: input.stunden,
+      notiz: input.notiz,
+      status: 'offen',
+      erstelltAm: new Date().toLocaleString('de-DE'),
+    };
+    const next: AppData = { ...data, arbeitsstunden: [created, ...(data.arbeitsstunden || [])] };
+    saveLocalData(next);
+    return next;
+  }
+  await postToApi('saveArbeitsstunden', input);
+  const { data } = await fetchAppData();
+  saveLocalData(data);
+  return data;
+}
+
+export async function deleteArbeitsstunden(id: string): Promise<AppData> {
+  const apiUrl = getApiUrl();
+  if (!apiUrl) {
+    const data = loadLocalData();
+    const next: AppData = {
+      ...data,
+      arbeitsstunden: (data.arbeitsstunden || []).filter((a) => a.id !== id),
+    };
+    saveLocalData(next);
+    return next;
+  }
+  await postToApi('deleteArbeitsstunden', { id });
+  const { data } = await fetchAppData();
+  saveLocalData(data);
+  return data;
+}
+
+export async function reviewArbeitsstunden(input: {
+  id?: string;
+  status?: ArbeitsstundenStatus;
+  stunden?: number;
+  approveAllOpen?: boolean;
+}): Promise<AppData> {
+  const apiUrl = getApiUrl();
+  if (!apiUrl) {
+    const data = loadLocalData();
+    const next: AppData = {
+      ...data,
+      arbeitsstunden: (data.arbeitsstunden || []).map((a) => {
+        if (input.approveAllOpen && a.status === 'offen') {
+          return { ...a, status: 'bestätigt' as const };
+        }
+        if (input.id && a.id === input.id) {
+          return {
+            ...a,
+            status: input.status || a.status,
+            stunden: input.stunden ?? a.stunden,
+          };
+        }
+        return a;
+      }),
+    };
+    saveLocalData(next);
+    return next;
+  }
+  await postToApi('reviewArbeitsstunden', input);
+  const { data } = await fetchAppData();
+  saveLocalData(data);
+  return data;
 }
 
 export async function deleteAbwesenheit(id: string): Promise<AppData> {

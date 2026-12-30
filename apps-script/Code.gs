@@ -132,6 +132,18 @@ function doPost(e) {
       case 'toggleDienstHelfer':
         requireAuth_(body, ['admin', 'trainer', 'member', 'member_own']);
         return jsonResponse({ ok: true, data: toggleDienstHelfer_(payload) });
+      case 'saveArbeitsstunden': {
+        const actor = requireAuth_(body, ['admin', 'trainer', 'member', 'member_own']);
+        return jsonResponse({ ok: true, data: saveArbeitsstunden_(payload, actor) });
+      }
+      case 'deleteArbeitsstunden': {
+        const actor = requireAuth_(body, ['admin', 'trainer', 'member', 'member_own']);
+        return jsonResponse({ ok: true, data: deleteArbeitsstunden_(payload, actor) });
+      }
+      case 'reviewArbeitsstunden': {
+        const actor = requireAuth_(body);
+        return jsonResponse({ ok: true, data: reviewArbeitsstunden_(payload, actor) });
+      }
       case 'saveKasseBuchung': {
         const actor = requireAuth_(body, ['admin', 'trainer', 'member', 'member_own']);
         return jsonResponse({ ok: true, data: saveKasseBuchung_(payload, actor) });
@@ -510,6 +522,20 @@ function getBootstrapDataForUser_(actor) {
     ? allKasseRows.filter((r) => String(r.Bezahlt || '').trim().toLowerCase() !== 'ja' || isRecentOrFuture(r.Datum))
     : ownFilter(allKasseRows, 'Mitglied').filter((r) => String(r.Bezahlt || '').trim().toLowerCase() !== 'ja' || isRecentOrFuture(r.Datum));
 
+  const allArbeitsstunden = isTemp ? [] : readSheetObjects(SHEET_ARBEITSSTUNDEN);
+  const currentYearNum = new Date().getFullYear();
+  const minArbeitsJahr = String(currentYearNum - 1);
+  const canReviewArbeitsstunden = actor.role === 'admin' || isVorstand;
+  const filteredArbeitsstunden = allArbeitsstunden
+    .filter((r) => {
+      const status = String(r.Status || 'offen').trim().toLowerCase();
+      const jahr = String(r.Jahr || normDate_(r.Datum || '').slice(0, 4)).trim();
+      const inWindow = status === 'offen' || !jahr || jahr >= minArbeitsJahr;
+      if (!inWindow) return false;
+      if (canReviewArbeitsstunden) return true;
+      return String(r.Mitglied || '').trim().toLowerCase() === actorNameLow;
+    });
+
   const result = {
     trainings: visibleTrainings,
     zusagen: isTemp
@@ -523,6 +549,7 @@ function getBootstrapDataForUser_(actor) {
     abwesenheiten: isTemp ? [] : ownFilter(readSheetObjects(SHEETS.ABWESENHEITEN), 'Hundeführer'),
     aushaenge: readSheetObjects('Aushang'),
     dienste: isTemp ? [] : readSheetObjects('Dienste'),
+    arbeitsstunden: filteredArbeitsstunden,
     trainingskarten: isTemp ? [] : ownFilter(readSheetObjects('Trainingskarten'), 'member_name'),
     kursKatalog: isTemp ? [] : readKursKatalog_(),
     kartenLog: isTemp ? [] : ownFilter(readSheetObjects('Karten_Log'), 'member_name'),
@@ -1803,4 +1830,213 @@ function uploadDokument_(idToken, loginToken, p) {
     von: von,
     sharingMode: sharingMode,
   };
+}
+
+// ---------- Arbeitsstunden (nur für Arbeitsdienste, mit Anwesenheits-Sperre & Admin-Freigabe) ----------
+
+const SHEET_ARBEITSSTUNDEN = 'Arbeitsstunden';
+const ARBEITSSTUNDEN_HEADERS = [
+  'ID', 'Datum', 'Jahr', 'Mitglied', 'EventID', 'EventTitel', 'Stunden', 'Notiz', 'Status', 'ErstelltAm', 'GeprueftVon', 'GeprueftAm',
+];
+
+function isArbeitsdienstEventRow_(sportart, thema) {
+  const sp = String(sportart || '').trim().toLowerCase();
+  if (sp === 'arbeitsdienst') return true;
+  if (sp === 'vorstand') return false;
+  return /arbeitsdienst|arbeitseinsatz|platzdienst|hüttendienst|geräteaufbau/i.test(String(thema || ''));
+}
+
+function saveArbeitsstunden_(p, actor) {
+  const mitglied = String((actor && actor.name) || '').trim();
+  if (!mitglied) throw new Error('Benutzername fehlt im Profil.');
+  const mitgliedLow = mitglied.toLowerCase();
+
+  const eventId = String((p && p.eventId) || '').trim();
+  if (!eventId) throw new Error('Bitte wähle einen Arbeitsdienst aus.');
+
+  const stunden = Math.round(parseFloat(String((p && p.stunden) || '0').replace(',', '.')) * 100) / 100;
+  if (!Number.isFinite(stunden) || stunden <= 0 || stunden > 16) {
+    throw new Error('Bitte gültige Stunden zwischen 0,25 und 16 angeben.');
+  }
+  const notiz = String((p && p.notiz) || '').trim().slice(0, 240);
+
+  const tz = Session.getScriptTimeZone();
+  const todayIso = Utilities.formatDate(new Date(), tz, 'yyyy-MM-dd');
+  const now = Utilities.formatDate(new Date(), tz, 'dd.MM.yyyy HH:mm:ss');
+
+  let eventDatum = '';
+  let eventTitel = '';
+  let found = false;
+
+  // 1) In "Dienste" suchen
+  const diensteRows = readSheetObjects('Dienste');
+  for (let i = 0; i < diensteRows.length; i++) {
+    const d = diensteRows[i];
+    if (String(d.ID || '').trim() === eventId) {
+      found = true;
+      const helfer = String(d.Helfer || '')
+        .split(',')
+        .map((s) => s.trim().toLowerCase())
+        .filter(Boolean);
+      if (helfer.indexOf(mitgliedLow) === -1) {
+        throw new Error('Du kannst nur Stunden für Arbeitsdienste eintragen, bei denen du in der App angemeldet warst.');
+      }
+      eventDatum = normDate_(d.Datum || '');
+      const desc = String(d.Beschreibung || '').trim();
+      eventTitel = String(d.Typ || 'Arbeitsdienst').trim() + (desc ? ' – ' + desc : '');
+      break;
+    }
+  }
+
+  // 2) Falls nicht in "Dienste": in "Trainings" suchen (nur Arbeitsdienste)
+  if (!found) {
+    const trainings = readTrainings_();
+    for (let i = 0; i < trainings.length; i++) {
+      const t = trainings[i];
+      if (String(t.id || '').trim() === eventId) {
+        found = true;
+        if (!isArbeitsdienstEventRow_(t.sportart, t.thema)) {
+          throw new Error('Arbeitsstunden können ausschließlich für Arbeitsdienste eingetragen werden.');
+        }
+        const zusagen = readSheetObjects(SHEETS.TRAININGS_ZUSAGEN);
+        const wasPresent = zusagen.some((z) =>
+          String(z.TrainingID || '').trim() === eventId &&
+          String(z['Hundeführer'] || '').trim().toLowerCase() === mitgliedLow &&
+          String(z.Status || '').trim() === 'Zugesagt'
+        );
+        if (!wasPresent) {
+          throw new Error('Du kannst nur Stunden für Arbeitsdienste eintragen, bei denen du in der App angemeldet (Zugesagt) warst.');
+        }
+        eventDatum = normDate_(t.datum || '');
+        eventTitel = String(t.thema || 'Arbeitsdienst').trim();
+        break;
+      }
+    }
+  }
+
+  if (!found) throw new Error('Arbeitsdienst nicht gefunden.');
+
+  if (eventDatum && eventDatum > todayIso) {
+    throw new Error('Stunden können erst ab dem Tag des Arbeitsdienstes eingetragen werden.');
+  }
+
+  const sheet = getOrCreateSheet(SHEET_ARBEITSSTUNDEN, ARBEITSSTUNDEN_HEADERS);
+  sheet.setFrozenRows(1);
+  const values = sheet.getDataRange().getDisplayValues();
+  for (let i = 1; i < values.length; i++) {
+    const rowMitglied = String(values[i][3] || '').trim().toLowerCase();
+    const rowEventId = String(values[i][4] || '').trim();
+    if (rowMitglied === mitgliedLow && rowEventId === eventId) {
+      const existingStatus = String(values[i][8] || 'offen').trim().toLowerCase();
+      if (existingStatus === 'bestätigt') {
+        throw new Error('Deine Stunden für diesen Arbeitsdienst wurden bereits vom Admin bestätigt.');
+      }
+      sheet.getRange(i + 1, 7, 1, 6).setValues([[
+        String(stunden).replace('.', ','),
+        safeSheetCell_(notiz),
+        'offen',
+        now,
+        '',
+        '',
+      ]]);
+      return { updated: true, id: String(values[i][0] || '') };
+    }
+  }
+
+  const id = 'AS-' + Utilities.getUuid().slice(0, 8).toUpperCase();
+  const finalDatum = eventDatum || todayIso;
+  const jahr = finalDatum.slice(0, 4);
+  sheet.appendRow([
+    id,
+    finalDatum,
+    jahr,
+    safeSheetCell_(mitglied),
+    eventId,
+    safeSheetCell_(eventTitel),
+    String(stunden).replace('.', ','),
+    safeSheetCell_(notiz),
+    'offen',
+    now,
+    '',
+    '',
+  ]);
+  return { created: true, id: id };
+}
+
+function deleteArbeitsstunden_(p, actor) {
+  const id = String((p && p.id) || '').trim();
+  if (!id) throw new Error('ID fehlt.');
+  const sheet = getOrCreateSheet(SHEET_ARBEITSSTUNDEN, ARBEITSSTUNDEN_HEADERS);
+  const values = sheet.getDataRange().getDisplayValues();
+  const isPriv = actor && (actor.role === 'admin' || actor.isVorstand);
+  const actorNameLow = String((actor && actor.name) || '').trim().toLowerCase();
+
+  for (let i = 1; i < values.length; i++) {
+    if (String(values[i][0] || '').trim() === id) {
+      const ownerLow = String(values[i][3] || '').trim().toLowerCase();
+      const status = String(values[i][8] || 'offen').trim().toLowerCase();
+      if (!isPriv) {
+        if (ownerLow !== actorNameLow) {
+          throw new Error('Du kannst nur deine eigenen Arbeitsstunden löschen.');
+        }
+        if (status === 'bestätigt') {
+          throw new Error('Bereits bestätigte Arbeitsstunden können nur vom Admin oder Vorstand gelöscht werden.');
+        }
+      }
+      sheet.deleteRow(i + 1);
+      return { deleted: true };
+    }
+  }
+  throw new Error('Eintrag nicht gefunden: ' + id);
+}
+
+function reviewArbeitsstunden_(p, actor) {
+  if (!actor || (actor.role !== 'admin' && !actor.isVorstand)) {
+    throw new Error('Nur Admins und Vorstand dürfen Arbeitsstunden prüfen oder bestätigen.');
+  }
+  const sheet = getOrCreateSheet(SHEET_ARBEITSSTUNDEN, ARBEITSSTUNDEN_HEADERS);
+  const values = sheet.getDataRange().getDisplayValues();
+  const tz = Session.getScriptTimeZone();
+  const now = Utilities.formatDate(new Date(), tz, 'dd.MM.yyyy HH:mm:ss');
+  const reviewer = safeSheetCell_(String(actor.name || actor.email || 'Admin').trim());
+
+  if (p && p.approveAllOpen) {
+    let count = 0;
+    for (let i = 1; i < values.length; i++) {
+      const st = String(values[i][8] || 'offen').trim().toLowerCase();
+      if (st === 'offen') {
+        sheet.getRange(i + 1, 9, 1, 1).setValue('bestätigt');
+        sheet.getRange(i + 1, 11, 1, 2).setValues([[reviewer, now]]);
+        count++;
+      }
+    }
+    return { approved: count };
+  }
+
+  const id = String((p && p.id) || '').trim();
+  const status = String((p && p.status) || '').trim().toLowerCase();
+  if (!id) throw new Error('ID fehlt.');
+  if (['offen', 'bestätigt', 'abgelehnt'].indexOf(status) === -1) {
+    throw new Error('Ungültiger Status: ' + status);
+  }
+
+  for (let i = 1; i < values.length; i++) {
+    if (String(values[i][0] || '').trim() === id) {
+      if (p.stunden !== undefined && p.stunden !== null && p.stunden !== '') {
+        const st = Math.round(parseFloat(String(p.stunden).replace(',', '.')) * 100) / 100;
+        if (!Number.isFinite(st) || st <= 0 || st > 16) {
+          throw new Error('Bitte gültige Stunden zwischen 0,25 und 16 angeben.');
+        }
+        sheet.getRange(i + 1, 7).setValue(String(st).replace('.', ','));
+      }
+      sheet.getRange(i + 1, 9).setValue(status);
+      if (status === 'offen') {
+        sheet.getRange(i + 1, 11, 1, 2).setValues([['', '']]);
+      } else {
+        sheet.getRange(i + 1, 11, 1, 2).setValues([[reviewer, now]]);
+      }
+      return { updated: true };
+    }
+  }
+  throw new Error('Eintrag nicht gefunden: ' + id);
 }

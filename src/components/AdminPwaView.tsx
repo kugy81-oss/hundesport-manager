@@ -21,16 +21,17 @@ import {
   Unlock,
   UserPlus,
   Users,
+  Wrench,
   X,
 } from 'lucide-react';
-import type { AdminUserRecord, AppData, Aushang, GastStatus, UserRole } from '../types';
+import type { AdminUserRecord, AppData, ArbeitsstundenStatus, Aushang, GastStatus, UserRole } from '../types';
 import { callAdminApi, getMeldeConfig, saveMeldeConfig } from '../lib/api';
 import { APP_VERSION } from '../lib/version';
 import { getGoogleClientId, getGoogleIdToken, getQrLoginToken, getRoleLabel, setGoogleIdToken } from '../lib/auth';
 import { GastAdminView } from './GastAdminView';
 import { TrainingskartenView } from './TrainingskartenView';
 
-type AdminTab = 'dashboard' | 'benutzer' | 'infos' | 'anmeldungen' | 'karten' | 'termine';
+type AdminTab = 'dashboard' | 'benutzer' | 'infos' | 'anmeldungen' | 'karten' | 'arbeitsstunden' | 'termine';
 
 import { isMarcoAdminEmail } from '../lib/auth';
 
@@ -52,6 +53,13 @@ interface AdminPwaViewProps {
     unitCost: number;
   }) => Promise<void>;
   onUpdateGastStatus: (registrationId: string, status: GastStatus) => Promise<void>;
+  onReviewArbeitsstunden?: (input: {
+    id?: string;
+    status?: ArbeitsstundenStatus;
+    stunden?: number;
+    approveAllOpen?: boolean;
+  }) => Promise<void>;
+  onDeleteArbeitsstunden?: (id: string) => Promise<void>;
 }
 
 function addDaysIso(days: number): string {
@@ -73,6 +81,8 @@ export function AdminPwaView({
   onAssignCard,
   onDeductCard,
   onUpdateGastStatus,
+  onReviewArbeitsstunden,
+  onDeleteArbeitsstunden,
 }: AdminPwaViewProps) {
   const [activeTab, setActiveTab] = useState<AdminTab>('dashboard');
   const [benutzer, setBenutzer] = useState<AdminUserRecord[]>(() => {
@@ -209,7 +219,7 @@ export function AdminPwaView({
     datum: string;
     uhrzeit: string;
     ende: string;
-    sportart: 'THS' | 'RO' | 'Alle' | 'Sonstiges';
+    sportart: 'THS' | 'RO' | 'Alle' | 'Sonstiges' | 'Vorstand' | 'Arbeitsdienst';
     thema: string;
     ort: string;
     trainer: string;
@@ -262,6 +272,7 @@ export function AdminPwaView({
       | 'training_RO'
       | 'training_Alle'
       | 'training_Sonstiges'
+      | 'training_Arbeitsdienst'
       | 'training_Vorstand',
   });
   const [editingTrainingId, setEditingTrainingId] = useState<string | null>(null);
@@ -279,10 +290,24 @@ export function AdminPwaView({
       | 'training_RO'
       | 'training_Alle'
       | 'training_Sonstiges'
+      | 'training_Arbeitsdienst'
       | 'training_Vorstand'
       | 'turnier_THS'
       | 'turnier_RO',
   });
+
+  // Arbeitsstunden Prüfung State
+  const [asFilter, setAsFilter] = useState<'alle' | ArbeitsstundenStatus>('alle');
+  const [asYear, setAsYear] = useState(() => new Date().toISOString().slice(0, 4));
+  const [asHourEdits, setAsHourEdits] = useState<Record<string, string>>({});
+  const [asBusyId, setAsBusyId] = useState<string | null>(null);
+
+  // Neuen Dienst / Arbeitsdienst anlegen
+  const [dienstFormOpen, setDienstFormOpen] = useState(false);
+  const [dienstDatum, setDienstDatum] = useState(() => new Date().toISOString().slice(0, 10));
+  const [dienstUhrzeit, setDienstUhrzeit] = useState('09:00');
+  const [dienstTyp, setDienstTyp] = useState<'Arbeitsdienst' | 'Platzdienst' | 'Hüttendienst' | 'Geräteaufbau' | 'Turnierhelfer'>('Arbeitsdienst');
+  const [dienstDesc, setDienstDesc] = useState('');
 
   const isSuperAdmin = isMarcoAdminEmail(currentUserEmail);
 
@@ -340,6 +365,7 @@ export function AdminPwaView({
     const aktiveAushaenge = aushaenge.filter((a) => a.aktiv).length;
     const heimturniere = (data.turniere || []).filter((t) => t.istHeimturnier && !t.abgesagt).length;
     const wartendeFreigaben = benutzer.filter((u) => isPendingApproval(u)).length;
+    const offeneArbeitsstunden = (data.arbeitsstunden || []).filter((a) => a.status === 'offen').length;
     return {
       wartendeGaeste,
       wartendeFreigaben,
@@ -347,6 +373,7 @@ export function AdminPwaView({
       aktiveKarten,
       aktiveAushaenge,
       heimturniere,
+      offeneArbeitsstunden,
       gesamtBenutzer: benutzer.length,
     };
   }, [data, benutzer, aushaenge]);
@@ -623,6 +650,7 @@ export function AdminPwaView({
     { id: 'infos', label: 'Rundmail', icon: Megaphone, badge: kpis.aktiveAushaenge || undefined },
     { id: 'anmeldungen', label: 'Meldungen', icon: FileText, badge: kpis.wartendeGaeste || undefined },
     { id: 'karten', label: 'Karten', icon: Ticket, badge: kpis.aktiveKarten || undefined },
+    { id: 'arbeitsstunden', label: 'Stunden', icon: Wrench, badge: kpis.offeneArbeitsstunden || undefined },
     { id: 'termine', label: 'Termine', icon: CalendarDays },
   ];
 
@@ -671,7 +699,7 @@ export function AdminPwaView({
         </div>
 
         {/* Navigation Tabs (nur große Icons + Badge, kein abgeschnittener Text) */}
-        <div className="mx-auto grid max-w-6xl grid-cols-6 gap-1.5 px-3 pb-2.5">
+        <div className="mx-auto grid max-w-6xl grid-cols-7 gap-1 px-3 pb-2.5">
           {navItems.map((item) => {
             const Icon = item.icon;
             const active = activeTab === item.id;
@@ -899,6 +927,45 @@ export function AdminPwaView({
                 </div>
                 <div className="mt-2.5 text-xs font-bold text-slate-800">Mitglieder gesamt</div>
                 <div className="mt-0.5 text-[11px] text-slate-500">Rollen, Titel, Sperren &amp; QR-Links →</div>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => setActiveTab('arbeitsstunden')}
+                className={`group rounded-2xl border bg-white p-4 text-left shadow-sm transition ${
+                  kpis.offeneArbeitsstunden > 0
+                    ? 'border-amber-300 ring-1 ring-amber-200 hover:border-amber-500'
+                    : 'border-slate-200 hover:border-slate-400'
+                }`}
+              >
+                <div className="flex items-center justify-between">
+                  <div
+                    className={`flex h-10 w-10 items-center justify-center rounded-xl ${
+                      kpis.offeneArbeitsstunden > 0
+                        ? 'bg-amber-100 text-amber-700'
+                        : 'bg-slate-100 text-slate-600'
+                    }`}
+                  >
+                    <Wrench className="h-5 w-5" />
+                  </div>
+                  <div
+                    className={`text-3xl font-extrabold ${
+                      kpis.offeneArbeitsstunden > 0 ? 'text-amber-700' : 'text-slate-900'
+                    }`}
+                  >
+                    {kpis.offeneArbeitsstunden}
+                  </div>
+                </div>
+                <div
+                  className={`mt-2.5 text-xs font-bold ${
+                    kpis.offeneArbeitsstunden > 0 ? 'text-amber-800' : 'text-slate-800'
+                  }`}
+                >
+                  🛠️ Offene Arbeitsstunden
+                </div>
+                <div className="mt-0.5 text-[11px] text-slate-500">
+                  Einträge prüfen &amp; freigeben →
+                </div>
               </button>
 
               <button
@@ -1821,6 +1888,306 @@ export function AdminPwaView({
           />
         )}
 
+        {/* TAB 5b: ARBEITSSTUNDEN */}
+        {activeTab === 'arbeitsstunden' && (() => {
+          const allEntries = data.arbeitsstunden || [];
+          const openEntries = allEntries.filter((a) => a.status === 'offen');
+          const availableYears = Array.from(
+            new Set([new Date().toISOString().slice(0, 4), ...allEntries.map((a) => a.jahr || a.datum.slice(0, 4)).filter(Boolean)])
+          ).sort((a, b) => b.localeCompare(a));
+          const yearRows = allEntries.filter((a) => (a.jahr || a.datum.slice(0, 4)) === asYear);
+          const summaryMap = new Map<string, { mitglied: string; bestaetigt: number; offen: number; einsaetze: number }>();
+          yearRows.forEach((a) => {
+            const key = a.mitglied.trim().toLowerCase();
+            if (!key) return;
+            const cur = summaryMap.get(key) || { mitglied: a.mitglied.trim(), bestaetigt: 0, offen: 0, einsaetze: 0 };
+            if (a.status === 'bestätigt') {
+              cur.bestaetigt += a.stunden || 0;
+              cur.einsaetze += 1;
+            } else if (a.status === 'offen') {
+              cur.offen += a.stunden || 0;
+            }
+            summaryMap.set(key, cur);
+          });
+          const summaryList = Array.from(summaryMap.values()).sort((a, b) =>
+            b.bestaetigt - a.bestaetigt || a.mitglied.localeCompare(b.mitglied, 'de')
+          );
+          const filtered = asFilter === 'alle' ? allEntries : allEntries.filter((a) => a.status === asFilter);
+          const fmtH = (h: number) => `${String(Math.round(h * 100) / 100).replace('.', ',')} h`;
+
+          return (
+            <div className="space-y-4">
+              {/* Offene Prüfungen */}
+              <section className="rounded-2xl border border-amber-200 bg-amber-50/60 p-4 shadow-sm">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div>
+                    <h2 className="text-sm font-bold text-amber-900">
+                      ⏳ Zur Prüfung ({openEntries.length})
+                    </h2>
+                    <p className="text-[11px] text-amber-800/80">
+                      Stunden werden erst nach deiner Bestätigung im Jahreskonto gezählt.
+                    </p>
+                  </div>
+                  {openEntries.length > 0 && onReviewArbeitsstunden && (
+                    <button
+                      type="button"
+                      disabled={asBusyId === '__ALL__'}
+                      onClick={async () => {
+                        if (!window.confirm(`Alle ${openEntries.length} offenen Einträge bestätigen?`)) return;
+                        setAsBusyId('__ALL__');
+                        setBusyAction('Bestätige alle Arbeitsstunden…');
+                        try {
+                          await onReviewArbeitsstunden({ approveAllOpen: true });
+                          showToast(`✅ ${openEntries.length} Einträge bestätigt.`);
+                        } catch (err) {
+                          setError(err instanceof Error ? err.message : 'Bestätigung fehlgeschlagen.');
+                        } finally {
+                          setAsBusyId(null);
+                          setBusyAction(null);
+                        }
+                      }}
+                      className="inline-flex items-center gap-1.5 rounded-xl bg-emerald-600 px-3 py-2 text-xs font-bold text-white hover:bg-emerald-700 disabled:opacity-60"
+                    >
+                      <Check className="h-3.5 w-3.5" />
+                      Alle bestätigen
+                    </button>
+                  )}
+                </div>
+
+                {openEntries.length === 0 ? (
+                  <div className="mt-3 rounded-xl bg-white/80 px-3 py-3 text-xs text-slate-500">
+                    Aktuell keine offenen Arbeitsstunden zu prüfen.
+                  </div>
+                ) : (
+                  <div className="mt-3 space-y-2">
+                    {openEntries.map((entry) => {
+                      const editVal = asHourEdits[entry.id] ?? String(entry.stunden);
+                      return (
+                        <div
+                          key={entry.id}
+                          className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-amber-200/80 bg-white p-3 text-xs"
+                        >
+                          <div className="min-w-0 flex-1">
+                            <div className="flex flex-wrap items-center gap-2">
+                              <span className="font-bold text-slate-900">{entry.mitglied}</span>
+                              <span className="rounded-md bg-amber-100 px-2 py-0.5 text-[11px] font-semibold text-amber-800">
+                                {entry.datum}
+                              </span>
+                            </div>
+                            <div className="mt-0.5 text-slate-700">{entry.eventTitel}</div>
+                            {entry.notiz && (
+                              <div className="mt-0.5 text-[11px] italic text-slate-500">„{entry.notiz}“</div>
+                            )}
+                          </div>
+                          <div className="flex flex-wrap items-center gap-1.5">
+                            <input
+                              type="number"
+                              step="0.25"
+                              min="0.25"
+                              max="16"
+                              value={editVal}
+                              onChange={(e) => setAsHourEdits((p) => ({ ...p, [entry.id]: e.target.value }))}
+                              className="w-20 rounded-lg border border-slate-200 px-2 py-1.5 text-xs font-bold text-slate-900"
+                              aria-label="Stunden anpassen"
+                            />
+                            <span className="text-[11px] font-semibold text-slate-500">h</span>
+                            <button
+                              type="button"
+                              disabled={asBusyId === entry.id || !onReviewArbeitsstunden}
+                              onClick={async () => {
+                                if (!onReviewArbeitsstunden) return;
+                                const hrs = Math.round(parseFloat(editVal.replace(',', '.')) * 100) / 100;
+                                if (!Number.isFinite(hrs) || hrs <= 0 || hrs > 16) {
+                                  setError('Bitte gültige Stunden zwischen 0,25 und 16 angeben.');
+                                  return;
+                                }
+                                setAsBusyId(entry.id);
+                                setBusyAction(`Bestätige ${entry.mitglied}…`);
+                                try {
+                                  await onReviewArbeitsstunden({ id: entry.id, status: 'bestätigt', stunden: hrs });
+                                  showToast(`✅ ${fmtH(hrs)} für ${entry.mitglied} bestätigt.`);
+                                } catch (err) {
+                                  setError(err instanceof Error ? err.message : 'Fehler beim Bestätigen.');
+                                } finally {
+                                  setAsBusyId(null);
+                                  setBusyAction(null);
+                                }
+                              }}
+                              className="inline-flex items-center gap-1 rounded-lg bg-emerald-600 px-2.5 py-1.5 text-xs font-bold text-white hover:bg-emerald-700 disabled:opacity-60"
+                            >
+                              <Check className="h-3.5 w-3.5" />
+                              Bestätigen
+                            </button>
+                            <button
+                              type="button"
+                              disabled={asBusyId === entry.id || !onReviewArbeitsstunden}
+                              onClick={async () => {
+                                if (!onReviewArbeitsstunden) return;
+                                setAsBusyId(entry.id);
+                                setBusyAction(`Lehne Eintrag ab…`);
+                                try {
+                                  await onReviewArbeitsstunden({ id: entry.id, status: 'abgelehnt' });
+                                  showToast(`Eintrag von ${entry.mitglied} abgelehnt.`);
+                                } catch (err) {
+                                  setError(err instanceof Error ? err.message : 'Fehler beim Ablehnen.');
+                                } finally {
+                                  setAsBusyId(null);
+                                  setBusyAction(null);
+                                }
+                              }}
+                              className="inline-flex items-center gap-1 rounded-lg border border-rose-200 bg-rose-50 px-2.5 py-1.5 text-xs font-bold text-rose-700 hover:bg-rose-100 disabled:opacity-60"
+                            >
+                              Ablehnen
+                            </button>
+                          </div>
+                        </div>
+                      );
+                    })}
+                  </div>
+                )}
+              </section>
+
+              {/* Jahresübersicht */}
+              <section className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <h2 className="text-sm font-bold text-slate-900">📊 Jahresübersicht pro Mitglied</h2>
+                  <select
+                    value={asYear}
+                    onChange={(e) => setAsYear(e.target.value)}
+                    className="rounded-xl border border-slate-200 bg-white px-2.5 py-1 text-xs font-bold text-slate-700"
+                  >
+                    {availableYears.map((y) => (
+                      <option key={y} value={y}>{y}</option>
+                    ))}
+                  </select>
+                </div>
+                {summaryList.length === 0 ? (
+                  <p className="mt-2 text-xs text-slate-500">Noch keine Arbeitsstunden für {asYear}.</p>
+                ) : (
+                  <div className="mt-3 overflow-x-auto">
+                    <table className="w-full text-left text-xs">
+                      <thead>
+                        <tr className="border-b border-slate-200 text-[11px] font-bold uppercase text-slate-500">
+                          <th className="py-2 pr-3">Mitglied</th>
+                          <th className="py-2 pr-3 text-right">Einsätze</th>
+                          <th className="py-2 pr-3 text-right">Gezählt</th>
+                          <th className="py-2 text-right">Offen</th>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        {summaryList.map((row) => (
+                          <tr key={row.mitglied} className="border-b border-slate-100">
+                            <td className="py-2 pr-3 font-bold text-slate-900">{row.mitglied}</td>
+                            <td className="py-2 pr-3 text-right text-slate-600">{row.einsaetze}</td>
+                            <td className="py-2 pr-3 text-right font-extrabold text-emerald-700">
+                              {fmtH(row.bestaetigt)}
+                            </td>
+                            <td className="py-2 text-right font-semibold text-amber-700">
+                              {row.offen > 0 ? fmtH(row.offen) : '–'}
+                            </td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+                )}
+              </section>
+
+              {/* Alle Einträge */}
+              <section className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <h2 className="text-sm font-bold text-slate-900">Alle Einträge ({filtered.length})</h2>
+                  <div className="flex flex-wrap gap-1">
+                    {(['alle', 'offen', 'bestätigt', 'abgelehnt'] as const).map((f) => (
+                      <button
+                        key={f}
+                        type="button"
+                        onClick={() => setAsFilter(f)}
+                        className={`rounded-lg px-2.5 py-1 text-[11px] font-bold ${
+                          asFilter === f
+                            ? 'bg-slate-900 text-white'
+                            : 'border border-slate-200 bg-white text-slate-600 hover:bg-slate-100'
+                        }`}
+                      >
+                        {f === 'alle' ? 'Alle' : f === 'offen' ? 'Offen' : f === 'bestätigt' ? 'Bestätigt' : 'Abgelehnt'}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+                <div className="mt-3 space-y-1.5">
+                  {filtered.length === 0 ? (
+                    <p className="text-xs text-slate-500">Keine Einträge in dieser Ansicht.</p>
+                  ) : (
+                    filtered.map((entry) => (
+                      <div
+                        key={entry.id}
+                        className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-slate-200/80 px-3 py-2 text-xs"
+                      >
+                        <div className="min-w-0 flex-1">
+                          <div className="flex flex-wrap items-center gap-1.5">
+                            <span className="font-bold text-slate-900">{entry.mitglied}</span>
+                            <span className="text-slate-500">· {entry.datum}</span>
+                            <span className="rounded-md bg-slate-100 px-1.5 py-0.5 font-bold text-slate-800">
+                              {fmtH(entry.stunden)}
+                            </span>
+                          </div>
+                          <div className="text-[11px] text-slate-600">
+                            {entry.eventTitel}
+                            {entry.notiz ? ` · „${entry.notiz}“` : ''}
+                          </div>
+                          {entry.geprueftVon && (
+                            <div className="text-[10px] text-slate-400">
+                              Geprüft von {entry.geprueftVon} ({entry.geprueftAm})
+                            </div>
+                          )}
+                        </div>
+                        <div className="flex items-center gap-1.5">
+                          <span
+                            className={`rounded-full px-2 py-0.5 text-[10px] font-bold ${
+                              entry.status === 'bestätigt'
+                                ? 'bg-emerald-100 text-emerald-800'
+                                : entry.status === 'abgelehnt'
+                                  ? 'bg-rose-100 text-rose-700'
+                                  : 'bg-amber-100 text-amber-800'
+                            }`}
+                          >
+                            {entry.status === 'bestätigt'
+                              ? 'Gezählt'
+                              : entry.status === 'abgelehnt'
+                                ? 'Abgelehnt'
+                                : 'Offen'}
+                          </span>
+                          {onDeleteArbeitsstunden && (
+                            <button
+                              type="button"
+                              onClick={async () => {
+                                if (!window.confirm(`Eintrag von ${entry.mitglied} (${fmtH(entry.stunden)}) löschen?`)) return;
+                                setBusyAction('Lösche Arbeitsstunden-Eintrag…');
+                                try {
+                                  await onDeleteArbeitsstunden(entry.id);
+                                  showToast('Eintrag gelöscht.');
+                                } catch (err) {
+                                  setError(err instanceof Error ? err.message : 'Löschen fehlgeschlagen.');
+                                } finally {
+                                  setBusyAction(null);
+                                }
+                              }}
+                              className="rounded-lg border border-rose-200 p-1 text-rose-600 hover:bg-rose-50"
+                              title="Eintrag löschen"
+                            >
+                              <Trash2 className="h-3.5 w-3.5" />
+                            </button>
+                          )}
+                        </div>
+                      </div>
+                    ))
+                  )}
+                </div>
+              </section>
+            </div>
+          );
+        })()}
+
         {/* TAB 6: TERMINE */}
         {activeTab === 'termine' && (
           <div className="space-y-4">
@@ -2431,11 +2798,12 @@ export function AdminPwaView({
                     <select
                       value={kiForm.sportart}
                       onChange={(e) =>
-                        setKiForm({ ...kiForm, sportart: e.target.value as 'THS' | 'RO' | 'Alle' | 'Sonstiges' })
+                        setKiForm({ ...kiForm, sportart: e.target.value as 'THS' | 'RO' | 'Alle' | 'Sonstiges' | 'Vorstand' | 'Arbeitsdienst' })
                       }
                       className="w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text-sm"
                     >
                       <option value="Sonstiges">Sonstiges (z. B. Wanderung / Event)</option>
+                      <option value="Arbeitsdienst">🛠️ Arbeitsdienst</option>
                       <option value="Vorstand">🏛️ Vorstandstermin (nur Vorstand)</option>
                       <option value="Alle">Alle</option>
                       <option value="THS">THS</option>
@@ -2651,6 +3019,7 @@ export function AdminPwaView({
                           <option value="training_RO">→ Umwandeln in Training (RO)</option>
                           <option value="training_Alle">→ Umwandeln in Training (Alle)</option>
                           <option value="training_Sonstiges">→ Umwandeln in Allg. Termin (Sonstiges)</option>
+                          <option value="training_Arbeitsdienst">→ Umwandeln in 🛠️ Arbeitsdienst</option>
                           <option value="training_Vorstand">→ Umwandeln in 🏛️ Vorstandstermin</option>
                         </select>
                       </div>
@@ -2917,6 +3286,7 @@ export function AdminPwaView({
                           <option value="training_RO">Kategorie: Training (RO)</option>
                           <option value="training_Alle">Kategorie: Training (Alle)</option>
                           <option value="training_Sonstiges">Kategorie: Allg. Termin (Sonstiges)</option>
+                          <option value="training_Arbeitsdienst">Kategorie: 🛠️ Arbeitsdienst</option>
                           <option value="training_Vorstand">Kategorie: 🏛️ Vorstandstermin (nur Vorstand)</option>
                           <option value="turnier_THS">→ Umwandeln in THS-Turnier</option>
                           <option value="turnier_RO">→ Umwandeln in RO-Turnier</option>
@@ -3014,9 +3384,111 @@ export function AdminPwaView({
               const dienste = [...(data.dienste || [])].sort((a, b) => a.datum.localeCompare(b.datum));
               return (
                 <>
-                  <h2 className="text-base font-bold text-slate-900">
-                    Hütten- &amp; Platzdienste ({dienste.length})
-                  </h2>
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <h2 className="text-base font-bold text-slate-900">
+                      Hütten-, Platz- &amp; Arbeitsdienste ({dienste.length})
+                    </h2>
+                    <button
+                      type="button"
+                      onClick={() => setDienstFormOpen((v) => !v)}
+                      className="inline-flex items-center gap-1 rounded-xl bg-amber-600 px-3 py-1.5 text-xs font-bold text-white hover:bg-amber-700"
+                    >
+                      <Plus className="h-3.5 w-3.5" />
+                      Dienst anlegen
+                    </button>
+                  </div>
+                  {dienstFormOpen && (
+                    <form
+                      onSubmit={async (e) => {
+                        e.preventDefault();
+                        setBusyAction('Speichere Dienst…');
+                        try {
+                          if (mode === 'api') {
+                            await callAdminApi(
+                              'saveDienst',
+                              {
+                                datum: dienstDatum,
+                                uhrzeit: dienstUhrzeit,
+                                typ: dienstTyp,
+                                beschreibung: dienstDesc.trim(),
+                                helfer: '',
+                              },
+                              getGoogleIdToken(),
+                              getQrLoginToken()
+                            );
+                          }
+                          await onRefreshAppData();
+                          setDienstDesc('');
+                          setDienstFormOpen(false);
+                          showToast('✅ Dienst angelegt.');
+                        } catch (err) {
+                          setError(err instanceof Error ? err.message : 'Dienst konnte nicht angelegt werden.');
+                        } finally {
+                          setBusyAction(null);
+                        }
+                      }}
+                      className="grid grid-cols-1 gap-2 rounded-xl border border-amber-200 bg-amber-50/50 p-3 sm:grid-cols-2"
+                    >
+                      <label className="text-xs font-semibold text-slate-700">
+                        Datum *
+                        <input
+                          type="date"
+                          required
+                          value={dienstDatum}
+                          onChange={(e) => setDienstDatum(e.target.value)}
+                          className="mt-1 w-full rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs"
+                        />
+                      </label>
+                      <label className="text-xs font-semibold text-slate-700">
+                        Uhrzeit
+                        <input
+                          type="time"
+                          value={dienstUhrzeit}
+                          onChange={(e) => setDienstUhrzeit(e.target.value)}
+                          className="mt-1 w-full rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs"
+                        />
+                      </label>
+                      <label className="text-xs font-semibold text-slate-700">
+                        Art *
+                        <select
+                          value={dienstTyp}
+                          onChange={(e) => setDienstTyp(e.target.value as typeof dienstTyp)}
+                          className="mt-1 w-full rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs"
+                        >
+                          <option value="Arbeitsdienst">🛠️ Arbeitsdienst</option>
+                          <option value="Platzdienst">Platzdienst</option>
+                          <option value="Hüttendienst">Hüttendienst</option>
+                          <option value="Geräteaufbau">Geräteaufbau</option>
+                          <option value="Turnierhelfer">Turnierhelfer</option>
+                        </select>
+                      </label>
+                      <label className="text-xs font-semibold text-slate-700">
+                        Beschreibung
+                        <input
+                          type="text"
+                          placeholder="z. B. Hecke schneiden & Geräte prüfen"
+                          value={dienstDesc}
+                          onChange={(e) => setDienstDesc(e.target.value)}
+                          className="mt-1 w-full rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs"
+                        />
+                      </label>
+                      <div className="flex justify-end gap-2 sm:col-span-2">
+                        <button
+                          type="button"
+                          onClick={() => setDienstFormOpen(false)}
+                          className="rounded-lg bg-slate-200 px-3 py-1.5 text-xs font-semibold text-slate-700"
+                        >
+                          Abbrechen
+                        </button>
+                        <button
+                          type="submit"
+                          className="rounded-lg bg-amber-600 px-3 py-1.5 text-xs font-bold text-white hover:bg-amber-700"
+                        >
+                          Speichern
+                        </button>
+                      </div>
+                    </form>
+                  )}
                   <div className="space-y-2">
                     {dienste.length === 0 ? (
                       <p className="text-sm text-slate-500">Aktuell keine Hütten- oder Platzdienste eingetragen.</p>

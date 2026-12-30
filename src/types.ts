@@ -84,7 +84,7 @@ export interface Training {
   datum: string; // YYYY-MM-DD
   uhrzeit: string; // HH:mm
   ende?: string; // HH:mm
-  sportart: 'THS' | 'RO' | 'Alle' | 'Sonstiges' | 'Vorstand';
+  sportart: 'THS' | 'RO' | 'Alle' | 'Sonstiges' | 'Vorstand' | 'Arbeitsdienst';
   trainer: string;
   ort: string;
   thema: string;
@@ -191,9 +191,26 @@ export interface Dienst {
   id: string;
   datum: string; // YYYY-MM-DD
   uhrzeit: string;
-  typ: 'Hüttendienst' | 'Platzdienst' | 'Geräteaufbau' | 'Turnierhelfer';
+  typ: 'Arbeitsdienst' | 'Hüttendienst' | 'Platzdienst' | 'Geräteaufbau' | 'Turnierhelfer';
   beschreibung: string;
   helfer: string[];
+}
+
+export type ArbeitsstundenStatus = 'offen' | 'bestätigt' | 'abgelehnt';
+
+export interface Arbeitsstunde {
+  id: string;
+  datum: string; // YYYY-MM-DD
+  jahr: string; // YYYY
+  mitglied: string;
+  eventId: string;
+  eventTitel: string;
+  stunden: number;
+  notiz?: string;
+  status: ArbeitsstundenStatus;
+  erstelltAm: string;
+  geprueftVon?: string;
+  geprueftAm?: string;
 }
 
 export interface KasseArtikel {
@@ -292,6 +309,7 @@ export interface AppData {
   abwesenheiten: Abwesenheit[];
   aushaenge?: Aushang[];
   dienste?: Dienst[];
+  arbeitsstunden?: Arbeitsstunde[];
   kasseArtikel?: KasseArtikel[];
   kasseBuchungen?: KasseBuchung[];
   kasseZahlungInfo?: string;

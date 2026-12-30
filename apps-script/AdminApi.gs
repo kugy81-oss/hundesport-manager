@@ -59,6 +59,7 @@ function isoToDate_(iso) {
 function normSportart_(v) {
   const s = String(v || '').trim().toLowerCase();
   if (s === 'vorstand' || s.indexOf('vorstand') !== -1) return 'Vorstand';
+  if (s === 'arbeitsdienst' || s.indexOf('arbeitsdienst') !== -1 || s.indexOf('arbeitseinsatz') !== -1) return 'Arbeitsdienst';
   if (s === 'sonstiges' || s.indexOf('allgemein') !== -1 || s.indexOf('wanderung') !== -1 || s.indexOf('event') !== -1) return 'Sonstiges';
   if (s === 'ro' || s.indexOf('rally') !== -1) return 'RO';
   if (s === 'alle' || s.indexOf('gemischt') !== -1) return 'Alle';

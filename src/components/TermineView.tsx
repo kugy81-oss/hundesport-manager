@@ -22,10 +22,12 @@ import { RO_KLASSEN, THS_DISZIPLINEN } from '../data/mockData';
 import { downloadIcsEvent } from '../lib/ics';
 import { getLocationLabel, getMapsUrl } from '../lib/maps';
 import { callAdminApi } from '../lib/api';
+import { isArbeitsdienstTraining } from '../lib/arbeitsdienst';
 import { getGoogleIdToken, getQrLoginToken } from '../lib/auth';
 import type {
   Abwesenheit,
   AppData,
+  Arbeitsstunde,
   MeldeStatus,
   Meldung,
   Sportart,
@@ -43,6 +45,7 @@ interface TermineViewProps {
   defaultSportart: Sportart;
   defaultThsDisziplin: string;
   defaultRoKlasse: string;
+  arbeitsstunden?: Arbeitsstunde[];
   onCreateTraining: (input: Omit<Training, 'id' | 'status'>) => Promise<void>;
   onSetZusage: (trainingId: string, status: ZusageStatus, kommentar?: string) => Promise<void>;
   onCreateTurnier: (input: Omit<Turnier, 'id'>) => Promise<void>;
@@ -75,6 +78,7 @@ export function TermineView({
   defaultSportart,
   defaultThsDisziplin,
   defaultRoKlasse,
+  arbeitsstunden = [],
   onCreateTraining,
   onSetZusage,
   onCreateTurnier,
@@ -115,6 +119,7 @@ export function TermineView({
       | 'training_Alle'
       | 'training_Sonstiges'
       | 'training_Vorstand'
+      | 'training_Arbeitsdienst'
       | 'turnier_THS'
       | 'turnier_RO',
   });
@@ -174,7 +179,7 @@ export function TermineView({
   const [trDatum, setTrDatum] = useState(() => new Date().toISOString().slice(0, 10));
   const [trUhrzeit, setTrUhrzeit] = useState('18:00');
   const [trEnde, setTrEnde] = useState('19:30');
-  const [trSportart, setTrSportart] = useState<'THS' | 'RO' | 'Alle' | 'Sonstiges'>('THS');
+  const [trSportart, setTrSportart] = useState<'THS' | 'RO' | 'Alle' | 'Sonstiges' | 'Arbeitsdienst'>('THS');
   const [trTrainer, setTrTrainer] = useState(profile.hundefuehrer);
   const [trOrt, setTrOrt] = useState('Vereinsgelände');
   const [trThema, setTrThema] = useState('');
@@ -206,15 +211,15 @@ export function TermineView({
       data.trainings
         .filter(
           (t) =>
-            (typFilter === 'Alle' || (t.sportart !== 'Sonstiges' && t.sportart !== 'Vorstand')) &&
-            (sportFilter === 'Alle' || t.sportart === 'Alle' || t.sportart === 'Sonstiges' || t.sportart === 'Vorstand' || t.sportart === sportFilter)
+            (typFilter === 'Alle' || (t.sportart !== 'Sonstiges' && t.sportart !== 'Vorstand' && t.sportart !== 'Arbeitsdienst')) &&
+            (sportFilter === 'Alle' || t.sportart === 'Alle' || t.sportart === 'Sonstiges' || t.sportart === 'Vorstand' || t.sportart === 'Arbeitsdienst' || t.sportart === sportFilter)
         )
         .forEach((item) => items.push({ kind: 'training', datum: item.datum, item }));
     }
 
     if (typFilter === 'Sonstiges') {
       data.trainings
-        .filter((t) => t.sportart === 'Sonstiges' || t.sportart === 'Vorstand')
+        .filter((t) => t.sportart === 'Sonstiges' || t.sportart === 'Vorstand' || t.sportart === 'Arbeitsdienst')
         .forEach((item) => items.push({ kind: 'training', datum: item.datum, item }));
     }
 
@@ -527,17 +532,47 @@ export function TermineView({
                           className={`rounded-md px-2 py-0.5 text-[11px] font-semibold ${
                             tr.sportart === 'Vorstand'
                               ? 'bg-indigo-100 text-indigo-800 ring-1 ring-indigo-200'
-                              : tr.sportart === 'Sonstiges'
-                                ? 'bg-slate-200 text-slate-700'
-                                : 'bg-teal-100 text-teal-800'
+                              : tr.sportart === 'Arbeitsdienst'
+                                ? 'bg-amber-100 text-amber-800 ring-1 ring-amber-200'
+                                : tr.sportart === 'Sonstiges'
+                                  ? 'bg-slate-200 text-slate-700'
+                                  : 'bg-teal-100 text-teal-800'
                           }`}
                         >
                           {tr.sportart === 'Vorstand'
                             ? '🏛️ Vorstand'
-                            : tr.sportart === 'Sonstiges'
-                              ? 'Sonstiges'
-                              : `Training · ${tr.sportart}`}
+                            : tr.sportart === 'Arbeitsdienst'
+                              ? '🛠️ Arbeitsdienst'
+                              : tr.sportart === 'Sonstiges'
+                                ? 'Sonstiges'
+                                : `Training · ${tr.sportart}`}
                         </span>
+                        {isArbeitsdienstTraining(tr) && (() => {
+                          const myEntry = arbeitsstunden.find(
+                            (a) =>
+                              a.eventId === tr.id &&
+                              a.mitglied.trim().toLowerCase() === profile.hundefuehrer.trim().toLowerCase()
+                          );
+                          if (!myEntry) return null;
+                          const hStr = `${String(myEntry.stunden).replace('.', ',')} h`;
+                          return (
+                            <span
+                              className={`rounded-md px-2 py-0.5 text-[10px] font-bold ${
+                                myEntry.status === 'bestätigt'
+                                  ? 'bg-emerald-100 text-emerald-800'
+                                  : myEntry.status === 'abgelehnt'
+                                    ? 'bg-rose-100 text-rose-700'
+                                    : 'bg-amber-50 text-amber-800 ring-1 ring-amber-200'
+                              }`}
+                            >
+                              {myEntry.status === 'bestätigt'
+                                ? `✓ ${hStr} gezählt`
+                                : myEntry.status === 'abgelehnt'
+                                  ? `✗ ${hStr} abgelehnt`
+                                  : `⏳ ${hStr} in Prüfung`}
+                            </span>
+                          );
+                        })()}
                         {tr.status === 'Abgesagt' && (
                           <span className="rounded-md bg-rose-100 px-2 py-0.5 text-[11px] font-bold text-rose-700">
                             Abgesagt
@@ -1040,13 +1075,14 @@ export function TermineView({
                     <select
                       value={trSportart}
                       onChange={(e) =>
-                        setTrSportart(e.target.value as 'THS' | 'RO' | 'Alle' | 'Sonstiges')
+                        setTrSportart(e.target.value as 'THS' | 'RO' | 'Alle' | 'Sonstiges' | 'Arbeitsdienst')
                       }
                       className="mt-1 w-full rounded-xl border border-slate-200 bg-white px-2.5 py-2 text-xs font-semibold text-slate-900"
                     >
                       <option value="THS">Training · THS</option>
                       <option value="RO">Training · RO</option>
                       <option value="Alle">Training · Alle</option>
+                      <option value="Arbeitsdienst">🛠️ Arbeitsdienst</option>
                       <option value="Sonstiges">Allgemeiner Termin</option>
                     </select>
                   </label>
@@ -1698,6 +1734,7 @@ export function TermineView({
                   <option value="training_RO">Training (RO)</option>
                   <option value="training_Alle">Training (Alle)</option>
                   <option value="training_Sonstiges">Allg. Termin (Sonstiges)</option>
+                  <option value="training_Arbeitsdienst">🛠️ Arbeitsdienst</option>
                   <option value="training_Vorstand">🏛️ Vorstandstermin (nur Vorstand)</option>
                   <option value="turnier_THS">THS-Turnier</option>
                   <option value="turnier_RO">RO-Turnier</option>
