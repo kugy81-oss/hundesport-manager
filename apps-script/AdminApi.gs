@@ -1724,17 +1724,23 @@ function saveKasseBuchung_(p, actor) {
   const menge = Math.max(1, parseInt(String(p.menge || '1'), 10) || 1);
 
   // Preis serverseitig aus Kasse_Artikel nachschlagen (Manipulationsschutz)
-  // Ausnahme: Admins/Trainer dürfen bei customPrice === true einen flexiblen Essens-/Sonderpreis setzen
+  // Ausnahme: ausschließlich Admins & Trainer dürfen bei customPrice === true einen flexiblen Essens-/Sonderpreis setzen
+  const isTrainerOrAdmin = actor && (actor.role === 'admin' || actor.role === 'trainer');
   const katalog = readKasseArtikel_();
   const artMatch = katalog.find(
     (a) => a.aktiv && a.name.trim().toLowerCase() === artikelName.toLowerCase()
   );
   const reqEinzel = Math.max(0, parseFloat(String(p.einzelpreis || '0').replace(',', '.')) || 0);
-  const einzel = isPriv && p.customPrice === true && reqEinzel > 0
-    ? reqEinzel
-    : artMatch
-      ? Number(artMatch.preis || 0)
-      : reqEinzel;
+  let einzel;
+  if (isTrainerOrAdmin && p.customPrice === true && reqEinzel > 0) {
+    einzel = reqEinzel;
+  } else if (artMatch) {
+    einzel = Number(artMatch.preis || 0);
+  } else if (isTrainerOrAdmin && reqEinzel > 0) {
+    einzel = reqEinzel;
+  } else {
+    throw new Error('Artikel "' + artikelName + '" ist nicht im Kassen-Katalog vorhanden.');
+  }
   const gesamt = Math.round(menge * einzel * 100) / 100;
   const isBezahlt = Boolean(isPriv && p.bezahlt === true);
   const id = 'KB-' + Utilities.getUuid().slice(0, 6).toUpperCase();

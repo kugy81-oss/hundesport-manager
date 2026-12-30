@@ -82,11 +82,13 @@ Kompakte Gesamtübersicht über alle **5 Oberflächen**, Module, Rollen, Automat
 
 ---
 
-## 🔒 Sicherheits- & Performance-Architektur (Stand `v1.04 · © kugy81` · Backend `@83`)
+## 🔒 Sicherheits- & Performance-Architektur (Stand `v1.05 · © kugy81` · Backend `@86`)
 
 - **Split-Bootstrap & Caching:** Öffentliches `GET ?action=bootstrap` liefert nur Turniere, Seminare, `AufHomepage`-Aushänge, anonyme Anmeldezahlen (ohne Namen) und kommende Trainings **ohne** Trainer-Namen (**180 s Cache**); private Daten nur via authentifiziertem `POST authBootstrap` mit rollenbasierter Filterung (**180 s Cache**, sofortige Invalidierung bei Schreibzugriffen).
 - **Frontend-Performance:** `React.lazy()` + `Suspense` Code-Splitting (Start-Bundle ~403 KB statt 625 KB), Stale-While-Revalidate (`hm_live_cache_v1` & `hm_admin_pwa_cache_v1`) mit stillem Hintergrund-Reload ohne Lade-Spinner.
 - **Backend-Speed:** 60-Sekunden-SHA-256-Token-Cache in `verifyGoogleToken_()`, `getPwaOverview` (2 statt 14 Sheets), keine unnötigen `ScriptLock`/Cache-Resets bei reinen Lese-Aufrufen.
-- **Zugriffs- & Schreibschutz:** `requireAuth_` auf allen schreibenden Endpunkten sowie `listDokumente`, gezielte Trainer-Freigabe (`assertAdminOrTrainer_`) nur für Termin-Aktionen, Ownership-/IDOR-Checks, serverseitige Kassenpreise (mit `customPrice` nur für Admins/Trainer), Pflicht-`aud`-Prüfung bei Google-OAuth, Sperre unbekannter Erst-Logins (`Gesperrt = Ja`), `safeSheetCell_` (Formel-Injection-Schutz), `LockService.getScriptLock()`, 5-MB-Upload-Limit für Parcours & 10-MB-Limit für `HSV_Dokumente`.
+- **Zugriffs- & Schreibschutz:** `requireAuth_` auf allen schreibenden Endpunkten sowie `listDokumente`, gezielte Trainer-Freigabe (`assertAdminOrTrainer_`) nur für Termin-Aktionen, serverseitige Abschottung von Vorstandsterminen inkl. zugehöriger `Trainings_Zusagen`, Katalogpreis-Zwang für reguläre Mitglieder (`customPrice` strikt nur Trainer/Admin), Ownership-/IDOR-Checks, Pflicht-`aud`-Prüfung bei Google-OAuth, Sperre unbekannter Erst-Logins (`Gesperrt = Ja`), `safeSheetCell_` (Formel-Injection-Schutz), `LockService.getScriptLock()`, 5-MB-Upload-Limit für Parcours & 10-MB-Limit für `HSV_Dokumente` (inkl. `sharingMode`-Rückmeldung).
+- **Performance:** 3-Monats-Filter auf `Trainings`, `Turniere_THS`, `Turniere_RO`, `Meldelisten` sowie bezahlte `Kasse_Buchungen` (alle offenen Posten bleiben sichtbar).
+- **Automatisches Token-Cleanup:** `setupDailyGastTokenCleanup()` richtet einen täglichen Trigger (`03:00 Uhr`) für `cleanupExpiredGastTokensDaily()` ein.
 - **Neue Tabellenblätter & Drive-Ordner:** `Kassenbuch` (lückenloses Buchungs-/Bezahl-Journal), `Vereine` (`syncVereineFromData()`), `Dokumente` (Drive-Ordner `HSV_Dokumente`), privates CSV-Backup (`HSV_Gast_CSV_Backups/<Jahr>/`).
 - **Öffentliche Formulare & Homepage:** Honeypot, Rate-Limits, Längen-/E-Mail-/Allowlist-Prüfung, BCC-Mailversand über `GmailApp` (`info@hsv-lichtenfels.de`), QR-Bestätigungsmails mit 7-Tage-Ablauf, E-Mail-Obfuskation (`info [at] hsv-lichtenfels [punkt] de`) & CSP-Header.

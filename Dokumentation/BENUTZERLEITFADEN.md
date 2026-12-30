@@ -128,12 +128,13 @@ Kein Netzempfang am Hundeplatz? Kein Problem:
 
 ---
 
-## ✨ Neuheiten & Hinweise (Version `v1.04 · © kugy81`)
+## ✨ Neuheiten & Hinweise (Version `v1.05 · © kugy81`)
 
 - **Sportart-Filter in der Terminansicht:** Direkt unter `Alle | Trainings | Turniere | Sonstiges` kannst du jetzt jederzeit zwischen **`Alle Sportarten`**, **`THS`** und **`RO`** umschalten (Standard: `Alle Sportarten`, sodass sowohl THS- als auch RO-Turniere sofort sichtbar sind).
 - **Turniere unter Vorbehalt:** Vorläufige Termine tragen das bernsteinfarbene Badge **`⏳ Unter Vorbehalt`**.
 - **Klickbare Standorte:** Ortsangaben bei Trainings und Turnieren öffnen direkt die Navigation in **Google Maps**.
 - **Hunde bearbeiten:** Im Zahnrad-Menü (`Einstellungen`) lassen sich bestehende Hunde über das Stift-Symbol umbenennen.
 - **📄 Dokumente & Satzung:** Über das Zahnrad-Menü (`Einstellungen → Dokumente & Satzung`) hast du jederzeit Zugriff auf Vereinssatzung, Ordnungen und App-Anleitungen (Admins & Trainer können dort neue PDFs direkt in Google Drive hochladen).
-- **Hüttenkasse (flexibles Essen & Bezahlt-Status):** Für gekochtes Essen mit wechselndem Preis steht die Box **„Flexibles Essen / Sonderbetrag“** (`4 €`, `5 €`, `6 €`, `8 €` oder freier Betrag) bereit. Trainer und Admins können direkt beim Buchen **`✓ Direkt bezahlt`** setzen oder offene Posten per Klick im **`Kassenbuch`** abrechnen.
+- **Hüttenkasse (flexibles Essen, Bezahlt-Status & Offene-Posten-Übersicht):** Trainer und Admins können für gekochtes Essen mit wechselndem Preis die Box **„Flexibles Essen / Sonderbetrag“** (`4 €`, `5 €`, `6 €`, `8 €` oder freier Betrag) nutzen. Admin, Trainer und Vorstand sehen zusätzlich die Übersicht **„📋 Offene Posten – alle Mitglieder“** mit 1-Klick-Sprung in die Buchungen und Abrechnung direkt im **`Kassenbuch`**.
+- **Vorstandstermine (`🏛️ Vorstand`):** Eigene Termin-Kategorie ausschließlich für Mitglieder mit Kennzeichen **`Vorstand`** und Admins (niemals öffentlich auf der Homepage oder für andere Mitglieder sichtbar).
 - **Terminbearbeitung für Trainer & Admins:** Trainer und Admins sehen auf jeder Termin- und Turnierkarte einen **`Bearbeiten`**-Button inkl. Kategorie-Wechsel (`Training` ⇄ `Allg. Termin` ⇄ `Turnier`).

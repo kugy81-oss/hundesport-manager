@@ -110,8 +110,15 @@ export function DokumenteModal({ open, canUpload, onClose }: DokumenteModalProps
       setBeschreibung('');
       setFile(null);
       setShowUpload(false);
-      setSuccessMsg('✅ Dokument in Google Drive hochgeladen & freigegeben!');
-      window.setTimeout(() => setSuccessMsg(null), 4000);
+      const mode = json.data?.sharingMode;
+      const msg =
+        mode === 'domain'
+          ? '✅ Hochgeladen (Hinweis: nur für @hsv-lichtenfels.de freigegeben).'
+          : mode === 'private'
+            ? '✅ Hochgeladen (Hinweis: Datei ist privat – bitte Ordner HSV_Dokumente freigeben).'
+            : '✅ Dokument in Google Drive hochgeladen & per Link freigegeben!';
+      setSuccessMsg(msg);
+      window.setTimeout(() => setSuccessMsg(null), 5000);
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Upload fehlgeschlagen.');
     } finally {

@@ -9,6 +9,7 @@ interface KasseViewProps {
   zahlungInfo?: string;
   currentUserName: string;
   canBookForOthers: boolean;
+  canBookCustomPrice?: boolean;
   memberNames: string[];
   onBook: (input: {
     mitglied: string;
@@ -34,12 +35,14 @@ export function KasseView({
   zahlungInfo,
   currentUserName,
   canBookForOthers,
+  canBookCustomPrice,
   memberNames,
   onBook,
   onDelete,
   onToggleBezahlt,
   onMarkAllPaid,
 }: KasseViewProps) {
+  const allowCustomPrice = canBookCustomPrice ?? canBookForOthers;
   const [selectedMember, setSelectedMember] = useState<string>(currentUserName);
   const [busyId, setBusyId] = useState<string | null>(null);
   const [busyPayId, setBusyPayId] = useState<string | null>(null);
@@ -358,11 +361,12 @@ export function KasseView({
           </div>
         )}
 
-        {/* Flexibles Essen / Sonderbetrag */}
-        <form
-          onSubmit={handleCustomBook}
-          className="mt-3.5 rounded-2xl bg-amber-50/70 p-3 ring-1 ring-amber-200/80"
-        >
+        {/* Flexibles Essen / Sonderbetrag (nur Trainer & Admin) */}
+        {allowCustomPrice && (
+          <form
+            onSubmit={handleCustomBook}
+            className="mt-3.5 rounded-2xl bg-amber-50/70 p-3 ring-1 ring-amber-200/80"
+          >
           <div className="mb-2 flex items-center justify-between gap-2">
             <span className="text-[11px] font-bold uppercase tracking-wide text-amber-800">
               🍽️ Flexibles Essen / Sonderbetrag
@@ -421,7 +425,8 @@ export function KasseView({
               ✓ Direkt bezahlt (wird im Kassenbuch dokumentiert)
             </label>
           )}
-        </form>
+          </form>
+        )}
       </section>
 
       {/* Letzte Buchungen */}

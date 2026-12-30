@@ -767,6 +767,7 @@ export default function App() {
             zahlungInfo={data.kasseZahlungInfo}
             currentUserName={activeUser.name}
             canBookForOthers={canManageTermine(activeUser.role) || Boolean(data.isVorstand)}
+            canBookCustomPrice={canManageTermine(activeUser.role)}
             memberNames={liveMemberNames}
             onBook={async (input) => {
               const next = await saveKasseBuchung(input);

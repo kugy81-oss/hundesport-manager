@@ -128,7 +128,7 @@ Es wird strikt zwischen **technischen Rollen** (Zugriffsrechte) und **Titeln** (
 
 ---
 
-## 8. Neuerungen in Version `v1.04 · © kugy81` (Backend `@83`)
+## 8. Neuerungen in Version `v1.05 · © kugy81` (Backend `@86`)
 
 - **Schnellere Admin-Konsole (`getPwaOverview` + SWR-Cache):** Lädt nur noch `Benutzer` & `Aushaenge` (2 statt 14 Sheets, 0 Trigger-Scans). Aushang-Aktionen (`Bearbeiten`, `Aktivieren/Deaktivieren`, `Löschen`) antworten schlank mit `{ aushaenge }`.
 - **Durchgängiges Klick-, Lade- & Toast-Feedback:** Jeder Button zeigt sofortige Druck-Animation, schwebende Ladeanzeige (`⏳ …`) und Erfolgs-/Fehler-Toasts unten rechts.
@@ -137,8 +137,10 @@ Es wird strikt zwischen **technischen Rollen** (Zugriffsrechte) und **Titeln** (
 - **Termine klassisch anlegen & Kategorie wechseln:** Neben dem KI-Textparser gibt es **`+ Klassisch anlegen`**. Beim Bearbeiten können Termine zwischen `Training (THS/RO/Alle)`, `Allg. Termin (Sonstiges)` und `THS-/RO-Turnier` umgewandelt werden; bei Turnieren lässt sich **`⏳ Unter Vorbehalt`** direkt an-/abwählen.
 - **Trainer-Rechte in der normalen App:** Über `assertAdminOrTrainer_` dürfen Trainer Termine direkt in der Mitglieder-App anlegen, bearbeiten, umwandeln und löschen (Benutzer/Kasse/Einstellungen bleiben strikt Admin-only).
 - **Trainingskarten (angebrochene Karten):** Beim Zuweisen kann ein optionales **Start-Restguthaben** (z. B. `3,5`) eingetragen werden; das Dropdown zeigt ausschließlich echte aktive Mitglieder aus dem Sheet `Benutzer`.
-- **Hüttenkasse & `Kassenbuch`-Journal:** Trainer & Admins können flexibles Essen buchen, **`✓ Direkt bezahlt`** setzen, einzelne Posten umschalten oder **`✓ Alles bezahlt`** abrechnen. Jede Buchung, Stornierung und Bezahlung wird mit sekundengenauem Zeitstempel und `GebuchtVon` im neuen Sheet-Tab **`Kassenbuch`** protokolliert.
-- **Dokumente & Drive-Upload:** Im Zahnrad-Menü (`Dokumente & Satzung`) laden Admins/Trainer PDFs direkt in den Drive-Ordner **`HSV_Dokumente`** (freigegeben per Link) und pflegen sie automatisch im Sheet-Tab **`Dokumente`**.
+- **Hüttenkasse & `Kassenbuch`-Journal:** Trainer & Admins dürfen flexible Preise (`customPrice`) buchen; reguläre Mitglieder sind serverseitig strikt auf Katalogpreise beschränkt. Admin, Trainer & Vorstand sehen **„📋 Offene Posten – alle Mitglieder“** mit 1-Klick-Sprung und **`✓ Bezahlt`**-Abrechnung. Jede Buchung, Stornierung und Bezahlung wird mit sekundengenauem Zeitstempel und `GebuchtVon` im Tab **`Kassenbuch`** protokolliert. Im Bootstrap-Cache werden alle offenen Posten plus die letzten 3 Monate bezahlter Buchungen geladen.
+- **Vorstandstermine (`🏛️ Vorstand`):** Nur für Mitglieder mit Kennzeichen `Vorstand` und Admins sichtbar — inklusive serverseitiger Filterung der zugehörigen `Trainings_Zusagen`.
+- **Tägliches Gast-Token-Cleanup:** Einmalig `setupDailyGastTokenCleanup()` im Apps-Script-Editor ausführen, damit abgelaufene Gast-Tokens täglich um `03:00 Uhr` automatisch bereinigt werden.
+- **Dokumente & Drive-Upload:** Im Zahnrad-Menü (`Dokumente & Satzung`) laden Admins/Trainer PDFs direkt in den Drive-Ordner **`HSV_Dokumente`** (mit Fallback auf `DOMAIN_WITH_LINK` / `private` und direkter Rückmeldung des `sharingMode` im UI).
 - **Vereins-Datenbank (`Vereine`):** Die Apps-Script-Funktion **`syncVereineFromData()`** gleicht alle Vereine aus `Turniere_THS`, `Turniere_RO`, `Datenbank` und `Gast_Meldungen` (inkl. `Verein-NR` & `KG`) ab und ergänzt fehlende Einträge im manuell pflegbaren Tab **`Vereine`**.
 
 ---

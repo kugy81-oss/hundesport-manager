@@ -446,7 +446,7 @@ function getPublicBootstrapData_() {
   return data;
 }
 
-/** Authentifizierter Bootstrap mit rollenbasierter Filterung und 45s-ScriptCache. */
+/** Authentifizierter Bootstrap mit rollenbasierter Filterung und 180s-ScriptCache. */
 function getBootstrapDataForUser_(actor) {
   const isPrivileged = actor.role === 'admin' || actor.role === 'trainer';
   const isVorstand = Boolean(actor.isVorstand || actor.role === 'admin');
@@ -485,23 +485,36 @@ function getBootstrapDataForUser_(actor) {
     return !iso || iso >= cutoffIso;
   };
 
+  const visibleTrainings = readTrainings_()
+    .filter((t) => isRecentOrFuture(t.datum) && (isVorstand || String(t.sportart || '').toLowerCase() !== 'vorstand'))
+    .map((t) => ({
+      ID: t.id,
+      Datum: t.datum,
+      Uhrzeit: t.uhrzeit,
+      Ende: t.ende,
+      Sportart: t.sportart,
+      Trainer: t.trainer,
+      Ort: t.ort,
+      Thema: t.thema,
+      Status: t.status,
+      Wertigkeit: t.wertigkeit ?? 0,
+      _row: t.row,
+    }));
+  const visibleTrainingIds = {};
+  visibleTrainings.forEach((t) => {
+    if (t.ID) visibleTrainingIds[String(t.ID).trim()] = true;
+  });
+
+  const allKasseRows = isTemp ? [] : readSheetObjects('Kasse_Buchungen');
+  const filteredKasse = canSeeAllKasse
+    ? allKasseRows.filter((r) => String(r.Bezahlt || '').trim().toLowerCase() !== 'ja' || isRecentOrFuture(r.Datum))
+    : ownFilter(allKasseRows, 'Mitglied').filter((r) => String(r.Bezahlt || '').trim().toLowerCase() !== 'ja' || isRecentOrFuture(r.Datum));
+
   const result = {
-    trainings: readTrainings_()
-      .filter((t) => isRecentOrFuture(t.datum) && (isVorstand || String(t.sportart || '').toLowerCase() !== 'vorstand'))
-      .map((t) => ({
-        ID: t.id,
-        Datum: t.datum,
-        Uhrzeit: t.uhrzeit,
-        Ende: t.ende,
-        Sportart: t.sportart,
-        Trainer: t.trainer,
-        Ort: t.ort,
-        Thema: t.thema,
-        Status: t.status,
-        Wertigkeit: t.wertigkeit ?? 0,
-        _row: t.row,
-      })),
-    zusagen: isTemp ? [] : readSheetObjects(SHEETS.TRAININGS_ZUSAGEN),
+    trainings: visibleTrainings,
+    zusagen: isTemp
+      ? []
+      : readSheetObjects(SHEETS.TRAININGS_ZUSAGEN).filter((z) => visibleTrainingIds[String(z.TrainingID || '').trim()] === true),
     turniereTHS: readSheetObjects(SHEETS.TURNIERE_THS).filter((r) => isRecentOrFuture(r['Datum bis:'] || r.Datum)),
     turniereRO: readSheetObjects(SHEETS.TURNIERE_RO).filter((r) => isRecentOrFuture(r['Datum bis:'] || r.Datum)),
     meldelisten: isTemp ? [] : readSheetObjects(SHEETS.MELDELISTEN).filter((r) => isRecentOrFuture(r.Datum)),
@@ -517,7 +530,7 @@ function getBootstrapDataForUser_(actor) {
     gastMeldungen: isPrivileged ? readSheetObjects('Gast_Meldungen') : [],
     kontaktAnfragen: isPrivileged ? readSheetObjects('Kontakt_Anfragen') : [],
     kasseArtikel: isTemp ? [] : ensureKasseArtikelSheet_(),
-    kasseBuchungen: isTemp ? [] : (canSeeAllKasse ? readSheetObjects('Kasse_Buchungen') : ownFilter(readSheetObjects('Kasse_Buchungen'), 'Mitglied')),
+    kasseBuchungen: filteredKasse,
     kasseZahlungInfo: isTemp
       ? ''
       : PropertiesService.getScriptProperties().getProperty('KASSE_ZAHLUNG_INFO') || '',
@@ -567,6 +580,23 @@ function cleanupExpiredGastTokens_() {
   }
   cache.put('gast_tok_cleanup_done', '1', 86400);
   return cleared;
+}
+
+/** Für den täglichen Zeit-Trigger (ohne Unterstrich, damit im Apps-Script-Dropdown sichtbar). */
+function cleanupExpiredGastTokensDaily() {
+  CacheService.getScriptCache().remove('gast_tok_cleanup_done');
+  return cleanupExpiredGastTokens_();
+}
+
+/** Einmalig im Apps-Script-Editor ausführen: richtet das tägliche Gast-Token-Cleanup (03:00 Uhr) ein. */
+function setupDailyGastTokenCleanup() {
+  ScriptApp.getProjectTriggers().forEach((t) => {
+    if (t.getHandlerFunction() === 'cleanupExpiredGastTokensDaily') {
+      ScriptApp.deleteTrigger(t);
+    }
+  });
+  ScriptApp.newTrigger('cleanupExpiredGastTokensDaily').timeBased().everyDays(1).atHour(3).create();
+  return { scheduled: true, hour: 3 };
 }
 
 /** Einzelne Gast-Meldung per geheimem edit_token abrufen (für /gast/?edit=TOKEN, mit Rate-Limit & Ablaufprüfung). */
@@ -1767,5 +1797,6 @@ function uploadDokument_(idToken, loginToken, p) {
     dateiname: fileName,
     hochgeladenAm: now,
     von: von,
+    sharingMode: sharingMode,
   };
 }
