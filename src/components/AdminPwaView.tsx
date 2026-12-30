@@ -2366,20 +2366,33 @@ export function AdminPwaView({
                         const iBis = idxOf('bis');
                         const iVerein = idxOf('verein', 'ausrichter', 'ort');
                         const iTitel = idxOf('turnier', 'veranstaltung', 'titel', 'name', 'bezeichnung');
-                        const iSport = idxOf('sport', 'sparte', 'art');
+                        const iSport = idxOf('sport', 'sparte', 'disziplin', 'art');
                         const iKg = idxOf('kg', 'kreisgruppe');
                         const iRichter = idxOf('richter', 'leistungsrichter');
                         const iMelde = idxOf('meldeschluss');
+                        const fileNameSuggestsRo = /(?:^|[\s_\-.])ro(?:$|[\s_\-.0-9])|rally/i.test(
+                          file.name || ''
+                        );
+                        const thsKeywordRe = /\b(ths|turnierhund|vk\s*[123]|csc|shorty|gl\s*\d+m|hindernis|vierkampf)\b/i;
+                        const roTitleRe = /(rally|(^|[\s\-/(])ro($|[\s\-/)0-9])|\bfci\b)/i;
                         const parsed = lines.slice(1).map((line) => {
                           const cols = line.split(sep).map((c) => cleanText(c));
-                          const rawSport = (iSport >= 0 ? cols[iSport] : '').toUpperCase();
-                          const sportart = rawSport.includes('RO') || rawSport.includes('RALLY') ? 'RO' : 'THS';
+                          const ort = iVerein >= 0 ? cols[iVerein] : cols[1] || '';
+                          const titel = iTitel >= 0 ? cols[iTitel] : (iVerein >= 0 ? cols[iVerein] : 'Turnier');
+                          const rawSport = iSport >= 0 ? cols[iSport] : '';
+                          const hasExplicitThs = thsKeywordRe.test(rawSport) || thsKeywordRe.test(titel);
+                          const sportart =
+                            /rally|\bro\b|ro-|\bfci\b/i.test(rawSport) ||
+                            (!hasExplicitThs && roTitleRe.test(titel)) ||
+                            (!rawSport && !hasExplicitThs && fileNameSuggestsRo)
+                              ? 'RO'
+                              : 'THS';
                           return {
                             typ: 'Turnier',
                             datum: iDatum >= 0 ? cols[iDatum] : cols[0] || '',
                             datumBis: iBis >= 0 ? cols[iBis] : '',
-                            ort: iVerein >= 0 ? cols[iVerein] : cols[1] || '',
-                            titel: iTitel >= 0 ? cols[iTitel] : (iVerein >= 0 ? cols[iVerein] : 'Turnier'),
+                            ort,
+                            titel,
                             sportart,
                             kg: iKg >= 0 ? cols[iKg] : '',
                             person: iRichter >= 0 ? cols[iRichter] : '',
@@ -2504,7 +2517,37 @@ export function AdminPwaView({
                       ⏳ Neue Turniere als „unter Vorbehalt“ markieren (vorhandene werden automatisch abgeglichen)
                     </label>
                   </div>
-                  <div className="flex gap-2">
+                  <div className="flex flex-wrap gap-2">
+                    <button
+                      type="button"
+                      onClick={() =>
+                        setPdfItems((prev) =>
+                          prev.map((it) =>
+                            String(it.typ || 'Turnier').toLowerCase() === 'turnier'
+                              ? { ...it, sportart: 'THS' }
+                              : it
+                          )
+                        )
+                      }
+                      className="rounded-lg border border-teal-200 bg-teal-50 px-2.5 py-1 text-xs font-semibold text-teal-800 hover:bg-teal-100"
+                    >
+                      Alle → THS
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() =>
+                        setPdfItems((prev) =>
+                          prev.map((it) =>
+                            String(it.typ || 'Turnier').toLowerCase() === 'turnier'
+                              ? { ...it, sportart: 'RO' }
+                              : it
+                          )
+                        )
+                      }
+                      className="rounded-lg border border-violet-200 bg-violet-50 px-2.5 py-1 text-xs font-semibold text-violet-800 hover:bg-violet-100"
+                    >
+                      Alle → RO
+                    </button>
                     <button
                       type="button"
                       onClick={() => setPdfItems([])}
@@ -2553,32 +2596,53 @@ export function AdminPwaView({
                   </div>
                 </div>
                 <div className="space-y-1">
-                  {pdfItems.map((it, idx) => (
-                    <div
-                      key={idx}
-                      className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-amber-200/70 bg-white px-3 py-1.5 text-xs"
-                    >
-                      <div>
-                        <span className="font-bold text-slate-900">{it.titel || it.ort || 'Termin'}</span>
-                        {it.ort && (
-                          <span className="ml-2 rounded-md bg-teal-50 px-1.5 py-0.5 font-semibold text-teal-800">
-                            Verein: {it.ort}
-                          </span>
-                        )}
-                        <span className="ml-2 text-slate-500">
-                          {it.typ || 'Turnier'} · {it.datum} {it.uhrzeit || ''} · {it.sportart || 'THS'}
-                          {it.kg ? ` · KG ${it.kg}` : ''}
-                        </span>
-                      </div>
-                      <button
-                        type="button"
-                        onClick={() => setPdfItems((prev) => prev.filter((_, i) => i !== idx))}
-                        className="text-rose-600 hover:underline"
+                  {pdfItems.map((it, idx) => {
+                    const isRo = String(it.sportart || '').toUpperCase() === 'RO';
+                    return (
+                      <div
+                        key={idx}
+                        className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-amber-200/70 bg-white px-3 py-1.5 text-xs"
                       >
-                        Entfernen
-                      </button>
-                    </div>
-                  ))}
+                        <div className="flex flex-wrap items-center gap-1.5">
+                          <span className="font-bold text-slate-900">{it.titel || it.ort || 'Termin'}</span>
+                          {it.ort && (
+                            <span className="rounded-md bg-teal-50 px-1.5 py-0.5 font-semibold text-teal-800">
+                              Verein: {it.ort}
+                            </span>
+                          )}
+                          <span className="text-slate-500">
+                            {it.typ || 'Turnier'} · {it.datum} {it.uhrzeit || ''}
+                            {it.kg ? ` · KG ${it.kg}` : ''}
+                          </span>
+                          <button
+                            type="button"
+                            title="Klicken zum Wechseln zwischen THS und RO"
+                            onClick={() =>
+                              setPdfItems((prev) =>
+                                prev.map((row, i) =>
+                                  i === idx ? { ...row, sportart: isRo ? 'THS' : 'RO' } : row
+                                )
+                              )
+                            }
+                            className={`rounded-full px-2 py-0.5 text-[11px] font-bold transition ${
+                              isRo
+                                ? 'bg-violet-100 text-violet-800 hover:bg-violet-200'
+                                : 'bg-teal-100 text-teal-800 hover:bg-teal-200'
+                            }`}
+                          >
+                            {isRo ? 'RO' : 'THS'} ⇄
+                          </button>
+                        </div>
+                        <button
+                          type="button"
+                          onClick={() => setPdfItems((prev) => prev.filter((_, i) => i !== idx))}
+                          className="text-rose-600 hover:underline"
+                        >
+                          Entfernen
+                        </button>
+                      </div>
+                    );
+                  })}
                 </div>
               </div>
             )}
