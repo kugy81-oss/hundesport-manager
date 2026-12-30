@@ -142,6 +142,7 @@ export default function App() {
   const [mode, setMode] = useState<'api' | 'demo'>('api');
   const [loading, setLoading] = useState(() => !getCachedLiveData());
   const [error, setError] = useState<string | null>(null);
+  const [loginError, setLoginError] = useState<string | null>(null);
   const [offlineCount, setOfflineCount] = useState<number>(() => getOfflineQueueCount());
   const [liveTurnierId, setLiveTurnierId] = useState<string | undefined>(undefined);
   const [customTeams, setCustomTeams] = useState<UserProfile[]>(() => getCustomTeams());
@@ -211,21 +212,47 @@ export default function App() {
     return Array.from(new Set(source.filter(Boolean))).sort((a, b) => a.localeCompare(b, 'de'));
   }, [data.memberNames, activeUser?.name]);
 
-  const loadData = useCallback(async (silent = false) => {
-    if (!silent) setLoading(true);
-    setError(null);
-    try {
-      await flushOfflineQueue();
-      setOfflineCount(getOfflineQueueCount());
-      const res = await fetchAppData();
-      setData(res.data);
-      setMode(res.mode);
-    } catch (err) {
-      setError(err instanceof Error ? err.message : 'Fehler beim Laden');
-    } finally {
-      if (!silent) setLoading(false);
-    }
+  const isAccountRejectedError = useCallback((msg: string) => {
+    return /gesperrt|freigegeben|vorgemerkt|temporärer zugang.*abgelaufen|ungültiger oder abgelaufener (qr-login-code|zugang)/i.test(
+      msg
+    );
   }, []);
+
+  const handleLogout = useCallback(() => {
+    clearCachedLiveData();
+    setActiveUserId(null);
+    setActiveUserIdState(null);
+    setGoogleIdToken(null);
+    setQrLoginToken(null);
+    setShowSettings(false);
+  }, []);
+
+  const loadData = useCallback(
+    async (silent = false) => {
+      if (!silent) setLoading(true);
+      setError(null);
+      try {
+        await flushOfflineQueue();
+        setOfflineCount(getOfflineQueueCount());
+        const res = await fetchAppData();
+        setData(res.data);
+        setMode(res.mode);
+      } catch (err) {
+        const rawMsg = err instanceof Error ? err.message : 'Fehler beim Laden';
+        const msg = rawMsg.replace(/^Error:\s*/i, '');
+        if (getActiveUserId() && isAccountRejectedError(msg)) {
+          handleLogout();
+          setLoginError(msg);
+          setError(null);
+        } else {
+          setError(msg);
+        }
+      } finally {
+        if (!silent) setLoading(false);
+      }
+    },
+    [handleLogout, isAccountRejectedError]
+  );
 
   useEffect(() => {
     if (getActiveUserId() || isDirectGuestUrl || isDirectVereinUrl || isDirectAdminUrl) {
@@ -240,47 +267,69 @@ export default function App() {
     return () => window.removeEventListener('online', onOnline);
   }, [loadData, isDirectGuestUrl, isDirectVereinUrl, isDirectAdminUrl]);
 
-  function handleLogin(user: UserAccount) {
-    const nextUrl = getSavedLiveApiUrl();
-    setApiUrl(nextUrl);
-    setApiUrlState(nextUrl);
-    setActiveUserId(user.id);
-    setActiveUserIdState(user.id);
-    setActiveHund(user.settings.standardHund);
-    setTab('termine');
-    void loadData();
-  }
+  const handleLogin = useCallback(
+    (user: UserAccount) => {
+      const nextUrl = getSavedLiveApiUrl();
+      setApiUrl(nextUrl);
+      setApiUrlState(nextUrl);
+      setLoginError(null);
+      setActiveUserId(user.id);
+      setActiveUserIdState(user.id);
+      setActiveHund(user.settings.standardHund);
+      setTab('termine');
+      void loadData();
+    },
+    [loadData]
+  );
 
-  function handleGoogleLogin(token: string, payload: GoogleJwtPayload) {
-    setGoogleIdToken(token);
-    const { user, users: nextUsers } = upsertGoogleUser(payload);
-    setUsers(nextUsers);
-    handleLogin(user);
-
-    void syncGoogleLogin(token).then((serverUser) => {
-      if (!serverUser) return;
-      const merged = nextUsers.map((u) =>
-        u.id === user.id
-          ? {
-              ...u,
-              name: serverUser.name || u.name,
-              role: isMarcoAdminEmail(u.email) ? 'admin' : serverUser.role,
-              picture: serverUser.picture || u.picture,
-              settings: serverUser.settings,
-            }
-          : u
-      );
-      saveUsers(merged);
-      setUsers(merged);
-      setActiveHund(serverUser.settings.standardHund);
-    });
-  }
+  const handleGoogleLogin = useCallback(
+    async (token: string, payload: GoogleJwtPayload): Promise<void> => {
+      setLoginError(null);
+      try {
+        const serverUser = await syncGoogleLogin(token);
+        setGoogleIdToken(token);
+        const canonicalPayload: GoogleJwtPayload = {
+          ...payload,
+          email: serverUser.email || payload.email,
+        };
+        const { user, users: nextUsers } = upsertGoogleUser(canonicalPayload);
+        const mergedUser: UserAccount = {
+          ...user,
+          email: serverUser.email || user.email,
+          name: serverUser.name || user.name,
+          role:
+            isMarcoAdminEmail(user.email) || isMarcoAdminEmail(serverUser.email)
+              ? 'admin'
+              : serverUser.role,
+          picture: serverUser.picture || user.picture,
+          gueltigBis: serverUser.gueltigBis,
+          eventRef: serverUser.eventRef,
+          settings: serverUser.settings,
+        };
+        const merged = nextUsers.map((u) => (u.id === user.id ? mergedUser : u));
+        saveUsers(merged);
+        setUsers(merged);
+        handleLogin(mergedUser);
+      } catch (err) {
+        clearCachedLiveData();
+        setGoogleIdToken(null);
+        setActiveUserId(null);
+        setActiveUserIdState(null);
+        const rawMsg = err instanceof Error ? err.message : 'Anmeldung fehlgeschlagen.';
+        const msg = rawMsg.replace(/^Error:\s*/i, '');
+        setLoginError(msg);
+        throw new Error(msg);
+      }
+    },
+    [handleLogin]
+  );
 
   const handleTokenLogin = useCallback(async (rawToken: string) => {
     const serverUser = await syncTokenLogin(rawToken);
     setQrLoginToken(rawToken.trim());
     const { user, users: nextUsers } = upsertQrUser(serverUser, rawToken.trim());
     setUsers(nextUsers);
+    setLoginError(null);
     setActiveUserId(user.id);
     setActiveUserIdState(user.id);
     setActiveHund(user.settings.standardHund);
@@ -298,19 +347,15 @@ export default function App() {
         window.location.hash;
       window.history.replaceState({}, '', clean);
       void handleTokenLogin(loginToken).catch((err) => {
-        setError(err instanceof Error ? err.message : 'QR-Login fehlgeschlagen');
+        const msg = (err instanceof Error ? err.message : 'QR-Login fehlgeschlagen').replace(
+          /^Error:\s*/i,
+          ''
+        );
+        setLoginError(msg);
+        setError(msg);
       });
     }
   }, [handleTokenLogin]);
-
-  function handleLogout() {
-    clearCachedLiveData();
-    setActiveUserId(null);
-    setActiveUserIdState(null);
-    setGoogleIdToken(null);
-    setQrLoginToken(null);
-    setShowSettings(false);
-  }
 
   if (vereinMode) {
     const meldeCfg = getMeldeConfig();
@@ -370,6 +415,7 @@ export default function App() {
         onGoogleLogin={handleGoogleLogin}
         onTokenLogin={handleTokenLogin}
         onOpenGuestPortal={() => setGuestMode(true)}
+        externalError={loginError}
       />
     );
   }
@@ -391,20 +437,6 @@ export default function App() {
   }
 
   if (adminMode) {
-    if (!activeUser) {
-      return (
-        <LoginScreen
-          users={users}
-          googleClientId={googleClientId}
-          onGoogleClientIdChange={(id) => setGoogleClientIdState(id)}
-          onLogin={handleLogin}
-          onGoogleLogin={handleGoogleLogin}
-          onTokenLogin={handleTokenLogin}
-          onOpenGuestPortal={() => setGuestMode(true)}
-        />
-      );
-    }
-
     if (!isSystemAdmin(activeUser.role)) {
       return (
         <div className="mx-auto flex min-h-dvh max-w-md flex-col items-center justify-center bg-slate-50 px-6 text-center">

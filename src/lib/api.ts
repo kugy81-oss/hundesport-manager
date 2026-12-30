@@ -1037,24 +1037,37 @@ export interface ServerGoogleUser {
   name: string;
   role: UserRole;
   picture?: string;
+  gueltigBis?: string;
+  eventRef?: string;
   settings: UserSettings;
 }
 
-export async function syncGoogleLogin(idToken: string): Promise<ServerGoogleUser | null> {
+export async function syncGoogleLogin(idToken: string): Promise<ServerGoogleUser> {
+  if (!idToken) throw new Error('Kein Google-Token erhalten.');
   const apiUrl = getApiUrl();
-  if (!apiUrl || !idToken || !navigator.onLine) return null;
-  try {
-    const res = await fetch(apiUrl, {
-      method: 'POST',
-      headers: { 'Content-Type': 'text/plain;charset=utf-8' },
-      body: JSON.stringify({ action: 'googleLogin', idToken }),
-    });
-    const json = await res.json();
-    if (json.ok && json.data) return json.data as ServerGoogleUser;
-  } catch {
-    // fallback to local user cache
+  if (!apiUrl) throw new Error('Keine Server-Verbindung konfiguriert.');
+  if (!navigator.onLine) {
+    throw new Error(
+      'Keine Internetverbindung – Google-Anmeldung erfordert eine Online-Verbindung zur Kontoprüfung.'
+    );
   }
-  return null;
+  const res = await fetch(apiUrl, {
+    method: 'POST',
+    headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+    body: JSON.stringify({ action: 'googleLogin', idToken }),
+  });
+  let json: { ok?: boolean; data?: ServerGoogleUser; error?: string };
+  try {
+    json = (await res.json()) as { ok?: boolean; data?: ServerGoogleUser; error?: string };
+  } catch {
+    throw new Error('Ungültige Antwort vom Server bei der Anmeldung.');
+  }
+  if (!res.ok || !json.ok || !json.data) {
+    throw new Error(
+      String(json.error || 'Anmeldung vom Server abgelehnt.').replace(/^Error:\s*/i, '')
+    );
+  }
+  return json.data as ServerGoogleUser;
 }
 
 export async function syncTokenLogin(loginToken: string): Promise<ServerGoogleUser> {
@@ -1070,7 +1083,9 @@ export async function syncTokenLogin(loginToken: string): Promise<ServerGoogleUs
   });
   const json = await res.json();
   if (!json.ok || !json.data) {
-    throw new Error(json.error || 'Ungültiger QR- / Einladungs-Code.');
+    throw new Error(
+      String(json.error || 'Ungültiger QR- / Einladungs-Code.').replace(/^Error:\s*/i, '')
+    );
   }
   return json.data as ServerGoogleUser;
 }

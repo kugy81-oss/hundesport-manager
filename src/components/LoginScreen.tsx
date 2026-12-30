@@ -29,9 +29,10 @@ interface LoginScreenProps {
   googleClientId: string;
   onGoogleClientIdChange: (clientId: string) => void;
   onLogin: (user: UserAccount) => void;
-  onGoogleLogin: (token: string, payload: GoogleJwtPayload) => void;
+  onGoogleLogin: (token: string, payload: GoogleJwtPayload) => Promise<void> | void;
   onTokenLogin: (loginToken: string) => Promise<void>;
   onOpenGuestPortal: () => void;
+  externalError?: string | null;
 }
 
 export function LoginScreen({
@@ -40,15 +41,22 @@ export function LoginScreen({
   onGoogleLogin,
   onTokenLogin,
   onOpenGuestPortal,
+  externalError,
 }: LoginScreenProps) {
   const googleBtnRef = useRef<HTMLDivElement | null>(null);
+  const onGoogleLoginRef = useRef(onGoogleLogin);
   const [gsiError, setGsiError] = useState<string | null>(null);
+  const [googleLoading, setGoogleLoading] = useState(false);
   const [showClientConfig, setShowClientConfig] = useState(false);
   const [clientIdInput, setClientIdInput] = useState(googleClientId);
   const [showQrInput, setShowQrInput] = useState(false);
   const [qrTokenInput, setQrTokenInput] = useState('');
   const [qrError, setQrError] = useState<string | null>(null);
   const [qrLoading, setQrLoading] = useState(false);
+
+  useEffect(() => {
+    onGoogleLoginRef.current = onGoogleLogin;
+  }, [onGoogleLogin]);
 
   useEffect(() => {
     if (!googleClientId || !googleBtnRef.current) return;
@@ -60,7 +68,7 @@ export function LoginScreen({
       googleBtnRef.current.innerHTML = '';
       gsi.initialize({
         client_id: googleClientId,
-        callback: (resp) => {
+        callback: async (resp) => {
           if (!resp.credential) {
             setGsiError('Kein Google-Token erhalten.');
             return;
@@ -70,7 +78,15 @@ export function LoginScreen({
             setGsiError('Google-Token konnte nicht gelesen werden.');
             return;
           }
-          onGoogleLogin(resp.credential, payload);
+          setGsiError(null);
+          setGoogleLoading(true);
+          try {
+            await onGoogleLoginRef.current(resp.credential, payload);
+          } catch (err) {
+            setGsiError(err instanceof Error ? err.message : 'Anmeldung fehlgeschlagen.');
+          } finally {
+            setGoogleLoading(false);
+          }
         },
       });
       gsi.renderButton(googleBtnRef.current, {
@@ -102,7 +118,10 @@ export function LoginScreen({
     script.onload = initGsi;
     script.onerror = () => setGsiError('Google Sign-In Skript konnte nicht geladen werden.');
     document.head.appendChild(script);
-  }, [googleClientId, onGoogleLogin]);
+  }, [googleClientId]);
+
+  const activeError = gsiError || externalError;
+  const isApprovalPending = Boolean(activeError && /vorgemerkt|freigegeben/i.test(activeError));
 
   function handleSaveClientId(e: React.FormEvent) {
     e.preventDefault();
@@ -131,11 +150,22 @@ export function LoginScreen({
           {googleClientId ? (
             <div className="flex flex-col items-center gap-2">
               <div ref={googleBtnRef} className="flex min-h-[44px] justify-center" />
-              {gsiError && (
-                <div className="rounded-xl bg-rose-50 px-3 py-2 text-xs text-rose-700">
-                  {gsiError}
+              {googleLoading && (
+                <div className="rounded-xl bg-teal-50 px-3 py-1.5 text-xs font-medium text-teal-800 ring-1 ring-teal-200">
+                  Prüfe Konto-Freigabe…
                 </div>
               )}
+              {activeError &&
+                (isApprovalPending ? (
+                  <div className="w-full rounded-xl bg-amber-50 px-3.5 py-2.5 text-left text-xs text-amber-900 ring-1 ring-amber-200">
+                    <div className="font-bold">Freigabe erforderlich</div>
+                    <div className="mt-0.5">{activeError}</div>
+                  </div>
+                ) : (
+                  <div className="w-full rounded-xl bg-rose-50 px-3.5 py-2.5 text-left text-xs text-rose-700 ring-1 ring-rose-200">
+                    {activeError}
+                  </div>
+                ))}
             </div>
           ) : (
             <div className="rounded-2xl border border-dashed border-slate-200 bg-slate-50 p-3.5 text-center">
