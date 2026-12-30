@@ -241,6 +241,7 @@ function readMeldungen_() {
     hund: r.Hund || '',
     zusatz: r.Zusatz || '',
     status: r.Status || '',
+    ergebnisStatus: r.ErgebnisStatus || '',
     zeitpunkt: r.Zeitpunkt || '',
   }));
 }
@@ -1328,7 +1329,7 @@ function readAushaenge_() {
 function adminSaveAushang(a) {
   assertAdmin_();
   const sheet = getOrCreateSheet(SHEET_AUSHANG, AUSHANG_HEADERS);
-  ensureColumn_(sheet, 'AufHomepage');
+  const hpCol = ensureColumn_(sheet, 'AufHomepage');
   const id = 'AUS-' + Utilities.getUuid().slice(0, 6).toUpperCase();
   sheet.appendRow([
     id,
@@ -1337,8 +1338,8 @@ function adminSaveAushang(a) {
     a.typ || 'info',
     'Ja',
     nowStr_(),
-    a.aufHomepage ? 'Ja' : 'Nein',
   ]);
+  sheet.getRange(sheet.getLastRow(), hpCol).setValue(a.aufHomepage ? 'Ja' : 'Nein');
   try { CacheService.getScriptCache().remove('public_bootstrap_v1'); } catch (e) {}
   return adminGetOverview();
 }

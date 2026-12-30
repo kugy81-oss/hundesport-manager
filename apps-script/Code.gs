@@ -695,12 +695,18 @@ function saveMeldung(p, actor) {
   if (!sheet) throw new Error('Blatt Meldelisten nicht gefunden');
   const now = Utilities.formatDate(new Date(), Session.getScriptTimeZone(), 'dd.MM.yyyy HH:mm:ss');
   const isPriv = actor && (actor.role === 'admin' || actor.role === 'trainer');
-  const hf = !isPriv && actor && actor.name ? actor.name : p.hundefuehrer || '';
+  const ort = String(p.ort || '').trim();
+  const turniername = String(p.turniername || '').trim();
+  const richter = String(p.richter || '').trim();
+  const disziplin = String(p.disziplin || '').trim();
+  const teamname = String(p.teamname || '').trim();
+  const hf = String(!isPriv && actor && actor.name ? actor.name : p.hundefuehrer || '').trim();
+  const hund = String(p.hund || '').trim();
   const targetDatum = normDate_(p.datum || '');
-  const targetOrt = String(p.ort || '').trim().toLowerCase();
-  const targetDisz = String(p.disziplin || '').trim().toLowerCase();
-  const targetHf = String(hf).trim().toLowerCase();
-  const targetHund = String(p.hund || '').trim().toLowerCase();
+  const targetOrt = ort.toLowerCase();
+  const targetDisz = disziplin.toLowerCase();
+  const targetHf = hf.toLowerCase();
+  const targetHund = hund.toLowerCase();
 
   const values = sheet.getDataRange().getDisplayValues();
   for (let i = 1; i < values.length; i++) {
@@ -712,7 +718,7 @@ function saveMeldung(p, actor) {
       String(row[7] || '').trim().toLowerCase() === targetHf &&
       String(row[8] || '').trim().toLowerCase() === targetHund
     ) {
-      sheet.getRange(i + 1, 7).setValue(p.teamname || '');
+      sheet.getRange(i + 1, 7).setValue(teamname);
       sheet.getRange(i + 1, 10, 1, 3).setValues([[p.zusatz || '-', p.status || 'Interessiert', now]]);
       return { updated: true };
     }
@@ -720,14 +726,14 @@ function saveMeldung(p, actor) {
 
   sheet.appendRow([
     p.datum || '',
-    p.ort || '',
-    p.turniername || '',
-    p.richter || '',
+    ort,
+    turniername,
+    richter,
     p.sportart || 'THS',
-    p.disziplin || '',
-    p.teamname || '',
+    disziplin,
+    teamname,
     hf,
-    p.hund || '',
+    hund,
     p.zusatz || '-',
     p.status || 'Interessiert',
     now,
@@ -1095,20 +1101,21 @@ function saveUserSettings_(idToken, s, loginToken) {
 
 function buildErgebnisRow_(p, timestamp) {
   const isRO = p.sportart === 'RO';
+  const disziplin = String(p.disziplin || '').trim();
   return [
     timestamp,
-    p.datum || '',
-    safeSheetCell_(p.ort || ''),
-    safeSheetCell_(p.hund || ''),
-    safeSheetCell_(p.hundefuehrer || ''),
-    isRO ? 'RO' : safeSheetCell_(p.disziplin || ''),
+    String(p.datum || '').trim(),
+    safeSheetCell_(String(p.ort || '').trim()),
+    safeSheetCell_(String(p.hund || '').trim()),
+    safeSheetCell_(String(p.hundefuehrer || '').trim()),
+    isRO ? 'RO' : safeSheetCell_(disziplin),
     isRO ? '' : p.punkte != null ? String(p.punkte).replace('.', ',') : '',
-    !isRO && (p.disziplin === 'CSC Team' || p.disziplin === 'Shorty') ? p.zeit || '' : '',
-    safeSheetCell_(p.teamname || ''),
+    !isRO && (disziplin === 'CSC Team' || disziplin === 'Shorty') ? String(p.zeit || '').trim() : '',
+    safeSheetCell_(String(p.teamname || '').trim()),
     p.uo != null ? String(p.uo).replace('.', ',') : '',
-    p.gl1000m || '',
-    p.disziplin === 'GL 2000m' ? p.zeit || '' : '',
-    p.disziplin === 'GL 5000m' ? p.zeit || '' : '',
+    String(p.gl1000m || '').trim(),
+    disziplin === 'GL 2000m' ? String(p.zeit || '').trim() : '',
+    disziplin === 'GL 5000m' ? String(p.zeit || '').trim() : '',
     p.huerden != null ? String(p.huerden).replace('.', ',') : '',
     '',
     p.fehlerHuerden != null ? String(p.fehlerHuerden) : '',
@@ -1117,10 +1124,10 @@ function buildErgebnisRow_(p, timestamp) {
     p.hindernis != null ? String(p.hindernis).replace('.', ',') : '',
     p.fehlerHindernis != null ? String(p.fehlerHindernis) : '',
     isRO ? '' : p.poVersion || 'THS 2025',
-    isRO ? p.disziplin || '' : '',
-    isRO && p.punkte != null ? String(p.punkte) : '',
-    isRO ? p.zeit || '' : '',
-    isRO ? p.roBewertung || '' : '',
+    isRO ? disziplin : '',
+    isRO && p.punkte != null ? String(p.punkte).replace('.', ',') : '',
+    isRO ? String(p.zeit || '').trim() : '',
+    isRO ? String(p.roBewertung || '').trim() : '',
     '',
     '',
     '',
@@ -1669,30 +1676,40 @@ const VEREINE_HEADERS = [
  * Gleicht alle Vereine aus Turniere_THS, Turniere_RO und Gast_Meldungen ab und ergänzt
  * fehlende Einträge im Tab "Vereine". Bestehende manuell gepflegte Felder bleiben unverändert.
  */
+function stripClubPrefix_(raw) {
+  const s = String(raw || '').trim();
+  const m = s.match(/^(\d{3})\s*[-–]\s*(.+)$/);
+  if (m) return { nr: m[1], cleanName: m[2].trim() };
+  return { nr: '', cleanName: s };
+}
+
 function syncVereineFromData() {
   const sheet = getOrCreateSheet('Vereine', VEREINE_HEADERS);
   const existingRows = sheet.getDataRange().getDisplayValues();
   const known = {};
   for (let i = 1; i < existingRows.length; i++) {
-    const key = String(existingRows[i][1] || '').trim().toLowerCase();
+    const key = stripClubPrefix_(existingRows[i][1]).cleanName.toLowerCase();
     if (key) known[key] = true;
   }
 
   const collected = {};
   const addClub = function (rawName, quelle, ortHint, kgHint) {
-    const name = String(rawName || '').trim();
+    const parsed = stripClubPrefix_(rawName);
+    const name = parsed.cleanName;
     if (!name || name.length < 2) return;
     const key = name.toLowerCase();
     if (!collected[key]) {
       collected[key] = {
+        nr: parsed.nr || '',
         name: name,
         quellen: {},
-        ort: String(ortHint || '').trim(),
+        ort: String(ortHint ? stripClubPrefix_(ortHint).cleanName : '').trim(),
         kg: String(kgHint || '').trim(),
       };
     }
     collected[key].quellen[quelle] = true;
-    if (!collected[key].ort && ortHint) collected[key].ort = String(ortHint).trim();
+    if (!collected[key].nr && parsed.nr) collected[key].nr = parsed.nr;
+    if (!collected[key].ort && ortHint) collected[key].ort = String(stripClubPrefix_(ortHint).cleanName).trim();
     if (!collected[key].kg && kgHint) collected[key].kg = String(kgHint).trim();
   };
 
@@ -1748,7 +1765,7 @@ function syncVereineFromData() {
         : '';
       const email = isHome ? 'info@hsv-lichtenfels.de' : '';
       const quelle = Object.keys(c.quellen).join(', ');
-      toAppend.push(['', c.name, verband, homepage, ort, mapsLink, email, '', quelle]);
+      toAppend.push([c.nr || '', c.name, verband, homepage, ort, mapsLink, email, '', quelle]);
     });
 
   if (toAppend.length > 0) {
