@@ -34,6 +34,7 @@ import {
   getOfflineQueueCount,
   getSavedLiveApiUrl,
   markKasseMemberPaid,
+  registerSyncListener,
   resetDemoData,
   reviewArbeitsstunden,
   saveAbwesenheit,
@@ -148,6 +149,7 @@ export default function App() {
   const [error, setError] = useState<string | null>(null);
   const [loginError, setLoginError] = useState<string | null>(null);
   const [offlineCount, setOfflineCount] = useState<number>(() => getOfflineQueueCount());
+  const [syncingCount, setSyncingCount] = useState(0);
   const [liveTurnierId, setLiveTurnierId] = useState<string | undefined>(undefined);
   const [customTeams, setCustomTeams] = useState<UserProfile[]>(() => getCustomTeams());
   const [showTeamModal, setShowTeamModal] = useState(false);
@@ -259,6 +261,16 @@ export default function App() {
   );
 
   useEffect(() => {
+    registerSyncListener((update) => {
+      setSyncingCount(update.pending);
+      if (update.data) setData(update.data);
+      if (update.error !== undefined) setError(update.error);
+      setOfflineCount(getOfflineQueueCount());
+    });
+    return () => registerSyncListener(null);
+  }, []);
+
+  useEffect(() => {
     if (getActiveUserId() || isDirectGuestUrl || isDirectVereinUrl || isDirectAdminUrl) {
       void loadData(Boolean(getCachedLiveData()));
     }
@@ -281,7 +293,7 @@ export default function App() {
       setActiveUserIdState(user.id);
       setActiveHund(user.settings.standardHund);
       setTab('termine');
-      void loadData();
+      void loadData(Boolean(getCachedLiveData()));
     },
     [loadData]
   );
@@ -546,6 +558,12 @@ export default function App() {
               <span className="rounded-full bg-slate-100 px-2 py-0.5 text-[10px] font-semibold text-slate-500">
                 v{APP_VERSION}
               </span>
+              {syncingCount > 0 && (
+                <span className="inline-flex items-center gap-1 rounded-full bg-teal-50 px-2 py-0.5 text-[10px] font-semibold text-teal-700 ring-1 ring-teal-200">
+                  <span className="h-1.5 w-1.5 animate-pulse rounded-full bg-teal-600" />
+                  Speichert…
+                </span>
+              )}
               {offlineCount > 0 && (
                 <button
                   type="button"
@@ -686,6 +704,7 @@ export default function App() {
             profile={profile}
             teams={userOwnTeams}
             isAdmin={canManageTermine(activeUser.role)}
+            loading={loading && data.trainings.length === 0 && data.turniere.length === 0}
             onRefreshData={loadData}
             onDeductCard={async (cardId, memberName, trainingThema, unitCost) => {
               const next = await deductTrainingskarte({

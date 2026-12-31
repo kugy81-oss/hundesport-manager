@@ -42,6 +42,7 @@ interface TermineViewProps {
   profile: UserProfile;
   teams: UserProfile[];
   isAdmin: boolean;
+  loading?: boolean;
   defaultSportart: Sportart;
   defaultThsDisziplin: string;
   defaultRoKlasse: string;
@@ -75,6 +76,7 @@ export function TermineView({
   profile,
   teams,
   isAdmin,
+  loading = false,
   defaultSportart,
   defaultThsDisziplin,
   defaultRoKlasse,
@@ -485,7 +487,28 @@ export function TermineView({
       </div>
 
       {/* Timeline List */}
-      {timelineItems.length === 0 ? (
+      {loading && timelineItems.length === 0 ? (
+        <div className="space-y-3" aria-busy="true">
+          <div className="px-1 text-center text-xs font-medium text-teal-700">
+            Lade aktuelle Termine &amp; Turniere…
+          </div>
+          {[0, 1, 2].map((i) => (
+            <div
+              key={i}
+              className="animate-pulse rounded-2xl bg-white p-4 shadow-sm ring-1 ring-slate-200/80"
+            >
+              <div className="flex gap-3.5">
+                <div className="h-14 w-12 shrink-0 rounded-xl bg-slate-200" />
+                <div className="flex-1 space-y-2 py-1">
+                  <div className="h-3.5 w-28 rounded bg-slate-200" />
+                  <div className="h-4 w-3/4 rounded bg-slate-200" />
+                  <div className="h-3 w-1/2 rounded bg-slate-100" />
+                </div>
+              </div>
+            </div>
+          ))}
+        </div>
+      ) : timelineItems.length === 0 ? (
         <div className="rounded-2xl bg-white p-8 text-center text-sm text-slate-500 shadow-sm ring-1 ring-slate-200/80">
           Keine Termine für diesen Filter gefunden.
         </div>
