@@ -274,7 +274,11 @@ function requireAuth_(body, allowedRoles) {
 
   let email = '';
   if (idToken) {
-    email = verifyGoogleToken_(idToken).email;
+    try {
+      email = String(verifyGoogleToken_(idToken).email || '').trim().toLowerCase();
+    } catch (e) {
+      if (!loginToken) throw e;
+    }
   } else if (!loginToken) {
     throw new Error('Anmeldung erforderlich (kein Token übergeben).');
   }
@@ -837,7 +841,7 @@ function verifyGoogleToken_(idToken) {
   const cache = CacheService.getScriptCache();
   const digest = Utilities.computeDigest(Utilities.DigestAlgorithm.SHA_256, String(idToken));
   const tokHash = digest.map(function (b) { return ('0' + ((b + 256) % 256).toString(16)).slice(-2); }).join('').slice(0, 32);
-  const cacheKey = 'gtok_' + tokHash;
+  const cacheKey = 'gtok2_' + tokHash;
   const cached = cache.get(cacheKey);
   if (cached) {
     try { return JSON.parse(cached); } catch (e) {}
@@ -856,16 +860,17 @@ function verifyGoogleToken_(idToken) {
   if (info.aud !== expectedAud) {
     throw new Error('Google Token Client-ID stimmt nicht überein.');
   }
-  try { cache.put(cacheKey, JSON.stringify(info), 60); } catch (e) {}
   if (!info.email) throw new Error('Keine E-Mail im Google Token enthalten.');
   const rawEmail = String(info.email).trim().toLowerCase();
   const canonicalEmail =
     rawEmail === 'kugy81@gmail.com' ? 'marco.spuhler@hsv-lichtenfels.de' : rawEmail;
-  return {
+  const result = {
     email: canonicalEmail,
     name: info.given_name || info.name || canonicalEmail.split('@')[0],
     picture: info.picture || '',
   };
+  try { cache.put(cacheKey, JSON.stringify(result), 60); } catch (e) {}
+  return result;
 }
 
 function ensureBenutzerExtraHeaders_(sheet) {
@@ -926,6 +931,11 @@ function handleGoogleLogin_(idToken) {
     if (String(row[0] || '').trim().toLowerCase() === gUser.email) {
       const access = checkBenutzerAccess_(row);
       sheet.getRange(i + 1, 10).setValue(now);
+      let loginToken = String(row[10] || '').trim();
+      if (!loginToken) {
+        loginToken = generateLoginToken_();
+        sheet.getRange(i + 1, 11).setValue(loginToken);
+      }
       const hunde = String(row[3] || 'Mein Hund')
         .split(',')
         .map((s) => s.trim())
@@ -940,6 +950,7 @@ function handleGoogleLogin_(idToken) {
         name: row[1] || gUser.name,
         role: validRole,
         picture: gUser.picture,
+        loginToken: loginToken,
         gueltigBis: access.gueltigBis || undefined,
         eventRef: access.eventRef || undefined,
         settings: {
@@ -984,6 +995,7 @@ function handleGoogleLogin_(idToken) {
     throw new Error('Dein Konto wurde vorgemerkt und muss erst vom Admin freigegeben werden.');
   }
 
+  const adminToken = generateLoginToken_();
   sheet.appendRow([
     gUser.email,
     gUser.name,
@@ -995,6 +1007,7 @@ function handleGoogleLogin_(idToken) {
     'Klasse 1',
     'termine',
     now,
+    adminToken,
   ]);
 
   return {
@@ -1002,6 +1015,7 @@ function handleGoogleLogin_(idToken) {
     name: gUser.name,
     role: 'admin',
     picture: gUser.picture,
+    loginToken: adminToken,
     settings: {
       hunde: ['Mein Hund'],
       standardHund: 'Mein Hund',
@@ -1066,7 +1080,11 @@ function saveUserSettings_(idToken, s, loginToken) {
   let matchEmail = '';
   const matchToken = String(loginToken || '').trim();
   if (idToken) {
-    matchEmail = verifyGoogleToken_(idToken).email;
+    try {
+      matchEmail = String(verifyGoogleToken_(idToken).email || '').trim().toLowerCase();
+    } catch (e) {
+      if (!matchToken) throw e;
+    }
   } else if (!matchToken) {
     throw new Error('Keine gültige Anmeldung (Google-Token oder Login-Token) übergeben.');
   }

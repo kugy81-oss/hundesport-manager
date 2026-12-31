@@ -1157,6 +1157,7 @@ export interface ServerGoogleUser {
   name: string;
   role: UserRole;
   picture?: string;
+  loginToken?: string;
   gueltigBis?: string;
   eventRef?: string;
   settings: UserSettings;

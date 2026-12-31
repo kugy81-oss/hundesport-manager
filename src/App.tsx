@@ -291,8 +291,13 @@ export default function App() {
       setLoginError(null);
       try {
         const serverUser = await syncGoogleLogin(token);
-        setQrLoginToken(null);
-        setGoogleIdToken(token);
+        if (serverUser.loginToken) {
+          setQrLoginToken(serverUser.loginToken);
+          setGoogleIdToken(null);
+        } else {
+          setQrLoginToken(null);
+          setGoogleIdToken(token);
+        }
         const canonicalPayload: GoogleJwtPayload = {
           ...payload,
           email: serverUser.email || payload.email,
@@ -318,6 +323,7 @@ export default function App() {
       } catch (err) {
         clearCachedLiveData();
         setGoogleIdToken(null);
+        setQrLoginToken(null);
         setActiveUserId(null);
         setActiveUserIdState(null);
         const rawMsg = err instanceof Error ? err.message : 'Anmeldung fehlgeschlagen.';

@@ -2178,7 +2178,11 @@ function assertApiAdmin_(idToken, loginToken, allowTrainer) {
   let email = '';
   const token = String(loginToken || '').trim();
   if (idToken) {
-    email = verifyGoogleToken_(idToken).email;
+    try {
+      email = String(verifyGoogleToken_(idToken).email || '').trim().toLowerCase();
+    } catch (e) {
+      if (!token) throw e;
+    }
   }
 
   const adminRaw = PropertiesService.getScriptProperties().getProperty('ADMIN_EMAILS') || '';
