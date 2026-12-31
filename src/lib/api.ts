@@ -250,7 +250,15 @@ export async function fetchAppData(): Promise<{ data: AppData; mode: 'api' | 'de
     throw new Error(json.error || 'Fehler beim Laden aus Google Sheets');
   }
 
-  const d = json.data;
+  const data = parseBootstrapData(json.data);
+  if (idToken || loginToken) {
+    saveCachedLiveData(data);
+  }
+  return { data, mode: 'api' };
+}
+
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+function parseBootstrapData(d: Record<string, any>): AppData {
   const trainings: Training[] = (d.trainings || []).map((r: Record<string, string>) => ({
     id: r.ID || `TR-${r._row}`,
     datum: normalizeDate(r.Datum),
@@ -465,19 +473,18 @@ function parseNum(val: string | undefined): number | undefined {
     })
     .sort((a: Arbeitsstunde, b: Arbeitsstunde) => b.datum.localeCompare(a.datum) || b.erstelltAm.localeCompare(a.erstelltAm));
 
-  const result: { data: AppData; mode: 'api' | 'demo' } = {
-    data: {
-      trainings,
-      zusagen,
-      turniere: [...turniereTHS, ...turniereRO],
-      meldungen,
-      ergebnisse,
-      parcours,
-      abwesenheiten,
-      aushaenge,
-      dienste,
-      arbeitsstunden,
-      trainingskarten: (d.trainingskarten || []).map((r: Record<string, string>, idx: number): Trainingskarte => ({
+  return {
+    trainings,
+    zusagen,
+    turniere: [...turniereTHS, ...turniereRO],
+    meldungen,
+    ergebnisse,
+    parcours,
+    abwesenheiten,
+    aushaenge,
+    dienste,
+    arbeitsstunden,
+    trainingskarten: (d.trainingskarten || []).map((r: Record<string, string>, idx: number): Trainingskarte => ({
         cardId: r.card_id || `TK-${r._row || idx}`,
         memberId: r.member_id || '',
         memberName: r.member_name || r.member_id || '',
@@ -559,17 +566,7 @@ function parseNum(val: string | undefined): number | undefined {
       kasseZahlungInfo: d.kasseZahlungInfo || '',
       memberNames: Array.isArray(d.memberNames) ? d.memberNames : [],
       isVorstand: Boolean(d.isVorstand),
-    },
-    mode: 'api',
   };
-  try {
-    if (idToken || loginToken) {
-      localStorage.setItem(STORAGE_LIVE_CACHE_KEY, JSON.stringify(result.data));
-    }
-  } catch {
-    // ignore quota errors
-  }
-  return result;
 }
 
 async function postToApi(action: string, payload: unknown): Promise<void> {
@@ -1182,6 +1179,7 @@ export interface ServerGoogleUser {
   gueltigBis?: string;
   eventRef?: string;
   settings: UserSettings;
+  bootstrap?: AppData;
 }
 
 export async function syncGoogleLogin(idToken: string): Promise<ServerGoogleUser> {
@@ -1198,9 +1196,9 @@ export async function syncGoogleLogin(idToken: string): Promise<ServerGoogleUser
     headers: { 'Content-Type': 'text/plain;charset=utf-8' },
     body: JSON.stringify({ action: 'googleLogin', idToken }),
   });
-  let json: { ok?: boolean; data?: ServerGoogleUser; error?: string };
+  let json: { ok?: boolean; data?: Record<string, unknown>; error?: string };
   try {
-    json = (await res.json()) as { ok?: boolean; data?: ServerGoogleUser; error?: string };
+    json = (await res.json()) as { ok?: boolean; data?: Record<string, unknown>; error?: string };
   } catch {
     throw new Error('Ungültige Antwort vom Server bei der Anmeldung.');
   }
@@ -1209,7 +1207,15 @@ export async function syncGoogleLogin(idToken: string): Promise<ServerGoogleUser
       String(json.error || 'Anmeldung vom Server abgelehnt.').replace(/^Error:\s*/i, '')
     );
   }
-  return json.data as ServerGoogleUser;
+  const raw = json.data;
+  const parsedBootstrap =
+    raw.bootstrap && typeof raw.bootstrap === 'object'
+      ? parseBootstrapData(raw.bootstrap as Record<string, unknown>)
+      : undefined;
+  if (parsedBootstrap) {
+    saveCachedLiveData(parsedBootstrap);
+  }
+  return { ...(raw as unknown as ServerGoogleUser), bootstrap: parsedBootstrap };
 }
 
 export function extractLoginToken(raw: string): string {
@@ -1252,7 +1258,15 @@ export async function syncTokenLogin(loginToken: string): Promise<ServerGoogleUs
       String(json.error || 'Ungültiger QR- / Einladungs-Code.').replace(/^Error:\s*/i, '')
     );
   }
-  return json.data as ServerGoogleUser;
+  const raw = json.data as Record<string, unknown>;
+  const parsedBootstrap =
+    raw.bootstrap && typeof raw.bootstrap === 'object'
+      ? parseBootstrapData(raw.bootstrap as Record<string, unknown>)
+      : undefined;
+  if (parsedBootstrap) {
+    saveCachedLiveData(parsedBootstrap);
+  }
+  return { ...(raw as unknown as ServerGoogleUser), bootstrap: parsedBootstrap };
 }
 
 export async function syncUserSettings(

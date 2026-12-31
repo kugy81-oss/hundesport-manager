@@ -264,6 +264,27 @@ function readSheetObjects(name) {
   return rows;
 }
 
+function extractActiveMemberNames_(values) {
+  const todayIso = Utilities.formatDate(new Date(), Session.getScriptTimeZone(), 'yyyy-MM-dd');
+  const seen = {};
+  const out = [];
+  for (let i = 1; i < values.length; i++) {
+    const row = values[i];
+    const name = String(row[1] || '').trim();
+    if (!name) continue;
+    const gesperrt = String(row[13] || '').trim().toLowerCase() === 'ja';
+    if (gesperrt) continue;
+    const gueltigBis = normDate_(row[11] || '');
+    if (gueltigBis && /^\d{4}-\d{2}-\d{2}$/.test(gueltigBis) && gueltigBis < todayIso) continue;
+    const key = name.toLowerCase();
+    if (!seen[key]) {
+      seen[key] = true;
+      out.push(name);
+    }
+  }
+  return out;
+}
+
 /**
  * Prüft Google ID-Token oder QR-Login-Token und gibt { email, name, role } zurück.
  * Wirft einen Fehler, wenn kein gültiger Zugang vorliegt.
@@ -286,6 +307,7 @@ function requireAuth_(body, allowedRoles) {
   const sheet = getOrCreateSheet(SHEETS.BENUTZER, BENUTZER_HEADERS);
   ensureBenutzerExtraHeaders_(sheet);
   const values = sheet.getDataRange().getDisplayValues();
+  const activeMemberNames = extractActiveMemberNames_(values);
 
   for (let i = 1; i < values.length; i++) {
     const row = values[i];
@@ -306,7 +328,14 @@ function requireAuth_(body, allowedRoles) {
       }
       const titelStr = String(row[14] || '').trim();
       const isVorstand = role === 'admin' || titelStr.toLowerCase().indexOf('vorstand') !== -1;
-      return { email: rowEmail || email, name: String(row[1] || '').trim(), role: role, titel: titelStr, isVorstand: isVorstand };
+      return {
+        email: rowEmail || email,
+        name: String(row[1] || '').trim(),
+        role: role,
+        titel: titelStr,
+        isVorstand: isVorstand,
+        activeMemberNames: activeMemberNames,
+      };
     }
   }
 
@@ -320,7 +349,13 @@ function requireAuth_(body, allowedRoles) {
     if (!isAdmin) {
       throw new Error('Dein Konto ist noch nicht vom Admin freigegeben.');
     }
-    return { email: email, name: email.split('@')[0], role: 'admin' };
+    return {
+      email: email,
+      name: email.split('@')[0],
+      role: 'admin',
+      isVorstand: true,
+      activeMemberNames: activeMemberNames,
+    };
   }
 
   throw new Error('Ungültiger oder abgelaufener Zugang.');
@@ -462,36 +497,20 @@ function getPublicBootstrapData_() {
   return data;
 }
 
-/** Authentifizierter Bootstrap mit rollenbasierter Filterung und 180s-ScriptCache. */
-function getBootstrapDataForUser_(actor) {
-  const isPrivileged = actor.role === 'admin' || actor.role === 'trainer';
-  const isVorstand = Boolean(actor.isVorstand || actor.role === 'admin');
-  const canSeeAllKasse = isPrivileged || isVorstand;
-  const isTemp = actor.role === 'temp';
-  const isMemberOwn = actor.role === 'member_own';
-  const actorNameLow = String(actor.name || '').trim().toLowerCase();
-
+function getSharedRawBootstrap_(ver, fallbackMemberNames) {
   const cache = CacheService.getScriptCache();
-  const ver = getBootstrapCacheVersion_();
-  const cacheKey = ('ab_' + ver + '_' + actor.role + (isVorstand ? '_vs' : '') + '_' + (canSeeAllKasse ? 'all' : actorNameLow)).slice(0, 200);
-  const cached = cache.get(cacheKey);
-  if (cached) {
-    try { return JSON.parse(cached); } catch (e) {}
-  }
-
-  getTrainingsSheet_();
-  getOrCreateSheet(SHEETS.TRAININGS_ZUSAGEN, ZUSAGE_HEADERS);
-
-  const ownFilter = (rows, field) =>
-    isPrivileged
-      ? rows
-      : rows.filter((r) => String(r[field] || '').trim().toLowerCase() === actorNameLow);
-
-  let datenbank = [];
-  if (!isTemp) {
-    const allDb = readSheetObjects(SHEETS.DATENBANK);
-    datenbank = isMemberOwn ? ownFilter(allDb, 'Hundeführer') : allDb;
-  }
+  const keyA = 'raw_bs_a_' + ver;
+  const keyB = 'raw_bs_b_' + ver;
+  let partA = null;
+  let partB = null;
+  try {
+    const cachedA = cache.get(keyA);
+    if (cachedA) partA = JSON.parse(cachedA);
+  } catch (e) {}
+  try {
+    const cachedB = cache.get(keyB);
+    if (cachedB) partB = JSON.parse(cachedB);
+  } catch (e) {}
 
   const cutoffDate = new Date();
   cutoffDate.setMonth(cutoffDate.getMonth() - 3);
@@ -500,85 +519,164 @@ function getBootstrapDataForUser_(actor) {
     const iso = normDate_(d || '');
     return !iso || iso >= cutoffIso;
   };
+  const minArbeitsJahr = String(new Date().getFullYear() - 1);
 
-  const visibleTrainings = readTrainings_()
-    .filter((t) => isRecentOrFuture(t.datum) && (isVorstand || String(t.sportart || '').toLowerCase() !== 'vorstand'))
-    .map((t) => ({
-      ID: t.id,
-      Datum: t.datum,
-      Uhrzeit: t.uhrzeit,
-      Ende: t.ende,
-      Sportart: t.sportart,
-      Trainer: t.trainer,
-      Ort: t.ort,
-      Thema: t.thema,
-      Status: t.status,
-      Wertigkeit: t.wertigkeit ?? 0,
-      _row: t.row,
-    }));
+  if (!partA) {
+    const allTrainings = readTrainings_()
+      .filter((t) => isRecentOrFuture(t.datum))
+      .map((t) => ({
+        ID: t.id,
+        Datum: t.datum,
+        Uhrzeit: t.uhrzeit,
+        Ende: t.ende,
+        Sportart: t.sportart,
+        Trainer: t.trainer,
+        Ort: t.ort,
+        Thema: t.thema,
+        Status: t.status,
+        Wertigkeit: t.wertigkeit ?? 0,
+        _row: t.row,
+      }));
+    const memberNames =
+      Array.isArray(fallbackMemberNames) && fallbackMemberNames.length > 0
+        ? fallbackMemberNames
+        : readBenutzer_()
+            .filter((u) => !u.gesperrt && !u.abgelaufen && u.name)
+            .map((u) => u.name);
+
+    partA = {
+      cutoffIso: cutoffIso,
+      minArbeitsJahr: minArbeitsJahr,
+      trainings: allTrainings,
+      zusagen: readSheetObjects(SHEETS.TRAININGS_ZUSAGEN),
+      turniereTHS: readSheetObjects(SHEETS.TURNIERE_THS).filter((r) => isRecentOrFuture(r['Datum bis:'] || r.Datum)),
+      turniereRO: readSheetObjects(SHEETS.TURNIERE_RO).filter((r) => isRecentOrFuture(r['Datum bis:'] || r.Datum)),
+      aushaenge: readSheetObjects('Aushang'),
+      dienste: readSheetObjects('Dienste'),
+      arbeitsstunden: readSheetObjects(SHEET_ARBEITSSTUNDEN).filter((r) => {
+        const status = String(r.Status || 'offen').trim().toLowerCase();
+        const jahr = String(r.Jahr || normDate_(r.Datum || '').slice(0, 4)).trim();
+        return status === 'offen' || !jahr || jahr >= minArbeitsJahr;
+      }),
+      trainingskarten: readSheetObjects('Trainingskarten'),
+      kursKatalog: readKursKatalog_(),
+      kartenLog: readSheetObjects('Karten_Log'),
+      seminare: readSheetObjects('Seminare'),
+      kasseArtikel: ensureKasseArtikelSheet_(),
+      kasseBuchungen: readSheetObjects('Kasse_Buchungen').filter(
+        (r) => String(r.Bezahlt || '').trim().toLowerCase() !== 'ja' || isRecentOrFuture(r.Datum)
+      ),
+      kasseZahlungInfo: PropertiesService.getScriptProperties().getProperty('KASSE_ZAHLUNG_INFO') || '',
+      memberNames: memberNames,
+    };
+    try {
+      const sA = JSON.stringify(partA);
+      if (sA.length < 95000) cache.put(keyA, sA, 180);
+    } catch (e) {}
+  }
+
+  if (!partB) {
+    partB = {
+      datenbank: readSheetObjects(SHEETS.DATENBANK),
+      meldelisten: readSheetObjects(SHEETS.MELDELISTEN).filter((r) => isRecentOrFuture(r.Datum)),
+      parcours: readSheetObjects(SHEETS.PARCOURS),
+      abwesenheiten: readSheetObjects(SHEETS.ABWESENHEITEN),
+    };
+    try {
+      const sB = JSON.stringify(partB);
+      if (sB.length < 95000) cache.put(keyB, sB, 180);
+    } catch (e) {}
+  }
+
+  return { partA: partA, partB: partB };
+}
+
+function getPrivilegedRawExtras_(ver) {
+  const cache = CacheService.getScriptCache();
+  const key = 'raw_bs_priv_' + ver;
+  try {
+    const cached = cache.get(key);
+    if (cached) return JSON.parse(cached);
+  } catch (e) {}
+  const priv = {
+    gastMeldungen: readSheetObjects('Gast_Meldungen'),
+    kontaktAnfragen: readSheetObjects('Kontakt_Anfragen'),
+  };
+  try {
+    const s = JSON.stringify(priv);
+    if (s.length < 95000) cache.put(key, s, 180);
+  } catch (e) {}
+  return priv;
+}
+
+/** Authentifizierter Bootstrap mit gemeinsamem Rohdaten-Cache (180s) und strikter RAM-Filterung pro Rolle. */
+function getBootstrapDataForUser_(actor) {
+  const isPrivileged = actor.role === 'admin' || actor.role === 'trainer';
+  const isVorstand = Boolean(actor.isVorstand || actor.role === 'admin');
+  const canSeeAllKasse = isPrivileged || isVorstand;
+  const isTemp = actor.role === 'temp';
+  const isMemberOwn = actor.role === 'member_own';
+  const actorNameLow = String(actor.name || '').trim().toLowerCase();
+
+  const ver = getBootstrapCacheVersion_();
+  const raw = getSharedRawBootstrap_(ver, actor.activeMemberNames);
+  const partA = raw.partA;
+  const partB = raw.partB;
+
+  const ownFilter = (rows, field) =>
+    isPrivileged
+      ? rows
+      : rows.filter((r) => String(r[field] || '').trim().toLowerCase() === actorNameLow);
+
+  const visibleTrainings = (partA.trainings || []).filter(
+    (t) => isVorstand || String(t.Sportart || '').toLowerCase() !== 'vorstand'
+  );
   const visibleTrainingIds = {};
   visibleTrainings.forEach((t) => {
     if (t.ID) visibleTrainingIds[String(t.ID).trim()] = true;
   });
 
-  const allKasseRows = isTemp ? [] : readSheetObjects('Kasse_Buchungen');
-  const filteredKasse = canSeeAllKasse
-    ? allKasseRows.filter((r) => String(r.Bezahlt || '').trim().toLowerCase() !== 'ja' || isRecentOrFuture(r.Datum))
-    : ownFilter(allKasseRows, 'Mitglied').filter((r) => String(r.Bezahlt || '').trim().toLowerCase() !== 'ja' || isRecentOrFuture(r.Datum));
-
-  const allArbeitsstunden = isTemp ? [] : readSheetObjects(SHEET_ARBEITSSTUNDEN);
-  const currentYearNum = new Date().getFullYear();
-  const minArbeitsJahr = String(currentYearNum - 1);
   const canReviewArbeitsstunden = actor.role === 'admin' || isVorstand;
-  const filteredArbeitsstunden = allArbeitsstunden
-    .filter((r) => {
-      const status = String(r.Status || 'offen').trim().toLowerCase();
-      const jahr = String(r.Jahr || normDate_(r.Datum || '').slice(0, 4)).trim();
-      const inWindow = status === 'offen' || !jahr || jahr >= minArbeitsJahr;
-      if (!inWindow) return false;
-      if (canReviewArbeitsstunden) return true;
-      return String(r.Mitglied || '').trim().toLowerCase() === actorNameLow;
-    });
+  const filteredArbeitsstunden = isTemp
+    ? []
+    : canReviewArbeitsstunden
+      ? partA.arbeitsstunden || []
+      : (partA.arbeitsstunden || []).filter(
+          (r) => String(r.Mitglied || '').trim().toLowerCase() === actorNameLow
+        );
 
-  const result = {
+  const priv = isPrivileged ? getPrivilegedRawExtras_(ver) : { gastMeldungen: [], kontaktAnfragen: [] };
+
+  return {
     trainings: visibleTrainings,
     zusagen: isTemp
       ? []
-      : readSheetObjects(SHEETS.TRAININGS_ZUSAGEN).filter((z) => visibleTrainingIds[String(z.TrainingID || '').trim()] === true),
-    turniereTHS: readSheetObjects(SHEETS.TURNIERE_THS).filter((r) => isRecentOrFuture(r['Datum bis:'] || r.Datum)),
-    turniereRO: readSheetObjects(SHEETS.TURNIERE_RO).filter((r) => isRecentOrFuture(r['Datum bis:'] || r.Datum)),
-    meldelisten: isTemp ? [] : readSheetObjects(SHEETS.MELDELISTEN).filter((r) => isRecentOrFuture(r.Datum)),
-    datenbank: datenbank,
-    parcours: isTemp ? [] : readSheetObjects(SHEETS.PARCOURS),
-    abwesenheiten: isTemp ? [] : ownFilter(readSheetObjects(SHEETS.ABWESENHEITEN), 'Hundeführer'),
-    aushaenge: readSheetObjects('Aushang'),
-    dienste: isTemp ? [] : readSheetObjects('Dienste'),
+      : (partA.zusagen || []).filter((z) => visibleTrainingIds[String(z.TrainingID || '').trim()] === true),
+    turniereTHS: partA.turniereTHS || [],
+    turniereRO: partA.turniereRO || [],
+    meldelisten: isTemp ? [] : partB.meldelisten || [],
+    datenbank: isTemp ? [] : isMemberOwn ? ownFilter(partB.datenbank || [], 'Hundeführer') : partB.datenbank || [],
+    parcours: isTemp ? [] : partB.parcours || [],
+    abwesenheiten: isTemp ? [] : ownFilter(partB.abwesenheiten || [], 'Hundeführer'),
+    aushaenge: partA.aushaenge || [],
+    dienste: isTemp ? [] : partA.dienste || [],
     arbeitsstunden: filteredArbeitsstunden,
-    trainingskarten: isTemp ? [] : ownFilter(readSheetObjects('Trainingskarten'), 'member_name'),
-    kursKatalog: isTemp ? [] : readKursKatalog_(),
-    kartenLog: isTemp ? [] : ownFilter(readSheetObjects('Karten_Log'), 'member_name'),
-    seminare: readSheetObjects('Seminare'),
-    gastMeldungen: isPrivileged ? readSheetObjects('Gast_Meldungen') : [],
-    kontaktAnfragen: isPrivileged ? readSheetObjects('Kontakt_Anfragen') : [],
-    kasseArtikel: isTemp ? [] : ensureKasseArtikelSheet_(),
-    kasseBuchungen: filteredKasse,
-    kasseZahlungInfo: isTemp
-      ? ''
-      : PropertiesService.getScriptProperties().getProperty('KASSE_ZAHLUNG_INFO') || '',
-    memberNames: canSeeAllKasse
-      ? readBenutzer_()
-          .filter((u) => !u.gesperrt && !u.abgelaufen && u.name)
-          .map((u) => u.name)
-      : [],
+    trainingskarten: isTemp ? [] : ownFilter(partA.trainingskarten || [], 'member_name'),
+    kursKatalog: isTemp ? [] : partA.kursKatalog || [],
+    kartenLog: isTemp ? [] : ownFilter(partA.kartenLog || [], 'member_name'),
+    seminare: partA.seminare || [],
+    gastMeldungen: isPrivileged ? priv.gastMeldungen || [] : [],
+    kontaktAnfragen: isPrivileged ? priv.kontaktAnfragen || [] : [],
+    kasseArtikel: isTemp ? [] : partA.kasseArtikel || [],
+    kasseBuchungen: isTemp
+      ? []
+      : canSeeAllKasse
+        ? partA.kasseBuchungen || []
+        : ownFilter(partA.kasseBuchungen || [], 'Mitglied'),
+    kasseZahlungInfo: isTemp ? '' : partA.kasseZahlungInfo || '',
+    memberNames: canSeeAllKasse ? partA.memberNames || [] : [],
     isVorstand: isVorstand,
   };
-  try {
-    const serialized = JSON.stringify(result);
-    if (serialized.length < 95000) {
-      cache.put(cacheKey, serialized, 180);
-    }
-  } catch (e) {}
-  return result;
 }
 
 /** Prüft, ob ein Gast-Bearbeitungs-Token abgelaufen ist (max. 7 Tage nach Veranstaltung). */
@@ -874,6 +972,10 @@ function verifyGoogleToken_(idToken) {
 }
 
 function ensureBenutzerExtraHeaders_(sheet) {
+  const cache = CacheService.getScriptCache();
+  try {
+    if (cache.get('benutzer_hdr_ok') === '1') return;
+  } catch (e) {}
   ensureBenutzerTokenHeader_(sheet);
   if (sheet.getLastColumn() < 12 || !sheet.getRange(1, 12).getDisplayValue()) {
     sheet.getRange(1, 12).setValue('GueltigBis').setFontWeight('bold');
@@ -890,6 +992,7 @@ function ensureBenutzerExtraHeaders_(sheet) {
   if (sheet.getLastColumn() < 16 || !sheet.getRange(1, 16).getDisplayValue()) {
     sheet.getRange(1, 16).setValue('HundeMeta').setFontWeight('bold');
   }
+  try { cache.put('benutzer_hdr_ok', '1', 21600); } catch (e) {}
 }
 
 function parseHundeMeta_(raw) {
@@ -945,6 +1048,16 @@ function handleGoogleLogin_(idToken) {
         rawRole === 'admin' || rawRole === 'trainer' || rawRole === 'member_own' || rawRole === 'temp'
           ? rawRole
           : 'member';
+      const titelStr = String(row[14] || '').trim();
+      const isVorstand = validRole === 'admin' || titelStr.toLowerCase().indexOf('vorstand') !== -1;
+      const actor = {
+        email: gUser.email,
+        name: String(row[1] || gUser.name).trim(),
+        role: validRole,
+        titel: titelStr,
+        isVorstand: isVorstand,
+        activeMemberNames: extractActiveMemberNames_(values),
+      };
       return {
         email: gUser.email,
         name: row[1] || gUser.name,
@@ -962,6 +1075,7 @@ function handleGoogleLogin_(idToken) {
           startTab: row[8] || 'termine',
           hundeMeta: parseHundeMeta_(row[15]),
         },
+        bootstrap: getBootstrapDataForUser_(actor),
       };
     }
   }
@@ -1010,6 +1124,14 @@ function handleGoogleLogin_(idToken) {
     adminToken,
   ]);
 
+  const adminActor = {
+    email: gUser.email,
+    name: gUser.name,
+    role: 'admin',
+    titel: '',
+    isVorstand: true,
+    activeMemberNames: extractActiveMemberNames_(values).concat([gUser.name]),
+  };
   return {
     email: gUser.email,
     name: gUser.name,
@@ -1024,6 +1146,7 @@ function handleGoogleLogin_(idToken) {
       standardRoKlasse: 'Klasse 1',
       startTab: 'termine',
     },
+    bootstrap: getBootstrapDataForUser_(adminActor),
   };
 }
 
@@ -1049,8 +1172,19 @@ function handleTokenLogin_(loginToken) {
         rawRole === 'admin' || rawRole === 'trainer' || rawRole === 'member_own' || rawRole === 'temp'
           ? rawRole
           : 'member';
+      const titelStr = String(row[14] || '').trim();
+      const isVorstand = validRole === 'admin' || titelStr.toLowerCase().indexOf('vorstand') !== -1;
+      const tokenEmail = String(row[0] || '').trim().toLowerCase() || ('qr-' + token.slice(0, 8) + '@verein.local');
+      const actor = {
+        email: tokenEmail,
+        name: String(row[1] || 'Mitglied').trim(),
+        role: validRole,
+        titel: titelStr,
+        isVorstand: isVorstand,
+        activeMemberNames: extractActiveMemberNames_(values),
+      };
       return {
-        email: String(row[0] || '').trim().toLowerCase() || ('qr-' + token.slice(0, 8) + '@verein.local'),
+        email: tokenEmail,
         name: row[1] || 'Mitglied',
         role: validRole,
         picture: '',
@@ -1065,6 +1199,7 @@ function handleTokenLogin_(loginToken) {
           startTab: row[8] || 'termine',
           hundeMeta: parseHundeMeta_(row[15]),
         },
+        bootstrap: getBootstrapDataForUser_(actor),
       };
     }
   }

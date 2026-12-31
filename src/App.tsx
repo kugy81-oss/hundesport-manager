@@ -1,4 +1,5 @@
-import { Suspense, lazy, useCallback, useEffect, useMemo, useState } from 'react';
+import { Suspense, useCallback, useEffect, useMemo, useState } from 'react';
+import { REOPEN_ADMIN_KEY, lazyWithRetry } from './lib/lazyWithRetry';
 import {
   BarChart3,
   CalendarDays,
@@ -89,29 +90,37 @@ import { DiensteSection } from './components/DiensteSection';
 import { SettingsModal } from './components/SettingsModal';
 import { TeamLoginModal } from './components/TeamLoginModal';
 
-const AuswertungView = lazy(() =>
-  import('./components/AuswertungView').then((m) => ({ default: m.AuswertungView }))
+const AuswertungView = lazyWithRetry(
+  () => import('./components/AuswertungView').then((m) => ({ default: m.AuswertungView })),
+  'AuswertungView'
 );
-const GastAdminView = lazy(() =>
-  import('./components/GastAdminView').then((m) => ({ default: m.GastAdminView }))
+const GastAdminView = lazyWithRetry(
+  () => import('./components/GastAdminView').then((m) => ({ default: m.GastAdminView })),
+  'GastAdminView'
 );
-const GastPortalView = lazy(() =>
-  import('./components/GastPortalView').then((m) => ({ default: m.GastPortalView }))
+const GastPortalView = lazyWithRetry(
+  () => import('./components/GastPortalView').then((m) => ({ default: m.GastPortalView })),
+  'GastPortalView'
 );
-const VereinHomepageView = lazy(() =>
-  import('./components/VereinHomepageView').then((m) => ({ default: m.VereinHomepageView }))
+const VereinHomepageView = lazyWithRetry(
+  () => import('./components/VereinHomepageView').then((m) => ({ default: m.VereinHomepageView })),
+  'VereinHomepageView'
 );
-const AdminPwaView = lazy(() =>
-  import('./components/AdminPwaView').then((m) => ({ default: m.AdminPwaView }))
+const AdminPwaView = lazyWithRetry(
+  () => import('./components/AdminPwaView').then((m) => ({ default: m.AdminPwaView })),
+  'AdminPwaView'
 );
-const RoHubView = lazy(() =>
-  import('./components/RoHubView').then((m) => ({ default: m.RoHubView }))
+const RoHubView = lazyWithRetry(
+  () => import('./components/RoHubView').then((m) => ({ default: m.RoHubView })),
+  'RoHubView'
 );
-const TrainingskartenView = lazy(() =>
-  import('./components/TrainingskartenView').then((m) => ({ default: m.TrainingskartenView }))
+const TrainingskartenView = lazyWithRetry(
+  () => import('./components/TrainingskartenView').then((m) => ({ default: m.TrainingskartenView })),
+  'TrainingskartenView'
 );
-const KasseView = lazy(() =>
-  import('./components/KasseView').then((m) => ({ default: m.KasseView }))
+const KasseView = lazyWithRetry(
+  () => import('./components/KasseView').then((m) => ({ default: m.KasseView })),
+  'KasseView'
 );
 import { APP_VERSION } from './lib/version';
 import type { AppData, AppTab, UserAccount, UserProfile, ZusageStatus } from './types';
@@ -180,7 +189,16 @@ export default function App() {
     return p.get('verein') === '1' || path.endsWith('/verein') || path.endsWith('/verein/');
   }, []);
   const [vereinMode, setVereinMode] = useState<boolean>(isDirectVereinUrl);
-  const [adminMode, setAdminMode] = useState<boolean>(isDirectAdminUrl);
+  const [adminMode, setAdminMode] = useState<boolean>(() => {
+    if (isDirectAdminUrl) return true;
+    try {
+      const flag = sessionStorage.getItem(REOPEN_ADMIN_KEY) === '1';
+      if (flag) sessionStorage.removeItem(REOPEN_ADMIN_KEY);
+      return flag;
+    } catch {
+      return false;
+    }
+  });
 
   const profile: UserProfile = useMemo(
     () => ({
@@ -283,8 +301,16 @@ export default function App() {
     return () => window.removeEventListener('online', onOnline);
   }, [loadData, isDirectGuestUrl, isDirectVereinUrl, isDirectAdminUrl]);
 
+  useEffect(() => {
+    if (!activeUser || !isSystemAdmin(activeUser.role)) return;
+    const timer = window.setTimeout(() => {
+      void import('./components/AdminPwaView');
+    }, 1500);
+    return () => window.clearTimeout(timer);
+  }, [activeUser]);
+
   const handleLogin = useCallback(
-    (user: UserAccount) => {
+    (user: UserAccount, initialData?: AppData) => {
       const nextUrl = getSavedLiveApiUrl();
       setApiUrl(nextUrl);
       setApiUrlState(nextUrl);
@@ -293,7 +319,14 @@ export default function App() {
       setActiveUserIdState(user.id);
       setActiveHund(user.settings.standardHund);
       setTab('termine');
-      void loadData(Boolean(getCachedLiveData()));
+      if (initialData) {
+        setData(initialData);
+        setMode('api');
+        setLoading(false);
+        setError(null);
+      } else {
+        void loadData(Boolean(getCachedLiveData()));
+      }
     },
     [loadData]
   );
@@ -331,7 +364,7 @@ export default function App() {
         const merged = nextUsers.map((u) => (u.id === user.id ? mergedUser : u));
         saveUsers(merged);
         setUsers(merged);
-        handleLogin(mergedUser);
+        handleLogin(mergedUser, serverUser.bootstrap);
       } catch (err) {
         clearCachedLiveData();
         setGoogleIdToken(null);
@@ -355,7 +388,7 @@ export default function App() {
       setQrLoginToken(cleanToken);
       const { user, users: nextUsers } = upsertQrUser(serverUser, cleanToken);
       setUsers(nextUsers);
-      handleLogin(user);
+      handleLogin(user, serverUser.bootstrap);
     },
     [handleLogin]
   );
