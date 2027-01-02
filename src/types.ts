@@ -1,6 +1,8 @@
 export type Sportart = 'THS' | 'RO' | 'Alle' | 'Sonstiges' | 'Vorstand';
 
-export type AppTab = 'termine' | 'eingabe' | 'auswertung' | 'parcours' | 'kasse';
+export type AppTab = 'ths' | 'ro' | 'sonstige' | 'auswertung' | 'kasse';
+
+export type AbwesenheitKategorie = 'Alle' | 'Turniere' | 'Trainings' | 'THS' | 'RO' | 'Sonstiges';
 
 export type UserRole = 'admin' | 'trainer' | 'member' | 'member_own' | 'temp';
 
@@ -174,6 +176,7 @@ export interface Abwesenheit {
   von: string; // YYYY-MM-DD
   bis: string; // YYYY-MM-DD
   notiz?: string;
+  kategorien?: AbwesenheitKategorie[];
   erstelltAm?: string;
 }
 

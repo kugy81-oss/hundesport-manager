@@ -3,7 +3,7 @@ import { Check, Cloud, Database, FileText, LogOut, PawPrint, Pencil, Plus, Shiel
 import { DokumenteModal } from './DokumenteModal';
 import { RO_KLASSEN, THS_DISZIPLINEN } from '../data/mockData';
 import { getSavedLiveApiUrl } from '../lib/api';
-import { getRoleLabel } from '../lib/auth';
+import { getRoleLabel, normalizeAppTab } from '../lib/auth';
 import type { AppTab, DogMeta, Sportart, UserAccount, UserSettings } from '../types';
 
 interface SettingsModalProps {
@@ -46,7 +46,9 @@ export function SettingsModal({
   const [standardRoKlasse, setStandardRoKlasse] = useState<string>(
     user.settings.standardRoKlasse
   );
-  const [startTab, setStartTab] = useState<AppTab>(user.settings.startTab);
+  const [startTab, setStartTab] = useState<AppTab>(() =>
+    normalizeAppTab(user.settings.startTab, user.settings.standardSportart)
+  );
   const [hundeMeta, setHundeMeta] = useState<Record<string, DogMeta>>(
     user.settings.hundeMeta || {}
   );
@@ -350,10 +352,11 @@ export function SettingsModal({
                   onChange={(e) => setStartTab(e.target.value as AppTab)}
                   className="mt-1 w-full rounded-xl border border-slate-200 bg-white px-2.5 py-2 text-xs font-semibold text-slate-900"
                 >
-                  <option value="termine">Termine</option>
-                  <option value="eingabe">THS</option>
-                  <option value="parcours">RO</option>
-                  <option value="auswertung">Statistik</option>
+                  <option value="ths">THS Termine</option>
+                  <option value="ro">RO Termine</option>
+                  <option value="sonstige">Sonstige Termine</option>
+                  <option value="auswertung">Statistik &amp; Live</option>
+                  <option value="kasse">Kasse</option>
                 </select>
               </label>
             </div>

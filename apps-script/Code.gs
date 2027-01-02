@@ -1329,13 +1329,28 @@ function deleteErgebnis_(p) {
   return { deleted: true };
 }
 
-const ABWESENHEIT_HEADERS = ['ID', 'Hundeführer', 'Von', 'Bis', 'Notiz', 'ErstelltAm'];
+const ABWESENHEIT_HEADERS = ['ID', 'Hundeführer', 'Von', 'Bis', 'Notiz', 'ErstelltAm', 'Kategorien'];
 
 function saveAbwesenheit_(p) {
   const sheet = getOrCreateSheet(SHEETS.ABWESENHEITEN, ABWESENHEIT_HEADERS);
+  if (sheet.getLastColumn() < ABWESENHEIT_HEADERS.length) {
+    sheet.getRange(1, ABWESENHEIT_HEADERS.length).setValue('Kategorien').setFontWeight('bold');
+  }
   const id = 'ABW-' + Utilities.getUuid().slice(0, 8).toUpperCase();
   const now = Utilities.formatDate(new Date(), Session.getScriptTimeZone(), 'dd.MM.yyyy HH:mm:ss');
-  sheet.appendRow([id, safeSheetCell_(p.hundefuehrer || ''), p.von || '', p.bis || '', safeSheetCell_(p.notiz || ''), now]);
+  const katStr =
+    Array.isArray(p.kategorien) && p.kategorien.length > 0
+      ? p.kategorien.join(', ')
+      : String(p.kategorien || '').trim() || 'Alle';
+  sheet.appendRow([
+    id,
+    safeSheetCell_(p.hundefuehrer || ''),
+    p.von || '',
+    p.bis || '',
+    safeSheetCell_(p.notiz || ''),
+    now,
+    safeSheetCell_(katStr),
+  ]);
   return { id: id };
 }
 

@@ -1,4 +1,13 @@
-import type { UserAccount, UserRole, UserSettings } from '../types';
+import type { AppTab, Sportart, UserAccount, UserRole, UserSettings } from '../types';
+
+export function normalizeAppTab(tab?: string, defaultSportart?: Sportart): AppTab {
+  if (tab === 'ths' || tab === 'ro' || tab === 'sonstige' || tab === 'auswertung' || tab === 'kasse') {
+    return tab;
+  }
+  if (tab === 'parcours') return 'ro';
+  if (tab === 'eingabe') return 'ths';
+  return defaultSportart === 'RO' ? 'ro' : 'ths';
+}
 
 const STORAGE_USERS_KEY = 'hm_dev_users_v5';
 
@@ -65,7 +74,7 @@ export const DEFAULT_DEV_USERS: UserAccount[] = [
       standardSportart: 'THS',
       standardThsDisziplin: 'SVK',
       standardRoKlasse: 'Klasse 1',
-      startTab: 'termine',
+      startTab: 'ths',
     },
   },
   {
@@ -80,7 +89,7 @@ export const DEFAULT_DEV_USERS: UserAccount[] = [
       standardSportart: 'THS',
       standardThsDisziplin: 'VK 3',
       standardRoKlasse: 'Klasse 1',
-      startTab: 'termine',
+      startTab: 'ths',
     },
   },
   {
@@ -95,7 +104,7 @@ export const DEFAULT_DEV_USERS: UserAccount[] = [
       standardSportart: 'THS',
       standardThsDisziplin: 'VK 2',
       standardRoKlasse: 'Beginner',
-      startTab: 'termine',
+      startTab: 'ths',
     },
   },
   {
@@ -110,7 +119,7 @@ export const DEFAULT_DEV_USERS: UserAccount[] = [
       standardSportart: 'THS',
       standardThsDisziplin: 'DK',
       standardRoKlasse: 'Beginner',
-      startTab: 'termine',
+      startTab: 'ths',
     },
   },
 ];
@@ -121,9 +130,14 @@ export function loadUsers(): UserAccount[] {
     if (raw) {
       const parsed = JSON.parse(raw) as UserAccount[];
       if (Array.isArray(parsed) && parsed.length > 0) {
-        return parsed.map((u) =>
-          isMarcoAdminEmail(u.email) ? { ...u, role: 'admin' as UserRole } : u
-        );
+        return parsed.map((u) => ({
+          ...u,
+          role: isMarcoAdminEmail(u.email) ? ('admin' as UserRole) : u.role,
+          settings: {
+            ...u.settings,
+            startTab: normalizeAppTab(u.settings?.startTab, u.settings?.standardSportart),
+          },
+        }));
       }
     }
   } catch {
@@ -263,7 +277,7 @@ export function upsertGoogleUser(payload: GoogleJwtPayload): {
       standardSportart: 'Alle',
       standardThsDisziplin: 'VK 1',
       standardRoKlasse: 'Klasse 1',
-      startTab: 'termine',
+      startTab: 'ths',
     },
   };
   const next = [...users, created];
@@ -294,7 +308,10 @@ export function upsertQrUser(
     role: serverUser.role,
     avatarColor: serverUser.role === 'admin' ? 'bg-teal-700' : 'bg-indigo-600',
     authProvider: 'google',
-    settings: serverUser.settings,
+    settings: {
+      ...serverUser.settings,
+      startTab: normalizeAppTab(serverUser.settings?.startTab, serverUser.settings?.standardSportart),
+    },
   };
 
   const next =

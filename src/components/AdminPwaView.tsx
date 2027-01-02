@@ -366,6 +366,14 @@ export function AdminPwaView({
     const heimturniere = (data.turniere || []).filter((t) => t.istHeimturnier && !t.abgesagt).length;
     const wartendeFreigaben = benutzer.filter((u) => isPendingApproval(u)).length;
     const offeneArbeitsstunden = (data.arbeitsstunden || []).filter((a) => a.status === 'offen').length;
+    const anstehendeTrainings = (data.trainings || []).filter(
+      (tr) => tr.datum >= todayIso && tr.status !== 'Abgesagt'
+    ).length;
+    const anstehendeTurniere = (data.turniere || []).filter(
+      (tu) => (tu.datumBis || tu.datum) >= todayIso && !tu.abgesagt
+    ).length;
+    const anstehendeTermine = anstehendeTrainings + anstehendeTurniere;
+    const offeneAufgaben = wartendeFreigaben + wartendeGaeste + offeneArbeitsstunden;
     return {
       wartendeGaeste,
       wartendeFreigaben,
@@ -373,10 +381,12 @@ export function AdminPwaView({
       aktiveKarten,
       aktiveAushaenge,
       heimturniere,
+      anstehendeTermine,
+      offeneAufgaben,
       offeneArbeitsstunden,
       gesamtBenutzer: benutzer.length,
     };
-  }, [data, benutzer, aushaenge]);
+  }, [data, benutzer, aushaenge, todayIso]);
 
   const filteredUsers = useMemo(() => {
     const q = userSearch.trim().toLowerCase();
@@ -804,38 +814,68 @@ export function AdminPwaView({
 
         {/* TAB 1: DASHBOARD */}
         {activeTab === 'dashboard' && (
-          <div className="space-y-5">
-            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
-              <button
-                type="button"
-                onClick={() => setActiveTab('anmeldungen')}
-                className="group rounded-2xl border border-amber-200 bg-white p-4 text-left shadow-sm transition hover:border-amber-400"
-              >
-                <div className="flex items-center justify-between">
-                  <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-amber-100 text-amber-700">
-                    <FileText className="h-5 w-5" />
-                  </div>
-                  <div className="text-3xl font-extrabold text-slate-900">{kpis.wartendeGaeste}</div>
+          <div className="space-y-4">
+            {kpis.offeneAufgaben > 0 ? (
+              <div className="flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-amber-200 bg-amber-50/80 px-4 py-3 text-xs text-amber-900">
+                <span className="font-bold">
+                  🔔 {kpis.offeneAufgaben} offene {kpis.offeneAufgaben === 1 ? 'Aufgabe' : 'Aufgaben'}
+                </span>
+                <div className="flex flex-wrap gap-1.5">
+                  {kpis.wartendeFreigaben > 0 && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setUserFilter('blocked');
+                        setActiveTab('benutzer');
+                      }}
+                      className="rounded-full bg-white px-2.5 py-1 text-[11px] font-bold text-amber-800 shadow-sm ring-1 ring-amber-200 hover:bg-amber-100"
+                    >
+                      {kpis.wartendeFreigaben} Freigabe(n) →
+                    </button>
+                  )}
+                  {kpis.wartendeGaeste > 0 && (
+                    <button
+                      type="button"
+                      onClick={() => setActiveTab('anmeldungen')}
+                      className="rounded-full bg-white px-2.5 py-1 text-[11px] font-bold text-amber-800 shadow-sm ring-1 ring-amber-200 hover:bg-amber-100"
+                    >
+                      {kpis.wartendeGaeste} Gast-Meldung(en) →
+                    </button>
+                  )}
+                  {kpis.offeneArbeitsstunden > 0 && (
+                    <button
+                      type="button"
+                      onClick={() => setActiveTab('arbeitsstunden')}
+                      className="rounded-full bg-white px-2.5 py-1 text-[11px] font-bold text-amber-800 shadow-sm ring-1 ring-amber-200 hover:bg-amber-100"
+                    >
+                      {kpis.offeneArbeitsstunden} Arbeitsstunde(n) →
+                    </button>
+                  )}
                 </div>
-                <div className="mt-2.5 text-xs font-bold text-amber-800">Wartende Anmeldungen</div>
-                <div className="mt-0.5 text-[11px] text-slate-500">Check-in, THS-Einheiten &amp; CSV →</div>
-              </button>
+              </div>
+            ) : (
+              <div className="rounded-2xl border border-emerald-200 bg-emerald-50/70 px-4 py-2.5 text-xs font-semibold text-emerald-800">
+                ✅ Alles aktuell – keine offenen Freigaben, Gast-Anmeldungen oder Arbeitsstunden.
+              </div>
+            )}
 
+            <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+              {/* Reihe 1: Aufgaben & Termine */}
               <button
                 type="button"
                 onClick={() => {
                   setUserFilter('blocked');
                   setActiveTab('benutzer');
                 }}
-                className={`group rounded-2xl border bg-white p-4 text-left shadow-sm transition ${
+                className={`flex h-full flex-col justify-between rounded-2xl border bg-white p-3.5 text-left shadow-sm transition hover:-translate-y-0.5 hover:shadow-md sm:p-4 ${
                   kpis.wartendeFreigaben > 0
                     ? 'border-amber-300 ring-1 ring-amber-200 hover:border-amber-500'
-                    : 'border-slate-200 hover:border-slate-400'
+                    : 'border-slate-200 hover:border-slate-300'
                 }`}
               >
-                <div className="flex items-center justify-between">
+                <div className="flex w-full items-center justify-between gap-2">
                   <div
-                    className={`flex h-10 w-10 items-center justify-center rounded-xl ${
+                    className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-xl sm:h-10 sm:w-10 ${
                       kpis.wartendeFreigaben > 0
                         ? 'bg-amber-100 text-amber-700'
                         : 'bg-slate-100 text-slate-600'
@@ -844,22 +884,144 @@ export function AdminPwaView({
                     <Shield className="h-5 w-5" />
                   </div>
                   <div
-                    className={`text-3xl font-extrabold ${
+                    className={`text-2xl font-extrabold sm:text-3xl ${
                       kpis.wartendeFreigaben > 0 ? 'text-amber-700' : 'text-slate-900'
                     }`}
                   >
                     {kpis.wartendeFreigaben}
                   </div>
                 </div>
-                <div
-                  className={`mt-2.5 text-xs font-bold ${
-                    kpis.wartendeFreigaben > 0 ? 'text-amber-800' : 'text-slate-800'
-                  }`}
-                >
-                  ⏳ Wartende Freigaben
+                <div className="mt-3">
+                  <div
+                    className={`text-xs font-bold ${
+                      kpis.wartendeFreigaben > 0 ? 'text-amber-800' : 'text-slate-800'
+                    }`}
+                  >
+                    Freigaben
+                  </div>
+                  <div className="mt-0.5 text-[11px] text-slate-500">Neue Zugänge prüfen →</div>
                 </div>
-                <div className="mt-0.5 text-[11px] text-slate-500">
-                  Neue Anmeldungen prüfen &amp; freigeben →
+              </button>
+
+              <button
+                type="button"
+                onClick={() => setActiveTab('anmeldungen')}
+                className={`flex h-full flex-col justify-between rounded-2xl border bg-white p-3.5 text-left shadow-sm transition hover:-translate-y-0.5 hover:shadow-md sm:p-4 ${
+                  kpis.wartendeGaeste > 0
+                    ? 'border-amber-300 ring-1 ring-amber-200 hover:border-amber-500'
+                    : 'border-slate-200 hover:border-slate-300'
+                }`}
+              >
+                <div className="flex w-full items-center justify-between gap-2">
+                  <div
+                    className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-xl sm:h-10 sm:w-10 ${
+                      kpis.wartendeGaeste > 0
+                        ? 'bg-amber-100 text-amber-700'
+                        : 'bg-slate-100 text-slate-600'
+                    }`}
+                  >
+                    <FileText className="h-5 w-5" />
+                  </div>
+                  <div
+                    className={`text-2xl font-extrabold sm:text-3xl ${
+                      kpis.wartendeGaeste > 0 ? 'text-amber-700' : 'text-slate-900'
+                    }`}
+                  >
+                    {kpis.wartendeGaeste}
+                  </div>
+                </div>
+                <div className="mt-3">
+                  <div
+                    className={`text-xs font-bold ${
+                      kpis.wartendeGaeste > 0 ? 'text-amber-800' : 'text-slate-800'
+                    }`}
+                  >
+                    Gast-Meldungen
+                  </div>
+                  <div className="mt-0.5 text-[11px] text-slate-500">Check-in &amp; CSV →</div>
+                </div>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => setActiveTab('arbeitsstunden')}
+                className={`flex h-full flex-col justify-between rounded-2xl border bg-white p-3.5 text-left shadow-sm transition hover:-translate-y-0.5 hover:shadow-md sm:p-4 ${
+                  kpis.offeneArbeitsstunden > 0
+                    ? 'border-amber-300 ring-1 ring-amber-200 hover:border-amber-500'
+                    : 'border-slate-200 hover:border-slate-300'
+                }`}
+              >
+                <div className="flex w-full items-center justify-between gap-2">
+                  <div
+                    className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-xl sm:h-10 sm:w-10 ${
+                      kpis.offeneArbeitsstunden > 0
+                        ? 'bg-amber-100 text-amber-700'
+                        : 'bg-slate-100 text-slate-600'
+                    }`}
+                  >
+                    <Wrench className="h-5 w-5" />
+                  </div>
+                  <div
+                    className={`text-2xl font-extrabold sm:text-3xl ${
+                      kpis.offeneArbeitsstunden > 0 ? 'text-amber-700' : 'text-slate-900'
+                    }`}
+                  >
+                    {kpis.offeneArbeitsstunden}
+                  </div>
+                </div>
+                <div className="mt-3">
+                  <div
+                    className={`text-xs font-bold ${
+                      kpis.offeneArbeitsstunden > 0 ? 'text-amber-800' : 'text-slate-800'
+                    }`}
+                  >
+                    Arbeitsstunden
+                  </div>
+                  <div className="mt-0.5 text-[11px] text-slate-500">Einträge freigeben →</div>
+                </div>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => setActiveTab('termine')}
+                className="flex h-full flex-col justify-between rounded-2xl border border-violet-200 bg-white p-3.5 text-left shadow-sm transition hover:-translate-y-0.5 hover:border-violet-400 hover:shadow-md sm:p-4"
+              >
+                <div className="flex w-full items-center justify-between gap-2">
+                  <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-violet-100 text-violet-700 sm:h-10 sm:w-10">
+                    <CalendarDays className="h-5 w-5" />
+                  </div>
+                  <div className="text-2xl font-extrabold text-slate-900 sm:text-3xl">
+                    {kpis.anstehendeTermine}
+                  </div>
+                </div>
+                <div className="mt-3">
+                  <div className="text-xs font-bold text-violet-800">Anstehende Termine</div>
+                  <div className="mt-0.5 text-[11px] text-slate-500">
+                    {kpis.heimturniere} Heimturnier(e) · Import →
+                  </div>
+                </div>
+              </button>
+
+              {/* Reihe 2: Verwaltung & Bestand */}
+              <button
+                type="button"
+                onClick={() => {
+                  setUserFilter('all');
+                  setActiveTab('benutzer');
+                }}
+                className="flex h-full flex-col justify-between rounded-2xl border border-slate-200 bg-white p-3.5 text-left shadow-sm transition hover:-translate-y-0.5 hover:border-slate-400 hover:shadow-md sm:p-4"
+              >
+                <div className="flex w-full items-center justify-between gap-2">
+                  <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-slate-100 text-slate-700 sm:h-10 sm:w-10">
+                    <Users className="h-5 w-5" />
+                  </div>
+                  <div className="text-2xl font-extrabold text-slate-900 sm:text-3xl">
+                    {kpis.gesamtBenutzer}
+                  </div>
+                </div>
+                <div className="mt-3">
+                  <div className="text-xs font-bold text-slate-800">Mitglieder</div>
+                  <div className="mt-0.5 text-[11px] text-slate-500">Rollen &amp; QR-Links →</div>
                 </div>
               </button>
 
@@ -869,113 +1031,58 @@ export function AdminPwaView({
                   setUserFilter('temp');
                   setActiveTab('benutzer');
                 }}
-                className="group rounded-2xl border border-sky-200 bg-white p-4 text-left shadow-sm transition hover:border-sky-400"
+                className="flex h-full flex-col justify-between rounded-2xl border border-sky-200 bg-white p-3.5 text-left shadow-sm transition hover:-translate-y-0.5 hover:border-sky-400 hover:shadow-md sm:p-4"
               >
-                <div className="flex items-center justify-between">
-                  <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-sky-100 text-sky-700">
+                <div className="flex w-full items-center justify-between gap-2">
+                  <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-sky-100 text-sky-700 sm:h-10 sm:w-10">
                     <Clock className="h-5 w-5" />
                   </div>
-                  <div className="text-3xl font-extrabold text-slate-900">{kpis.tempUsers}</div>
-                </div>
-                <div className="mt-2.5 text-xs font-bold text-sky-800">Temporäre Zugänge</div>
-                <div className="mt-0.5 text-[11px] text-slate-500">Kursteilnehmer &amp; Gäste verwalten →</div>
-              </button>
-
-              <button
-                type="button"
-                onClick={() => setActiveTab('infos')}
-                className="group rounded-2xl border border-teal-200 bg-white p-4 text-left shadow-sm transition hover:border-teal-400"
-              >
-                <div className="flex items-center justify-between">
-                  <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-teal-100 text-teal-700">
-                    <Megaphone className="h-5 w-5" />
+                  <div className="text-2xl font-extrabold text-slate-900 sm:text-3xl">
+                    {kpis.tempUsers}
                   </div>
-                  <div className="text-3xl font-extrabold text-slate-900">{kpis.aktiveAushaenge}</div>
                 </div>
-                <div className="mt-2.5 text-xs font-bold text-teal-800">Schwarzes Brett &amp; Rundmail</div>
-                <div className="mt-0.5 text-[11px] text-slate-500">Event-Infos &amp; Ausschreibungen senden →</div>
+                <div className="mt-3">
+                  <div className="text-xs font-bold text-sky-800">Temp. Zugänge</div>
+                  <div className="mt-0.5 text-[11px] text-slate-500">Kurse &amp; Gäste →</div>
+                </div>
               </button>
 
               <button
                 type="button"
                 onClick={() => setActiveTab('karten')}
-                className="group rounded-2xl border border-emerald-200 bg-white p-4 text-left shadow-sm transition hover:border-emerald-400"
+                className="flex h-full flex-col justify-between rounded-2xl border border-emerald-200 bg-white p-3.5 text-left shadow-sm transition hover:-translate-y-0.5 hover:border-emerald-400 hover:shadow-md sm:p-4"
               >
-                <div className="flex items-center justify-between">
-                  <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-emerald-100 text-emerald-700">
+                <div className="flex w-full items-center justify-between gap-2">
+                  <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-emerald-100 text-emerald-700 sm:h-10 sm:w-10">
                     <Ticket className="h-5 w-5" />
                   </div>
-                  <div className="text-3xl font-extrabold text-slate-900">{kpis.aktiveKarten}</div>
-                </div>
-                <div className="mt-2.5 text-xs font-bold text-emerald-800">Aktive Trainingskarten</div>
-                <div className="mt-0.5 text-[11px] text-slate-500">5er/10er-Karten ausstellen &amp; abbuchen →</div>
-              </button>
-
-              <button
-                type="button"
-                onClick={() => {
-                  setUserFilter('all');
-                  setActiveTab('benutzer');
-                }}
-                className="group rounded-2xl border border-slate-200 bg-white p-4 text-left shadow-sm transition hover:border-slate-400"
-              >
-                <div className="flex items-center justify-between">
-                  <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-slate-100 text-slate-700">
-                    <Users className="h-5 w-5" />
-                  </div>
-                  <div className="text-3xl font-extrabold text-slate-900">{kpis.gesamtBenutzer}</div>
-                </div>
-                <div className="mt-2.5 text-xs font-bold text-slate-800">Mitglieder gesamt</div>
-                <div className="mt-0.5 text-[11px] text-slate-500">Rollen, Titel, Sperren &amp; QR-Links →</div>
-              </button>
-
-              <button
-                type="button"
-                onClick={() => setActiveTab('arbeitsstunden')}
-                className={`group rounded-2xl border bg-white p-4 text-left shadow-sm transition ${
-                  kpis.offeneArbeitsstunden > 0
-                    ? 'border-amber-300 ring-1 ring-amber-200 hover:border-amber-500'
-                    : 'border-slate-200 hover:border-slate-400'
-                }`}
-              >
-                <div className="flex items-center justify-between">
-                  <div
-                    className={`flex h-10 w-10 items-center justify-center rounded-xl ${
-                      kpis.offeneArbeitsstunden > 0
-                        ? 'bg-amber-100 text-amber-700'
-                        : 'bg-slate-100 text-slate-600'
-                    }`}
-                  >
-                    <Wrench className="h-5 w-5" />
-                  </div>
-                  <div
-                    className={`text-3xl font-extrabold ${
-                      kpis.offeneArbeitsstunden > 0 ? 'text-amber-700' : 'text-slate-900'
-                    }`}
-                  >
-                    {kpis.offeneArbeitsstunden}
+                  <div className="text-2xl font-extrabold text-slate-900 sm:text-3xl">
+                    {kpis.aktiveKarten}
                   </div>
                 </div>
-                <div
-                  className={`mt-2.5 text-xs font-bold ${
-                    kpis.offeneArbeitsstunden > 0 ? 'text-amber-800' : 'text-slate-800'
-                  }`}
-                >
-                  🛠️ Offene Arbeitsstunden
-                </div>
-                <div className="mt-0.5 text-[11px] text-slate-500">
-                  Einträge prüfen &amp; freigeben →
+                <div className="mt-3">
+                  <div className="text-xs font-bold text-emerald-800">Trainingskarten</div>
+                  <div className="mt-0.5 text-[11px] text-slate-500">5er/10er-Karten →</div>
                 </div>
               </button>
 
               <button
                 type="button"
-                onClick={() => setActiveTab('termine')}
-                className="rounded-2xl border border-violet-200 bg-white p-4 text-left shadow-sm transition hover:border-violet-400"
+                onClick={() => setActiveTab('infos')}
+                className="flex h-full flex-col justify-between rounded-2xl border border-teal-200 bg-white p-3.5 text-left shadow-sm transition hover:-translate-y-0.5 hover:border-teal-400 hover:shadow-md sm:p-4"
               >
-                <div className="text-xs font-semibold text-violet-700">🏠 Aktive Heimturniere</div>
-                <div className="mt-1 text-3xl font-extrabold text-slate-900">{kpis.heimturniere}</div>
-                <div className="mt-1 text-xs text-slate-500">Turniere & Ausschreibungen ansehen →</div>
+                <div className="flex w-full items-center justify-between gap-2">
+                  <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-teal-100 text-teal-700 sm:h-10 sm:w-10">
+                    <Megaphone className="h-5 w-5" />
+                  </div>
+                  <div className="text-2xl font-extrabold text-slate-900 sm:text-3xl">
+                    {kpis.aktiveAushaenge}
+                  </div>
+                </div>
+                <div className="mt-3">
+                  <div className="text-xs font-bold text-teal-800">Schwarzes Brett</div>
+                  <div className="mt-0.5 text-[11px] text-slate-500">Infos &amp; Rundmail →</div>
+                </div>
               </button>
             </div>
           </div>

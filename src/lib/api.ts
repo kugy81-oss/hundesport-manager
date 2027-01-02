@@ -2,6 +2,7 @@ import { DEMO_DATA } from '../data/mockData';
 import { getGoogleIdToken, getQrLoginToken } from './auth';
 import type {
   Abwesenheit,
+  AbwesenheitKategorie,
   AppData,
   Arbeitsstunde,
   ArbeitsstundenStatus,
@@ -301,15 +302,32 @@ function parseBootstrapData(d: Record<string, any>): AppData {
     zeitpunkt: r.Zeitpunkt || '',
   }));
 
+  const validAbwKats: AbwesenheitKategorie[] = [
+    'Alle',
+    'Turniere',
+    'Trainings',
+    'THS',
+    'RO',
+    'Sonstiges',
+  ];
   const abwesenheiten: Abwesenheit[] = (d.abwesenheiten || []).map(
-    (r: Record<string, string>, idx: number) => ({
-      id: r.ID || `ABW-${r._row || idx}`,
-      hundefuehrer: r['Hundeführer'] || '',
-      von: normalizeDate(r.Von),
-      bis: normalizeDate(r.Bis),
-      notiz: r.Notiz || '',
-      erstelltAm: r.ErstelltAm || '',
-    })
+    (r: Record<string, string>, idx: number) => {
+      const rawKats = String(r.Kategorien || '')
+        .split(',')
+        .map((s) => s.trim())
+        .filter((s): s is AbwesenheitKategorie =>
+          validAbwKats.includes(s as AbwesenheitKategorie)
+        );
+      return {
+        id: r.ID || `ABW-${r._row || idx}`,
+        hundefuehrer: r['Hundeführer'] || '',
+        von: normalizeDate(r.Von),
+        bis: normalizeDate(r.Bis),
+        notiz: r.Notiz || '',
+        kategorien: rawKats.length > 0 ? rawKats : undefined,
+        erstelltAm: r.ErstelltAm || '',
+      };
+    }
   );
 
   const parseDisz = (val: string | undefined): string[] | undefined => {

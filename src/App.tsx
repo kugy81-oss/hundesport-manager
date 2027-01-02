@@ -1,17 +1,21 @@
 import { Suspense, useCallback, useEffect, useMemo, useState } from 'react';
 import { REOPEN_ADMIN_KEY, lazyWithRetry } from './lib/lazyWithRetry';
 import {
+  ArrowLeft,
   BarChart3,
   CalendarDays,
+  Camera,
   ChevronDown,
   Coffee,
   LogOut,
   PawPrint,
+  Plus,
   RefreshCw,
   Settings,
   Shield,
   Ticket,
   X,
+  Zap,
 } from 'lucide-react';
 import { RoIcon, ThsIcon } from './components/SportIcons';
 import {
@@ -70,6 +74,7 @@ import {
   isSystemAdmin,
   isTempUser,
   loadUsers,
+  normalizeAppTab,
   saveUsers,
   setActiveUserId,
   setGoogleClientId,
@@ -83,13 +88,24 @@ import type { GoogleJwtPayload } from './lib/auth';
 import { TEAM_PRESETS } from './data/mockData';
 import { LoginScreen } from './components/LoginScreen';
 import { TermineView } from './components/TermineView';
-import { EingabeView } from './components/EingabeView';
 import { AushangBanner } from './components/AushangBanner';
 import { WetterWidget } from './components/WetterWidget';
 import { DiensteSection } from './components/DiensteSection';
 import { SettingsModal } from './components/SettingsModal';
 import { TeamLoginModal } from './components/TeamLoginModal';
 
+const EingabeView = lazyWithRetry(
+  () => import('./components/EingabeView').then((m) => ({ default: m.EingabeView })),
+  'EingabeView'
+);
+const LiveErfassungView = lazyWithRetry(
+  () => import('./components/LiveErfassungView').then((m) => ({ default: m.LiveErfassungView })),
+  'LiveErfassungView'
+);
+const ParcoursView = lazyWithRetry(
+  () => import('./components/ParcoursView').then((m) => ({ default: m.ParcoursView })),
+  'ParcoursView'
+);
 const AuswertungView = lazyWithRetry(
   () => import('./components/AuswertungView').then((m) => ({ default: m.AuswertungView })),
   'AuswertungView'
@@ -109,10 +125,6 @@ const VereinHomepageView = lazyWithRetry(
 const AdminPwaView = lazyWithRetry(
   () => import('./components/AdminPwaView').then((m) => ({ default: m.AdminPwaView })),
   'AdminPwaView'
-);
-const RoHubView = lazyWithRetry(
-  () => import('./components/RoHubView').then((m) => ({ default: m.RoHubView })),
-  'RoHubView'
 );
 const TrainingskartenView = lazyWithRetry(
   () => import('./components/TrainingskartenView').then((m) => ({ default: m.TrainingskartenView })),
@@ -134,7 +146,14 @@ export default function App() {
     [users, activeUserId]
   );
 
-  const [tab, setTab] = useState<AppTab>('termine');
+  const [tab, setTab] = useState<AppTab>(() =>
+    normalizeAppTab(activeUser?.settings.startTab, activeUser?.settings.standardSportart)
+  );
+  const [liveOverlay, setLiveOverlay] = useState<{
+    mode: 'live' | 'eingabe' | 'parcours';
+    sport: 'THS' | 'RO';
+    turnierId?: string;
+  } | null>(null);
   const [activeHund, setActiveHund] = useState<string>(
     () => activeUser?.settings.standardHund || ''
   );
@@ -159,7 +178,6 @@ export default function App() {
   const [loginError, setLoginError] = useState<string | null>(null);
   const [offlineCount, setOfflineCount] = useState<number>(() => getOfflineQueueCount());
   const [syncingCount, setSyncingCount] = useState(0);
-  const [liveTurnierId, setLiveTurnierId] = useState<string | undefined>(undefined);
   const [customTeams, setCustomTeams] = useState<UserProfile[]>(() => getCustomTeams());
   const [showTeamModal, setShowTeamModal] = useState(false);
   const [apiUrl, setApiUrlState] = useState<string>(() => getApiUrl());
@@ -318,7 +336,8 @@ export default function App() {
       setActiveUserId(user.id);
       setActiveUserIdState(user.id);
       setActiveHund(user.settings.standardHund);
-      setTab('termine');
+      setLiveOverlay(null);
+      setTab(normalizeAppTab(user.settings.startTab, user.settings.standardSportart));
       if (initialData) {
         setData(initialData);
         setMode('api');
@@ -695,7 +714,107 @@ export default function App() {
 
         <AushangBanner aushaenge={data.aushaenge || []} />
 
-        {tab === 'termine' && (
+        {liveOverlay ? (
+          <div className="space-y-4">
+            <div className="flex items-center justify-between gap-2">
+              <button
+                type="button"
+                onClick={() => setLiveOverlay(null)}
+                className="inline-flex items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3 py-1.5 text-xs font-bold text-slate-700 shadow-sm hover:bg-slate-50"
+              >
+                <ArrowLeft className="h-4 w-4" />
+                Zurück
+              </button>
+              <div className="grid grid-cols-3 gap-1 rounded-xl bg-slate-200/70 p-1 text-[11px] font-bold">
+                <button
+                  type="button"
+                  onClick={() => setLiveOverlay((prev) => ({ mode: 'live', sport: prev?.sport || 'THS', turnierId: prev?.turnierId }))}
+                  className={`flex items-center justify-center gap-1 rounded-lg px-2.5 py-1.5 transition ${
+                    liveOverlay.mode === 'live' ? 'bg-white text-amber-700 shadow-sm' : 'text-slate-600'
+                  }`}
+                >
+                  <Zap className="h-3.5 w-3.5" />
+                  Live
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setLiveOverlay((prev) => ({ mode: 'eingabe', sport: prev?.sport || 'THS' }))}
+                  className={`flex items-center justify-center gap-1 rounded-lg px-2.5 py-1.5 transition ${
+                    liveOverlay.mode === 'eingabe' ? 'bg-white text-teal-800 shadow-sm' : 'text-slate-600'
+                  }`}
+                >
+                  <Plus className="h-3.5 w-3.5" />
+                  Ergebnis
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setLiveOverlay({ mode: 'parcours', sport: 'RO' })}
+                  className={`flex items-center justify-center gap-1 rounded-lg px-2.5 py-1.5 transition ${
+                    liveOverlay.mode === 'parcours' ? 'bg-white text-violet-800 shadow-sm' : 'text-slate-600'
+                  }`}
+                >
+                  <Camera className="h-3.5 w-3.5" />
+                  Parcours
+                </button>
+              </div>
+            </div>
+
+            {liveOverlay.mode === 'live' && (
+              <LiveErfassungView
+                turniere={data.turniere}
+                meldungen={data.meldungen}
+                teams={allTeams}
+                defaultSport={liveOverlay.sport}
+                initialTurnierId={liveOverlay.turnierId}
+                onSaveErgebnisseBatch={async (inputs) => {
+                  const next = await saveErgebnisseBatch(inputs);
+                  setData(next);
+                  setOfflineCount(getOfflineQueueCount());
+                }}
+              />
+            )}
+
+            {liveOverlay.mode === 'eingabe' && (
+              <EingabeView
+                key={`eingabe-${activeUser.id}-${profile.hund}-${liveOverlay.sport}`}
+                profile={profile}
+                teams={allTeams}
+                turniere={data.turniere}
+                meldungen={data.meldungen}
+                defaultSportart={activeUser.settings.standardSportart}
+                defaultThsDisziplin={activeUser.settings.standardThsDisziplin}
+                defaultRoKlasse={activeUser.settings.standardRoKlasse}
+                hideLiveTab
+                initialSportart={liveOverlay.sport}
+                onSaveErgebnis={async (input) => {
+                  const next = await saveErgebnis(input);
+                  setData(next);
+                  setOfflineCount(getOfflineQueueCount());
+                }}
+                onSaveErgebnisseBatch={async (inputs) => {
+                  const next = await saveErgebnisseBatch(inputs);
+                  setData(next);
+                  setOfflineCount(getOfflineQueueCount());
+                }}
+              />
+            )}
+
+            {liveOverlay.mode === 'parcours' && (
+              <ParcoursView
+                parcours={data.parcours || []}
+                turniere={data.turniere}
+                defaultRoKlasse={activeUser.settings.standardRoKlasse}
+                onSaveParcours={async (input) => {
+                  const next = await saveParcours(input);
+                  setData(next);
+                  setOfflineCount(getOfflineQueueCount());
+                }}
+              />
+            )}
+          </div>
+        ) : (
+        <>
+        {(tab === 'ths' || tab === 'ro' || tab === 'sonstige') && (
           <>
           <div className="mb-3 space-y-2.5">
             <WetterWidget />
@@ -732,7 +851,8 @@ export default function App() {
             })()}
           </div>
           <TermineView
-            key={`termine-${activeUser.id}-${activeUser.settings.standardSportart}`}
+            key={`termine-${activeUser.id}-${tab}`}
+            viewScope={tab === 'ths' ? 'THS' : tab === 'ro' ? 'RO' : 'Sonstige'}
             data={data}
             profile={profile}
             teams={userOwnTeams}
@@ -780,107 +900,96 @@ export default function App() {
               setOfflineCount(getOfflineQueueCount());
             }}
             onStartLive={(tu) => {
-              setLiveTurnierId(tu.id);
-              setTab(tu.sportart === 'RO' ? 'parcours' : 'eingabe');
+              setLiveOverlay({ mode: 'live', sport: tu.sportart, turnierId: tu.id });
             }}
           />
-          <DiensteSection
-            dienste={data.dienste || []}
-            userName={profile.hundefuehrer}
-            trainings={data.trainings}
-            zusagen={data.zusagen}
-            arbeitsstunden={data.arbeitsstunden || []}
-            isTempUser={isTempUser(activeUser.role)}
-            onToggleHelfer={async (dienstId) => {
-              const next = await toggleDienstHelfer(dienstId, profile.hundefuehrer);
-              setData(next);
-              setOfflineCount(getOfflineQueueCount());
-            }}
-            onSaveArbeitsstunden={async (input) => {
-              const next = await saveArbeitsstunden(input);
-              setData(next);
-              setOfflineCount(getOfflineQueueCount());
-            }}
-            onDeleteArbeitsstunden={async (id) => {
-              const next = await deleteArbeitsstunden(id);
-              setData(next);
-              setOfflineCount(getOfflineQueueCount());
-            }}
-          />
+          {tab === 'sonstige' && (
+            <DiensteSection
+              dienste={data.dienste || []}
+              userName={profile.hundefuehrer}
+              trainings={data.trainings}
+              zusagen={data.zusagen}
+              arbeitsstunden={data.arbeitsstunden || []}
+              isTempUser={isTempUser(activeUser.role)}
+              onToggleHelfer={async (dienstId) => {
+                const next = await toggleDienstHelfer(dienstId, profile.hundefuehrer);
+                setData(next);
+                setOfflineCount(getOfflineQueueCount());
+              }}
+              onSaveArbeitsstunden={async (input) => {
+                const next = await saveArbeitsstunden(input);
+                setData(next);
+                setOfflineCount(getOfflineQueueCount());
+              }}
+              onDeleteArbeitsstunden={async (id) => {
+                const next = await deleteArbeitsstunden(id);
+                setData(next);
+                setOfflineCount(getOfflineQueueCount());
+              }}
+            />
+          )}
           </>
         )}
 
-        {tab === 'eingabe' && (
-          <EingabeView
-            key={`eingabe-${activeUser.id}-${profile.hund}-${activeUser.settings.standardSportart}`}
-            profile={profile}
-            teams={allTeams}
-            turniere={data.turniere}
-            meldungen={data.meldungen}
-            defaultSportart={activeUser.settings.standardSportart}
-            defaultThsDisziplin={activeUser.settings.standardThsDisziplin}
-            defaultRoKlasse={activeUser.settings.standardRoKlasse}
-            initialLiveTurnierId={liveTurnierId}
-            onSaveErgebnis={async (input) => {
-              const next = await saveErgebnis(input);
-              setData(next);
-              setOfflineCount(getOfflineQueueCount());
-            }}
-            onSaveErgebnisseBatch={async (inputs) => {
-              const next = await saveErgebnisseBatch(inputs);
-              setData(next);
-              setOfflineCount(getOfflineQueueCount());
-            }}
-          />
-        )}
         {tab === 'auswertung' && (
-          <AuswertungView
-            key={`auswertung-${activeUser.id}-${activeUser.settings.standardSportart}`}
-            ergebnisse={data.ergebnisse}
-            turniere={data.turniere}
-            parcours={data.parcours}
-            defaultSportart={activeUser.settings.standardSportart}
-            isAdmin={canManageTermine(activeUser.role)}
-            canViewAllStats={canViewAllStats(activeUser.role)}
-            currentUserName={activeUser.name}
-            onUpdateErgebnis={async (id, input) => {
-              const next = await updateErgebnis(id, input);
-              setData(next);
-              setOfflineCount(getOfflineQueueCount());
-            }}
-            onDeleteErgebnis={async (id) => {
-              const next = await deleteErgebnis(id);
-              setData(next);
-              setOfflineCount(getOfflineQueueCount());
-            }}
-          />
-        )}
-        {tab === 'parcours' && (
-          <RoHubView
-            key={`ro-${activeUser.id}-${profile.hund}-${liveTurnierId || ''}`}
-            profile={profile}
-            teams={allTeams}
-            parcours={data.parcours || []}
-            turniere={data.turniere}
-            meldungen={data.meldungen}
-            defaultRoKlasse={activeUser.settings.standardRoKlasse}
-            initialLiveTurnierId={liveTurnierId}
-            onSaveErgebnis={async (input) => {
-              const next = await saveErgebnis(input);
-              setData(next);
-              setOfflineCount(getOfflineQueueCount());
-            }}
-            onSaveErgebnisseBatch={async (inputs) => {
-              const next = await saveErgebnisseBatch(inputs);
-              setData(next);
-              setOfflineCount(getOfflineQueueCount());
-            }}
-            onSaveParcours={async (input) => {
-              const next = await saveParcours(input);
-              setData(next);
-              setOfflineCount(getOfflineQueueCount());
-            }}
-          />
+          <div className="space-y-3">
+            <div className="grid grid-cols-3 gap-2">
+              <button
+                type="button"
+                onClick={() =>
+                  setLiveOverlay({
+                    mode: 'live',
+                    sport: activeUser.settings.standardSportart === 'RO' ? 'RO' : 'THS',
+                  })
+                }
+                className="flex items-center justify-center gap-1.5 rounded-2xl bg-amber-50 px-3 py-2.5 text-xs font-bold text-amber-900 shadow-sm ring-1 ring-amber-200 hover:bg-amber-100 active:scale-[0.98]"
+              >
+                <Zap className="h-4 w-4 text-amber-600" />
+                Live-Turnier
+              </button>
+              <button
+                type="button"
+                onClick={() =>
+                  setLiveOverlay({
+                    mode: 'eingabe',
+                    sport: activeUser.settings.standardSportart === 'RO' ? 'RO' : 'THS',
+                  })
+                }
+                className="flex items-center justify-center gap-1.5 rounded-2xl bg-teal-50 px-3 py-2.5 text-xs font-bold text-teal-900 shadow-sm ring-1 ring-teal-200 hover:bg-teal-100 active:scale-[0.98]"
+              >
+                <Plus className="h-4 w-4 text-teal-700" />
+                Ergebnis
+              </button>
+              <button
+                type="button"
+                onClick={() => setLiveOverlay({ mode: 'parcours', sport: 'RO' })}
+                className="flex items-center justify-center gap-1.5 rounded-2xl bg-violet-50 px-3 py-2.5 text-xs font-bold text-violet-900 shadow-sm ring-1 ring-violet-200 hover:bg-violet-100 active:scale-[0.98]"
+              >
+                <Camera className="h-4 w-4 text-violet-700" />
+                RO-Parcours
+              </button>
+            </div>
+            <AuswertungView
+              key={`auswertung-${activeUser.id}-${activeUser.settings.standardSportart}`}
+              ergebnisse={data.ergebnisse}
+              turniere={data.turniere}
+              parcours={data.parcours}
+              defaultSportart={activeUser.settings.standardSportart}
+              isAdmin={canManageTermine(activeUser.role)}
+              canViewAllStats={canViewAllStats(activeUser.role)}
+              currentUserName={activeUser.name}
+              onUpdateErgebnis={async (id, input) => {
+                const next = await updateErgebnis(id, input);
+                setData(next);
+                setOfflineCount(getOfflineQueueCount());
+              }}
+              onDeleteErgebnis={async (id) => {
+                const next = await deleteErgebnis(id);
+                setData(next);
+                setOfflineCount(getOfflineQueueCount());
+              }}
+            />
+          </div>
         )}
         {tab === 'kasse' && (
           <KasseView
@@ -913,25 +1022,34 @@ export default function App() {
             }}
           />
         )}
+        </>
+        )}
       </main>
 
       {/* Bottom Navigation (Android & iOS PWA Style) */}
       <nav className="fixed inset-x-0 bottom-0 z-30 mx-auto max-w-lg border-t border-slate-200/80 bg-white/95 px-2 pt-2 pb-safe backdrop-blur-md">
         <div className="grid grid-cols-5 gap-1">
           {[
-            { id: 'termine' as AppTab, label: 'Termine', icon: CalendarDays },
-            { id: 'eingabe' as AppTab, label: 'THS', icon: ThsIcon },
-            { id: 'parcours' as AppTab, label: 'RO', icon: RoIcon },
+            { id: 'ths' as AppTab, label: 'THS', icon: ThsIcon },
+            { id: 'ro' as AppTab, label: 'RO', icon: RoIcon },
+            { id: 'sonstige' as AppTab, label: 'Sonstige', icon: CalendarDays },
             { id: 'auswertung' as AppTab, label: 'Statistik', icon: BarChart3 },
             { id: 'kasse' as AppTab, label: 'Kasse', icon: Coffee },
           ].map(({ id, label, icon: Icon }) => {
-            const active = tab === id;
+            const active = !liveOverlay && tab === id;
             const activeColor =
-              id === 'parcours' ? 'text-violet-700' : 'text-teal-700';
+              id === 'ro'
+                ? 'text-violet-700'
+                : id === 'sonstige'
+                  ? 'text-amber-700'
+                  : 'text-teal-700';
             return (
               <button
                 key={id}
-                onClick={() => setTab(id)}
+                onClick={() => {
+                  setLiveOverlay(null);
+                  setTab(id);
+                }}
                 className={`flex flex-col items-center gap-1 rounded-xl py-1.5 text-[11px] font-semibold transition ${
                   active ? activeColor : 'text-slate-400 hover:text-slate-600'
                 }`}

@@ -26,6 +26,7 @@ import { isArbeitsdienstTraining } from '../lib/arbeitsdienst';
 import { getGoogleIdToken, getQrLoginToken } from '../lib/auth';
 import type {
   Abwesenheit,
+  AbwesenheitKategorie,
   AppData,
   Arbeitsstunde,
   MeldeStatus,
@@ -38,6 +39,7 @@ import type {
 } from '../types';
 
 interface TermineViewProps {
+  viewScope: 'THS' | 'RO' | 'Sonstige';
   data: AppData;
   profile: UserProfile;
   teams: UserProfile[];
@@ -58,7 +60,41 @@ interface TermineViewProps {
   onDeductCard?: (cardId: string, memberName: string, trainingThema: string, unitCost: number) => Promise<void>;
 }
 
-type TypFilter = 'Alle' | 'Trainings' | 'Turniere' | 'Sonstiges';
+type TypFilter = 'Alle' | 'Trainings' | 'Turniere';
+
+const ABW_KATEGORIE_OPTIONS: Array<{ value: AbwesenheitKategorie; label: string }> = [
+  { value: 'Alle', label: 'Alle Termine' },
+  { value: 'Turniere', label: 'Nur Turniere' },
+  { value: 'Trainings', label: 'Trainings' },
+  { value: 'THS', label: 'THS' },
+  { value: 'RO', label: 'RO' },
+  { value: 'Sonstiges', label: 'Sonstiges / Events' },
+];
+
+function formatAbwKategorienLabel(kats?: AbwesenheitKategorie[]): string | null {
+  if (!kats || kats.length === 0 || kats.includes('Alle')) return null;
+  return kats.join(', ');
+}
+
+function abwesenheitGiltFuer(
+  a: Abwesenheit,
+  target: { kind: 'training' | 'turnier'; sportart: string }
+): boolean {
+  if (!a.kategorien || a.kategorien.length === 0 || a.kategorien.includes('Alle')) return true;
+  const isSonstig =
+    target.kind === 'training' &&
+    (target.sportart === 'Sonstiges' ||
+      target.sportart === 'Vorstand' ||
+      target.sportart === 'Arbeitsdienst');
+  return a.kategorien.some((kat) => {
+    if (kat === 'Turniere') return target.kind === 'turnier';
+    if (kat === 'Trainings') return target.kind === 'training' && !isSonstig;
+    if (kat === 'Sonstiges') return isSonstig;
+    if (kat === 'THS') return target.sportart === 'THS';
+    if (kat === 'RO') return target.sportart === 'RO';
+    return true;
+  });
+}
 
 function formatDatumDE(iso: string): { tag: string; monat: string; wochentag: string } {
   if (!iso) return { tag: '--', monat: '---', wochentag: '' };
@@ -72,6 +108,7 @@ function formatDatumDE(iso: string): { tag: string; monat: string; wochentag: st
 }
 
 export function TermineView({
+  viewScope,
   data,
   profile,
   teams,
@@ -93,7 +130,6 @@ export function TermineView({
 }: TermineViewProps) {
   const [typFilter, setTypFilter] = useState<TypFilter>('Alle');
   const [zeitFilter, setZeitFilter] = useState<'aktuell' | 'alle'>('aktuell');
-  const [sportFilter, setSportFilter] = useState<'Alle' | 'THS' | 'RO'>('Alle');
   const todayIso = new Date().toISOString().slice(0, 10);
   const [showCreateModal, setShowCreateModal] = useState<'training' | 'turnier' | 'abwesenheit' | null>(null);
   const [meldeTurnier, setMeldeTurnier] = useState<Turnier | null>(null);
@@ -176,12 +212,29 @@ export function TermineView({
   const [abwVon, setAbwVon] = useState(() => new Date().toISOString().slice(0, 10));
   const [abwBis, setAbwBis] = useState(() => new Date().toISOString().slice(0, 10));
   const [abwNotiz, setAbwNotiz] = useState('');
+  const [abwKategorien, setAbwKategorien] = useState<AbwesenheitKategorie[]>(['Alle']);
+
+  function toggleAbwKategorie(kat: AbwesenheitKategorie) {
+    if (kat === 'Alle') {
+      setAbwKategorien(['Alle']);
+      return;
+    }
+    setAbwKategorien((prev) => {
+      const withoutAll = prev.filter((k) => k !== 'Alle');
+      const next = withoutAll.includes(kat)
+        ? withoutAll.filter((k) => k !== kat)
+        : [...withoutAll, kat];
+      return next.length === 0 ? ['Alle'] : next;
+    });
+  }
 
   // Training Form State
   const [trDatum, setTrDatum] = useState(() => new Date().toISOString().slice(0, 10));
   const [trUhrzeit, setTrUhrzeit] = useState('18:00');
   const [trEnde, setTrEnde] = useState('19:30');
-  const [trSportart, setTrSportart] = useState<'THS' | 'RO' | 'Alle' | 'Sonstiges' | 'Arbeitsdienst'>('THS');
+  const [trSportart, setTrSportart] = useState<'THS' | 'RO' | 'Alle' | 'Sonstiges' | 'Arbeitsdienst'>(
+    viewScope === 'Sonstige' ? 'Sonstiges' : viewScope
+  );
   const [trTrainer, setTrTrainer] = useState(profile.hundefuehrer);
   const [trOrt, setTrOrt] = useState('Vereinsgelände');
   const [trThema, setTrThema] = useState('');
@@ -191,7 +244,9 @@ export function TermineView({
   const [tuDatum, setTuDatum] = useState(() => new Date().toISOString().slice(0, 10));
   const [tuDatumBis, setTuDatumBis] = useState('');
   const [tuMeldeschluss, setTuMeldeschluss] = useState('');
-  const [tuSportart, setTuSportart] = useState<'THS' | 'RO'>('THS');
+  const [tuSportart, setTuSportart] = useState<'THS' | 'RO'>(
+    viewScope === 'RO' ? 'RO' : 'THS'
+  );
   const [tuVerein, setTuVerein] = useState('');
   const [tuName, setTuName] = useState('');
   const [tuRichter, setTuRichter] = useState('');
@@ -209,30 +264,27 @@ export function TermineView({
       | { kind: 'turnier'; datum: string; item: Turnier }
     > = [];
 
-    if (typFilter === 'Alle' || typFilter === 'Trainings') {
+    if (viewScope === 'Sonstige') {
       data.trainings
         .filter(
           (t) =>
-            (typFilter === 'Alle' || (t.sportart !== 'Sonstiges' && t.sportart !== 'Vorstand' && t.sportart !== 'Arbeitsdienst')) &&
-            (sportFilter === 'Alle' || t.sportart === 'Alle' || t.sportart === 'Sonstiges' || t.sportart === 'Vorstand' || t.sportart === 'Arbeitsdienst' || t.sportart === sportFilter)
+            t.sportart === 'Sonstiges' ||
+            t.sportart === 'Vorstand' ||
+            t.sportart === 'Arbeitsdienst'
         )
         .forEach((item) => items.push({ kind: 'training', datum: item.datum, item }));
-    }
+    } else {
+      if (typFilter === 'Alle' || typFilter === 'Trainings') {
+        data.trainings
+          .filter((t) => t.sportart === viewScope || t.sportart === 'Alle')
+          .forEach((item) => items.push({ kind: 'training', datum: item.datum, item }));
+      }
 
-    if (typFilter === 'Sonstiges') {
-      data.trainings
-        .filter((t) => t.sportart === 'Sonstiges' || t.sportart === 'Vorstand' || t.sportart === 'Arbeitsdienst')
-        .forEach((item) => items.push({ kind: 'training', datum: item.datum, item }));
-    }
-
-    if (typFilter === 'Alle' || typFilter === 'Turniere') {
-      data.turniere
-        .filter(
-          (t) =>
-            !t.abgesagt &&
-            (sportFilter === 'Alle' || t.sportart === sportFilter)
-        )
-        .forEach((item) => items.push({ kind: 'turnier', datum: item.datum, item }));
+      if (typFilter === 'Alle' || typFilter === 'Turniere') {
+        data.turniere
+          .filter((t) => !t.abgesagt && t.sportart === viewScope)
+          .forEach((item) => items.push({ kind: 'turnier', datum: item.datum, item }));
+      }
     }
 
     return items
@@ -264,7 +316,7 @@ export function TermineView({
         return false;
       })
       .sort((a, b) => a.datum.localeCompare(b.datum));
-  }, [data.trainings, data.turniere, data.meldungen, data.ergebnisse, typFilter, sportFilter, zeitFilter, todayIso]);
+  }, [data.trainings, data.turniere, data.meldungen, data.ergebnisse, viewScope, typFilter, zeitFilter, todayIso]);
 
   async function handleTrainingSubmit(e: React.FormEvent) {
     e.preventDefault();
@@ -320,17 +372,23 @@ export function TermineView({
         von: abwVon,
         bis: abwBis < abwVon ? abwVon : abwBis,
         notiz: abwNotiz.trim() || undefined,
+        kategorien: abwKategorien,
       });
       setAbwNotiz('');
+      setAbwKategorien(['Alle']);
       setShowCreateModal(null);
     } finally {
       setSaving(false);
     }
   }
 
-  function getAbwesendeAmDatum(datumIso: string): Abwesenheit[] {
+  function getAbwesendeFuerTermin(
+    vonIso: string,
+    bisIso: string,
+    target: { kind: 'training' | 'turnier'; sportart: string }
+  ): Abwesenheit[] {
     return (data.abwesenheiten || []).filter(
-      (a) => a.von <= datumIso && datumIso <= a.bis
+      (a) => a.von <= bisIso && vonIso <= a.bis && abwesenheitGiltFuer(a, target)
     );
   }
 
@@ -382,21 +440,30 @@ export function TermineView({
     <div className="space-y-4">
       {/* Filter Bar */}
       <div className="flex items-center gap-2">
-        <div className="grid flex-1 grid-cols-4 gap-1 rounded-xl bg-slate-200/70 p-1">
-          {(['Alle', 'Trainings', 'Turniere', 'Sonstiges'] as TypFilter[]).map((t) => (
-            <button
-              key={t}
-              onClick={() => setTypFilter(t)}
-              className={`rounded-lg py-1.5 text-[11px] font-semibold transition ${
-                typFilter === t
-                  ? 'bg-white text-teal-800 shadow-sm'
-                  : 'text-slate-600 hover:text-slate-900'
-              }`}
-            >
-              {t}
-            </button>
-          ))}
-        </div>
+        {viewScope === 'Sonstige' ? (
+          <div className="flex flex-1 items-center gap-2 rounded-xl bg-amber-50/90 px-3 py-2 text-xs font-bold text-amber-900 ring-1 ring-amber-200/80">
+            <Calendar className="h-4 w-4 shrink-0 text-amber-700" />
+            Sonstige Termine, Events &amp; Vorstand
+          </div>
+        ) : (
+          <div className="grid flex-1 grid-cols-3 gap-1 rounded-xl bg-slate-200/70 p-1">
+            {(['Alle', 'Trainings', 'Turniere'] as TypFilter[]).map((t) => (
+              <button
+                key={t}
+                onClick={() => setTypFilter(t)}
+                className={`rounded-lg py-1.5 text-[11px] font-semibold transition ${
+                  typFilter === t
+                    ? viewScope === 'RO'
+                      ? 'bg-white text-violet-800 shadow-sm'
+                      : 'bg-white text-teal-800 shadow-sm'
+                    : 'text-slate-600 hover:text-slate-900'
+                }`}
+              >
+                {t}
+              </button>
+            ))}
+          </div>
+        )}
         <select
           aria-label="Zeitraum filtern"
           value={zeitFilter}
@@ -408,48 +475,50 @@ export function TermineView({
         </select>
       </div>
 
-      {/* Sportart-Filter (Alle / THS / RO) */}
-      <div className="flex items-center gap-1.5">
-        {(['Alle', 'THS', 'RO'] as const).map((sp) => (
-          <button
-            key={sp}
-            type="button"
-            onClick={() => setSportFilter(sp)}
-            className={`rounded-full px-3 py-1 text-[11px] font-bold transition ${
-              sportFilter === sp
-                ? sp === 'RO'
-                  ? 'bg-violet-700 text-white shadow-sm'
-                  : sp === 'THS'
-                    ? 'bg-teal-700 text-white shadow-sm'
-                    : 'bg-slate-900 text-white shadow-sm'
-                : 'bg-white text-slate-600 ring-1 ring-slate-200 hover:bg-slate-50'
-            }`}
-          >
-            {sp === 'Alle' ? 'Alle Sportarten' : sp}
-          </button>
-        ))}
-      </div>
-
       {/* Quick Actions */}
       <div className="space-y-2">
-        {isAdmin && (
-          <div className="grid grid-cols-2 gap-2.5">
+        {isAdmin &&
+          (viewScope === 'Sonstige' ? (
             <button
-              onClick={() => setShowCreateModal('training')}
-              className="flex items-center justify-center gap-2 rounded-2xl bg-teal-700 px-4 py-3 text-sm font-semibold text-white shadow-sm active:scale-[0.98]"
+              onClick={() => {
+                setTrSportart('Sonstiges');
+                setShowCreateModal('training');
+              }}
+              className="flex w-full items-center justify-center gap-2 rounded-2xl bg-amber-600 px-4 py-3 text-sm font-semibold text-white shadow-sm active:scale-[0.98]"
             >
               <Plus className="h-4 w-4" />
-              Training anlegen
+              Termin / Event anlegen
             </button>
-            <button
-              onClick={() => setShowCreateModal('turnier')}
-              className="flex items-center justify-center gap-2 rounded-2xl bg-white px-4 py-3 text-sm font-semibold text-teal-800 shadow-sm ring-1 ring-teal-200 active:scale-[0.98]"
-            >
-              <Trophy className="h-4 w-4" />
-              Turnier anlegen
-            </button>
-          </div>
-        )}
+          ) : (
+            <div className="grid grid-cols-2 gap-2.5">
+              <button
+                onClick={() => {
+                  setTrSportart(viewScope);
+                  setShowCreateModal('training');
+                }}
+                className={`flex items-center justify-center gap-2 rounded-2xl px-4 py-3 text-sm font-semibold text-white shadow-sm active:scale-[0.98] ${
+                  viewScope === 'RO' ? 'bg-violet-700' : 'bg-teal-700'
+                }`}
+              >
+                <Plus className="h-4 w-4" />
+                {viewScope}-Training anlegen
+              </button>
+              <button
+                onClick={() => {
+                  setTuSportart(viewScope);
+                  setShowCreateModal('turnier');
+                }}
+                className={`flex items-center justify-center gap-2 rounded-2xl bg-white px-4 py-3 text-sm font-semibold shadow-sm ring-1 active:scale-[0.98] ${
+                  viewScope === 'RO'
+                    ? 'text-violet-800 ring-violet-200'
+                    : 'text-teal-800 ring-teal-200'
+                }`}
+              >
+                <Trophy className="h-4 w-4" />
+                {viewScope}-Turnier anlegen
+              </button>
+            </div>
+          ))}
 
         <button
           type="button"
@@ -465,23 +534,31 @@ export function TermineView({
             <span className="w-full text-[11px] font-bold text-rose-800">
               Meine Abwesenheiten:
             </span>
-            {meineAbwesenheiten.map((a) => (
-              <span
-                key={a.id}
-                className="inline-flex items-center gap-1.5 rounded-full bg-white px-2.5 py-1 text-[11px] font-medium text-rose-800 ring-1 ring-rose-200"
-              >
-                {a.von === a.bis ? a.von : `${a.von} – ${a.bis}`}
-                {a.notiz ? ` (${a.notiz})` : ''}
-                <button
-                  type="button"
-                  onClick={() => void onDeleteAbwesenheit(a.id)}
-                  className="text-rose-500 hover:text-rose-800"
-                  aria-label="Abwesenheit löschen"
+            {meineAbwesenheiten.map((a) => {
+              const katLabel = formatAbwKategorienLabel(a.kategorien);
+              return (
+                <span
+                  key={a.id}
+                  className="inline-flex items-center gap-1.5 rounded-full bg-white px-2.5 py-1 text-[11px] font-medium text-rose-800 ring-1 ring-rose-200"
                 >
-                  <Trash2 className="h-3 w-3" />
-                </button>
-              </span>
-            ))}
+                  {a.von === a.bis ? a.von : `${a.von} – ${a.bis}`}
+                  {katLabel ? (
+                    <span className="rounded-full bg-rose-100 px-1.5 py-0.5 text-[10px] font-bold text-rose-700">
+                      nur {katLabel}
+                    </span>
+                  ) : null}
+                  {a.notiz ? ` (${a.notiz})` : ''}
+                  <button
+                    type="button"
+                    onClick={() => void onDeleteAbwesenheit(a.id)}
+                    className="text-rose-500 hover:text-rose-800"
+                    aria-label="Abwesenheit löschen"
+                  >
+                    <Trash2 className="h-3 w-3" />
+                  </button>
+                </span>
+              );
+            })}
           </div>
         )}
       </div>
@@ -653,18 +730,28 @@ export function TermineView({
 
                   {/* Abwesenheits-Hinweis für dieses Datum */}
                   {(() => {
-                    const abwesende = getAbwesendeAmDatum(tr.datum);
+                    const abwesende = getAbwesendeFuerTermin(tr.datum, tr.datum, {
+                      kind: 'training',
+                      sportart: tr.sportart,
+                    });
                     if (abwesende.length === 0) return null;
                     return (
                       <div className="mt-2 flex flex-wrap items-center gap-1.5 text-[11px] text-rose-700">
                         <CalendarOff className="h-3.5 w-3.5 shrink-0" />
                         <span className="font-semibold">Nicht da:</span>
-                        {abwesende.map((a) => (
-                          <span key={a.id} className="rounded-full bg-rose-50 px-2 py-0.5 ring-1 ring-rose-200">
-                            {a.hundefuehrer}
-                            {a.notiz ? ` (${a.notiz})` : ''}
-                          </span>
-                        ))}
+                        {abwesende.map((a) => {
+                          const katLabel = formatAbwKategorienLabel(a.kategorien);
+                          return (
+                            <span
+                              key={a.id}
+                              className="rounded-full bg-rose-50 px-2 py-0.5 ring-1 ring-rose-200"
+                            >
+                              {a.hundefuehrer}
+                              {katLabel ? ` · ${katLabel}` : ''}
+                              {a.notiz ? ` (${a.notiz})` : ''}
+                            </span>
+                          );
+                        })}
                       </div>
                     );
                   })()}
@@ -956,6 +1043,33 @@ export function TermineView({
                     ))}
                   </div>
                 )}
+
+                {(() => {
+                  const abwesende = getAbwesendeFuerTermin(tu.datum, endDatum, {
+                    kind: 'turnier',
+                    sportart: tu.sportart,
+                  });
+                  if (abwesende.length === 0) return null;
+                  return (
+                    <div className="mt-2 flex flex-wrap items-center gap-1.5 text-[11px] text-rose-700">
+                      <CalendarOff className="h-3.5 w-3.5 shrink-0" />
+                      <span className="font-semibold">Nicht da:</span>
+                      {abwesende.map((a) => {
+                        const katLabel = formatAbwKategorienLabel(a.kategorien);
+                        return (
+                          <span
+                            key={a.id}
+                            className="rounded-full bg-rose-50 px-2 py-0.5 ring-1 ring-rose-200"
+                          >
+                            {a.hundefuehrer}
+                            {katLabel ? ` · ${katLabel}` : ''}
+                            {a.notiz ? ` (${a.notiz})` : ''}
+                          </span>
+                        );
+                      })}
+                    </div>
+                  );
+                })()}
 
                 <div className="mt-3 flex flex-wrap items-center justify-between gap-2 border-t border-slate-100 pt-3">
                   <div className="flex flex-wrap items-center gap-1.5">
@@ -1418,6 +1532,31 @@ export function TermineView({
                     className="mt-1 w-full rounded-xl border border-slate-200 px-3 py-2 text-sm text-slate-900"
                   />
                 </label>
+              </div>
+
+              <div>
+                <div className="mb-1.5 text-xs font-medium text-slate-600">
+                  Gilt für welche Kategorien?
+                </div>
+                <div className="flex flex-wrap gap-1.5">
+                  {ABW_KATEGORIE_OPTIONS.map((opt) => {
+                    const active = abwKategorien.includes(opt.value);
+                    return (
+                      <button
+                        key={opt.value}
+                        type="button"
+                        onClick={() => toggleAbwKategorie(opt.value)}
+                        className={`rounded-full px-3 py-1.5 text-xs font-semibold transition ${
+                          active
+                            ? 'bg-rose-600 text-white shadow-sm'
+                            : 'bg-slate-100 text-slate-700 hover:bg-slate-200'
+                        }`}
+                      >
+                        {opt.label}
+                      </button>
+                    );
+                  })}
+                </div>
               </div>
 
               <label className="block text-xs font-medium text-slate-600">
