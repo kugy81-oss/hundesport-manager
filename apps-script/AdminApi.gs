@@ -767,8 +767,12 @@ function adminAnalyzeAusschreibung(base64Data, mimeType, fileName) {
     };
   }
 
+  const todayIso = Utilities.formatDate(new Date(), tz_(), 'yyyy-MM-dd');
+  const currentYear = todayIso.slice(0, 4);
+
   const prompt = [
     'Analysiere diese deutsche Hundesport-Turnierausschreibung (THS oder Rally Obedience).',
+    'WICHTIG – HEUTIGES DATUM: Heute ist ' + todayIso + ' (Jahr ' + currentYear + '). Falls im Dokument kein Jahr steht, verwende ' + currentYear + ' (niemals vergangene Jahre wie 2024 oder 2025).',
     'Gib AUSSCHLIESSLICH gültiges JSON (ohne Markdown-Codeblock) mit folgenden Feldern zurück:',
     '{',
     '  "sportart": "THS" oder "RO",',
@@ -862,8 +866,13 @@ function adminExtractTermineFromPdf(base64Data, mimeType, fileName) {
     throw new Error('Für den PDF-Import bitte GEMINI_API_KEY in den Skripteigenschaften hinterlegen.');
   }
 
+  const todayIso = Utilities.formatDate(new Date(), tz_(), 'yyyy-MM-dd');
+  const currentYear = Number(todayIso.slice(0, 4));
+
   const prompt = [
     'Analysiere dieses deutsche Hundesport-PDF (Terminliste, Terminschutzliste oder Turnierausschreibung).',
+    'WICHTIG – HEUTIGES DATUM: Heute ist ' + todayIso + ' (aktuelles Jahr: ' + currentYear + ').',
+    'Wenn bei einem Termin kein Jahr angegeben ist (z. B. nur "09.01." oder "Samstag, 9. Januar"), verwende IMMER das aktuelle Jahr ' + currentYear + ' (oder ' + (currentYear + 1) + ', falls Monat/Tag im aktuellen Jahr bereits deutlich vorbei wären) – NIEMALS vergangene Jahre wie 2024 oder 2025!',
     'Extrahiere ALLE darin enthaltenen Trainings oder Turniere als JSON-Array.',
     'Gib AUSSCHLIESSLICH gültiges JSON (ohne Markdown-Codeblock) in diesem Format zurück:',
     '[',
@@ -874,7 +883,7 @@ function adminExtractTermineFromPdf(base64Data, mimeType, fileName) {
     '    "meldeschluss": "YYYY-MM-DD" (Meldeschluss falls angegeben, sonst ""),',
     '    "uhrzeit": "HH:MM" (oder ""),',
     '    "ende": "HH:MM" (oder ""),',
-    '    "sportart": "THS", "RO" oder "Alle",',
+    '    "sportart": "THS", "RO", "Alle", "Sonstiges", "Arbeitsdienst" oder "Vorstand" (bei allgemeinen Vereins-Trainings ohne THS/RO-Bezug wie z. B. "Relax and Train" oder "Freies Training" verwende "Sonstiges" oder "Alle"),',
     '    "titel": "Turniername oder Trainingsthema",',
     '    "ort": "Ausrichtender Verein oder Ort",',
     '    "person": "Leistungsrichter oder Trainer",',
@@ -910,14 +919,29 @@ function adminExtractTermineFromPdf(base64Data, mimeType, fileName) {
     // Drive optional
   }
 
+  const sourceText =
+    mimeType === 'text/plain'
+      ? Utilities.newBlob(Utilities.base64Decode(base64Data)).getDataAsString('UTF-8')
+      : '';
+
   const parsed = JSON.parse(res.text || '[]');
   const rawItems = Array.isArray(parsed) ? parsed : [parsed];
   const items = rawItems.map(function (it) {
+    it.datum = normDate_(it.datum || '');
+    if (sourceText && /^\d{4}-\d{2}-\d{2}$/.test(it.datum)) {
+      const itemYearStr = it.datum.slice(0, 4);
+      const itemYear = Number(itemYearStr);
+      if (itemYear < currentYear && sourceText.indexOf(itemYearStr) === -1) {
+        it.datum = String(currentYear) + it.datum.slice(4);
+      }
+    }
     if (String(it.typ || '').toLowerCase() !== 'training') {
       it.sportart = detectTurnierSportart_(it.sportart, it.titel, it.disziplinen);
       if (ausschreibungUrl && !it.ausschreibungUrl) {
         it.ausschreibungUrl = ausschreibungUrl;
       }
+    } else {
+      it.sportart = it.sportart ? normSportart_(it.sportart) : 'Sonstiges';
     }
     return it;
   });

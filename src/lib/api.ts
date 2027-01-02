@@ -259,35 +259,38 @@ export async function fetchAppData(): Promise<{ data: AppData; mode: 'api' | 'de
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 function parseBootstrapData(d: Record<string, any>): AppData {
-  const trainings: Training[] = (d.trainings || []).map((r: Record<string, string>) => ({
-    id: r.ID || `TR-${r._row}`,
-    datum: normalizeDate(r.Datum),
-    uhrzeit: r.Uhrzeit || '',
-    ende: r.Ende || '',
-    sportart:
-      r.Sportart === 'Vorstand'
-        ? 'Vorstand'
-        : r.Sportart === 'Arbeitsdienst'
-          ? 'Arbeitsdienst'
-          : r.Sportart === 'Sonstiges'
-            ? 'Sonstiges'
-            : r.Sportart === 'RO'
-              ? 'RO'
-              : r.Sportart === 'Alle'
-                ? 'Alle'
-                : 'THS',
-    trainer: r.Trainer || '',
-    ort: r.Ort || 'Vereinsgelände',
-    thema: r.Thema || '',
-    status: r.Status === 'Abgesagt' ? 'Abgesagt' : 'Geplant',
-    wertigkeit:
-      r.Wertigkeit !== undefined && r.Wertigkeit !== ''
-        ? (() => {
-            const n = parseFloat(String(r.Wertigkeit).replace(',', '.'));
-            return Number.isFinite(n) ? n : 0;
-          })()
-        : 0,
-  }));
+  const trainings: Training[] = (d.trainings || []).map((r: Record<string, string>) => {
+    const sp = String(r.Sportart || '').trim();
+    return {
+      id: r.ID || `TR-${r._row}`,
+      datum: normalizeDate(r.Datum),
+      uhrzeit: r.Uhrzeit || '',
+      ende: r.Ende || '',
+      sportart:
+        sp === 'Vorstand'
+          ? 'Vorstand'
+          : sp === 'Arbeitsdienst'
+            ? 'Arbeitsdienst'
+            : sp === 'Sonstiges'
+              ? 'Sonstiges'
+              : sp === 'RO'
+                ? 'RO'
+                : sp === 'Alle'
+                  ? 'Alle'
+                  : 'THS',
+      trainer: r.Trainer || '',
+      ort: r.Ort || 'Vereinsgelände',
+      thema: r.Thema || '',
+      status: r.Status === 'Abgesagt' ? 'Abgesagt' : 'Geplant',
+      wertigkeit:
+        r.Wertigkeit !== undefined && r.Wertigkeit !== ''
+          ? (() => {
+              const n = parseFloat(String(r.Wertigkeit).replace(',', '.'));
+              return Number.isFinite(n) ? n : 0;
+            })()
+          : 0,
+    };
+  });
 
   const zusagen: TrainingZusage[] = (d.zusagen || []).map((r: Record<string, string>) => ({
     trainingId: r.TrainingID || '',

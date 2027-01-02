@@ -2521,13 +2521,7 @@ export function AdminPwaView({
                     <button
                       type="button"
                       onClick={() =>
-                        setPdfItems((prev) =>
-                          prev.map((it) =>
-                            String(it.typ || 'Turnier').toLowerCase() === 'turnier'
-                              ? { ...it, sportart: 'THS' }
-                              : it
-                          )
-                        )
+                        setPdfItems((prev) => prev.map((it) => ({ ...it, sportart: 'THS' })))
                       }
                       className="rounded-lg border border-teal-200 bg-teal-50 px-2.5 py-1 text-xs font-semibold text-teal-800 hover:bg-teal-100"
                     >
@@ -2536,17 +2530,27 @@ export function AdminPwaView({
                     <button
                       type="button"
                       onClick={() =>
-                        setPdfItems((prev) =>
-                          prev.map((it) =>
-                            String(it.typ || 'Turnier').toLowerCase() === 'turnier'
-                              ? { ...it, sportart: 'RO' }
-                              : it
-                          )
-                        )
+                        setPdfItems((prev) => prev.map((it) => ({ ...it, sportart: 'RO' })))
                       }
                       className="rounded-lg border border-violet-200 bg-violet-50 px-2.5 py-1 text-xs font-semibold text-violet-800 hover:bg-violet-100"
                     >
                       Alle → RO
+                    </button>
+                    <button
+                      type="button"
+                      title="Setzt alle Trainings/Events auf Sonstiges"
+                      onClick={() =>
+                        setPdfItems((prev) =>
+                          prev.map((it) =>
+                            String(it.typ || 'Turnier').toLowerCase() !== 'turnier'
+                              ? { ...it, sportart: 'Sonstiges' }
+                              : it
+                          )
+                        )
+                      }
+                      className="rounded-lg border border-slate-300 bg-slate-100 px-2.5 py-1 text-xs font-semibold text-slate-800 hover:bg-slate-200"
+                    >
+                      Alle → Sonstiges
                     </button>
                     <button
                       type="button"
@@ -2595,43 +2599,123 @@ export function AdminPwaView({
                     </button>
                   </div>
                 </div>
-                <div className="space-y-1">
+                <div className="space-y-1.5">
                   {pdfItems.map((it, idx) => {
-                    const isRo = String(it.sportart || '').toUpperCase() === 'RO';
+                    const isTurnier = String(it.typ || 'Turnier').toLowerCase() === 'turnier';
+                    const isPastDate = Boolean(
+                      it.datum && /^\d{4}-\d{2}-\d{2}$/.test(it.datum) && it.datum < todayIso
+                    );
+                    const trimmedSport = String(it.sportart || '').trim();
+                    const trainingSports = ['Sonstiges', 'Alle', 'THS', 'RO', 'Arbeitsdienst', 'Vorstand'];
+                    const selectedSport = isTurnier
+                      ? trimmedSport.toUpperCase() === 'RO'
+                        ? 'RO'
+                        : 'THS'
+                      : trainingSports.includes(trimmedSport)
+                        ? trimmedSport
+                        : 'Sonstiges';
                     return (
                       <div
                         key={idx}
-                        className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-amber-200/70 bg-white px-3 py-1.5 text-xs"
+                        className={`flex flex-wrap items-center justify-between gap-2 rounded-lg border px-3 py-2 text-xs ${
+                          isPastDate
+                            ? 'border-rose-300 bg-rose-50/60'
+                            : 'border-amber-200/70 bg-white'
+                        }`}
                       >
                         <div className="flex flex-wrap items-center gap-1.5">
                           <span className="font-bold text-slate-900">{it.titel || it.ort || 'Termin'}</span>
                           {it.ort && (
                             <span className="rounded-md bg-teal-50 px-1.5 py-0.5 font-semibold text-teal-800">
-                              Verein: {it.ort}
+                              {isTurnier ? `Verein: ${it.ort}` : it.ort}
                             </span>
                           )}
-                          <span className="text-slate-500">
-                            {it.typ || 'Turnier'} · {it.datum} {it.uhrzeit || ''}
-                            {it.kg ? ` · KG ${it.kg}` : ''}
-                          </span>
-                          <button
-                            type="button"
-                            title="Klicken zum Wechseln zwischen THS und RO"
-                            onClick={() =>
+                          <select
+                            aria-label="Typ wählen"
+                            value={isTurnier ? 'Turnier' : 'Training'}
+                            onChange={(e) => {
+                              const nextTyp = e.target.value;
+                              setPdfItems((prev) =>
+                                prev.map((row, i) => {
+                                  if (i !== idx) return row;
+                                  if (nextTyp === 'Turnier') {
+                                    const nextSport =
+                                      String(row.sportart || '').trim().toUpperCase() === 'RO'
+                                        ? 'RO'
+                                        : 'THS';
+                                    return { ...row, typ: 'Turnier', sportart: nextSport };
+                                  }
+                                  return { ...row, typ: 'Training' };
+                                })
+                              );
+                            }}
+                            className="rounded-md border border-slate-200 bg-slate-50 px-1.5 py-0.5 text-[11px] font-semibold text-slate-700"
+                          >
+                            <option value="Training">Training</option>
+                            <option value="Turnier">Turnier</option>
+                          </select>
+                          <input
+                            type="date"
+                            aria-label="Datum bearbeiten"
+                            value={it.datum || ''}
+                            onChange={(e) =>
                               setPdfItems((prev) =>
                                 prev.map((row, i) =>
-                                  i === idx ? { ...row, sportart: isRo ? 'THS' : 'RO' } : row
+                                  i === idx ? { ...row, datum: e.target.value } : row
                                 )
                               )
                             }
-                            className={`rounded-full px-2 py-0.5 text-[11px] font-bold transition ${
-                              isRo
-                                ? 'bg-violet-100 text-violet-800 hover:bg-violet-200'
-                                : 'bg-teal-100 text-teal-800 hover:bg-teal-200'
+                            className={`rounded-md border px-1.5 py-0.5 text-[11px] font-semibold ${
+                              isPastDate
+                                ? 'border-rose-400 bg-rose-50 text-rose-800'
+                                : 'border-slate-200 bg-white text-slate-700'
+                            }`}
+                          />
+                          {isPastDate && (
+                            <span className="rounded-full bg-rose-100 px-2 py-0.5 text-[10px] font-bold text-rose-800">
+                              ⚠️ Datum in Vergangenheit!
+                            </span>
+                          )}
+                          {(it.uhrzeit || it.kg) && (
+                            <span className="text-slate-500">
+                              {it.uhrzeit || ''}
+                              {it.kg ? ` · KG ${it.kg}` : ''}
+                            </span>
+                          )}
+                          <select
+                            aria-label="Sportart oder Kategorie wählen"
+                            value={selectedSport}
+                            onChange={(e) =>
+                              setPdfItems((prev) =>
+                                prev.map((row, i) =>
+                                  i === idx ? { ...row, sportart: e.target.value } : row
+                                )
+                              )
+                            }
+                            className={`rounded-full border px-2 py-0.5 text-[11px] font-bold transition ${
+                              selectedSport === 'RO'
+                                ? 'border-violet-200 bg-violet-100 text-violet-800'
+                                : selectedSport === 'THS'
+                                  ? 'border-teal-200 bg-teal-100 text-teal-800'
+                                  : 'border-slate-300 bg-slate-100 text-slate-800'
                             }`}
                           >
-                            {isRo ? 'RO' : 'THS'} ⇄
-                          </button>
+                            {isTurnier ? (
+                              <>
+                                <option value="THS">THS</option>
+                                <option value="RO">RO</option>
+                              </>
+                            ) : (
+                              <>
+                                <option value="Sonstiges">Sonstiges</option>
+                                <option value="Alle">Alle</option>
+                                <option value="THS">THS</option>
+                                <option value="RO">RO</option>
+                                <option value="Arbeitsdienst">Arbeitsdienst</option>
+                                <option value="Vorstand">Vorstand</option>
+                              </>
+                            )}
+                          </select>
                         </div>
                         <button
                           type="button"
@@ -2699,6 +2783,14 @@ export function AdminPwaView({
                       getGoogleIdToken(),
                       getQrLoginToken()
                     );
+                    if ((res.items?.length || 0) > 1) {
+                      setPdfItems(res.items || []);
+                      setKiForm(null);
+                      showToast(
+                        `✨ ${res.items!.length} Termine aus Text erkannt – bitte in der Vorschau prüfen & importieren.`
+                      );
+                      return;
+                    }
                     const first = res.items?.[0];
                     const mapsMatch = kiText.match(/https?:\/\/[^\s)]+/);
                     const ortBase = (first?.ort || '').trim();
@@ -2707,8 +2799,19 @@ export function AdminPwaView({
                         ? [ortBase, mapsMatch[0]].filter(Boolean).join(' · ')
                         : ortBase || (mapsMatch ? mapsMatch[0] : 'Vereinsgelände');
                     const rawSport = String(first?.sportart || '').trim();
-                    const sportart: 'THS' | 'RO' | 'Alle' | 'Sonstiges' =
-                      rawSport === 'THS' || rawSport === 'RO' || rawSport === 'Alle'
+                    const sportart:
+                      | 'THS'
+                      | 'RO'
+                      | 'Alle'
+                      | 'Sonstiges'
+                      | 'Vorstand'
+                      | 'Arbeitsdienst' =
+                      rawSport === 'THS' ||
+                      rawSport === 'RO' ||
+                      rawSport === 'Alle' ||
+                      rawSport === 'Sonstiges' ||
+                      rawSport === 'Vorstand' ||
+                      rawSport === 'Arbeitsdienst'
                         ? rawSport
                         : 'Sonstiges';
                     setKiForm({
@@ -3162,7 +3265,9 @@ export function AdminPwaView({
                                       | 'THS'
                                       | 'RO'
                                       | 'Alle'
-                                      | 'Sonstiges';
+                                      | 'Sonstiges'
+                                      | 'Vorstand'
+                                      | 'Arbeitsdienst';
                                     await callAdminApi(
                                       'saveTraining',
                                       {
@@ -3401,7 +3506,9 @@ export function AdminPwaView({
                                     | 'THS'
                                     | 'RO'
                                     | 'Alle'
-                                    | 'Sonstiges';
+                                    | 'Sonstiges'
+                                    | 'Vorstand'
+                                    | 'Arbeitsdienst';
                                   await callAdminApi(
                                     'updateTrainingById',
                                     {
